@@ -1,0 +1,7 @@
+[alias]
+xtask = "run --package xtask --"
+
+# Build AWS-LC from the vendored source. A system copy found through pkg-config would be linked
+# by name, and the binary would then not start on a machine without it.
+[env]
+AWS_LC_SYS_USE_SYSTEM = "0"

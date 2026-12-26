@@ -1,0 +1,502 @@
+//! Songs in rows: the same row in every list, and the lists themselves.
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use rune::{Drag, El, PointerPress, Tx, el, icon, row, text};
+use sung_assets::VOLUME;
+use sung_model::{
+    Album, CollectionId, Command, Loadable, Origin, PageBody, PageRequest, Snapshot, Source, Track,
+    TrackId,
+};
+use sung_theme::{metrics, space, type_scale};
+use sung_ui::{Line, Row, Rows, playing_bars, rows};
+
+use crate::App;
+use crate::app::{At, Overlay};
+use crate::choosing::{self, Of};
+use crate::density::Size;
+use crate::headed::{Entry, Headed, head as heading_over};
+use crate::jumping;
+use crate::moving::Again;
+use crate::parts::{cover, grip, mark, more_for};
+use crate::words;
+
+/// A list of songs that something can be picked from.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum List {
+    /// The liked songs.
+    Liked,
+    /// The songs played lately.
+    Played,
+    /// The songs of a page.
+    Page(PageRequest),
+}
+
+impl List {
+    /// Its songs now.
+    pub(crate) fn tracks(&self, app: &App) -> Arc<[Arc<Track>]> {
+        self.of(&app.now)
+    }
+
+    /// Its songs in a snapshot.
+    pub(crate) fn of(&self, now: &Snapshot) -> Arc<[Arc<Track>]> {
+        match self {
+            Self::Liked => Arc::clone(&now.library.liked),
+            Self::Played => Arc::clone(&now.library.history),
+            Self::Page(request) => match now.page(request) {
+                Some(Loadable::Ready(body)) => match body {
+                    PageBody::Album(album) => Arc::clone(&album.tracks),
+                    PageBody::Playlist(playlist) => Arc::clone(&playlist.tracks),
+                    PageBody::Artist(artist) => Arc::clone(&artist.popular),
+                    PageBody::Search(results) => Arc::clone(&results.tracks),
+                    PageBody::Home(_) => Arc::default(),
+                },
+                _ => Arc::default(),
+            },
+        }
+    }
+}
+
+/// The album that a list is. Its songs are always shown in their own order.
+fn album<'a>(app: &'a App, list: &List) -> Option<&'a Album> {
+    let List::Page(request) = list else {
+        return None;
+    };
+    match app.now.page(request) {
+        Some(Loadable::Ready(PageBody::Album(album))) => Some(album),
+        _ => None,
+    }
+}
+
+/// The rows of a list, `row` high, with a heading over every disc of an album that has several.
+fn discs(app: &App, list: &List, rows: usize, row: f32) -> Headed<u16> {
+    let discs = album(app, list).map_or(&[][..], |album| &album.discs);
+    let mut heads: Vec<(usize, u16)> = Vec::new();
+    for (at, disc) in discs.iter().enumerate().take(rows) {
+        if heads.last().is_none_or(|(_, last)| last != disc) {
+            heads.push((at, *disc));
+        }
+    }
+    Headed { heads, rows, row }
+}
+
+/// How the rows of a list look.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Style {
+    /// The pane's width.
+    pub width: f32,
+    /// The pane's margin.
+    pub margin: f32,
+    /// Shows the place on the album instead of a cover.
+    pub numbered: bool,
+    /// Has a grip on every row to move it by.
+    pub grip: bool,
+    /// The height of a row and its cover. See [`Style::sized`].
+    pub size: Size,
+}
+
+impl Style {
+    /// Whether artist and album stand in columns of their own.
+    pub(crate) fn columns(self) -> bool {
+        self.width >= metrics::COLUMNS && !self.numbered
+    }
+
+    /// The same with the rows as high as they are to be in a pane of this width.
+    pub(crate) fn sized(self, app: &App) -> Self {
+        let flat = self.numbered || self.columns();
+        let size = if flat { app.flat_row() } else { app.tall_row() };
+        Self { size, ..self }
+    }
+}
+
+/// The song with this id in `tracks`: at `near` if it is still there, else wherever it is now.
+fn find(tracks: &[Arc<Track>], id: &TrackId, near: usize) -> Option<usize> {
+    if tracks.get(near).is_some_and(|track| track.id == *id) {
+        return Some(near);
+    }
+    tracks.iter().position(|track| track.id == *id)
+}
+
+/// A row for a song in a list. `key` names the row for as long as the song is in the list.
+pub(crate) fn song(
+    app: &App,
+    list: &List,
+    track: &Arc<Track>,
+    i: usize,
+    key: &str,
+    style: Style,
+) -> El {
+    let t = &app.theme();
+    let (of, row_of) = (Of::List(list.clone()), choosing::row(i));
+    let now = app.now.player.track.as_ref();
+    let current = now.is_some_and(|now| now.id == track.id);
+    let reason = app.unplayable(track);
+    let reason = reason.as_deref();
+    // What is on this computer or in the house plays without the internet.
+    let away = app.offline() && track.source == Source::YouTube;
+    let quiet = if reason.is_some() || away {
+        sung_theme::state::disabled(t.on_surface_variant)
+    } else {
+        t.on_surface_variant
+    };
+    let leading = if style.numbered {
+        let number = if current {
+            icon(VOLUME.at(metrics::GLYPH_SMALL), metrics::GLYPH_SMALL).color(t.on_surface)
+        } else {
+            let place = album(app, list).map_or(i + 1, |album| album.number(i).1);
+            text(place.to_string())
+                .font(type_scale::tabular(type_scale::BODY_MEDIUM))
+                .color(quiet)
+        };
+        row().w(space::XL).justify_end().child(number).a11y_hidden()
+    } else {
+        let size = style.size.cover;
+        let picture = cover(app, track.art.as_ref(), size);
+        let bars = current.then(|| playing_bars(size, sung_theme::shape::SMALL));
+        picture.children(bars)
+    };
+    let artist = track.artist_line();
+    let mut line = Row::new(t, key, &*track.title)
+        .leading(leading)
+        .margin(style.margin)
+        .strong(current)
+        .asking(app.asks(track, |from, _| {
+            from.is_some_and(|(from, at)| from == list && *at == i)
+        }))
+        .chosen(app.is_chosen(&of, row_of))
+        .dim(reason.is_some() || away);
+    line = if style.columns() {
+        let album = track.album.as_ref().map(|album| album.title.to_string());
+        line.columns(vec![
+            Line {
+                words: artist,
+                share: 2.0,
+            },
+            Line {
+                words: reason.map_or_else(|| album.unwrap_or_default(), str::to_owned),
+                share: 2.0,
+            },
+        ])
+    } else {
+        // On an album every song has the same artist, but not the same reason.
+        let artist = if style.numbered {
+            String::new()
+        } else {
+            artist
+        };
+        line.detail(reason.map_or(artist, str::to_owned))
+    };
+    line = line.height(style.size.high);
+    let time = text(words::length(track.duration))
+        .font(type_scale::tabular(type_scale::LABEL_MEDIUM))
+        .color(quiet)
+        .align(rune::Align::End)
+        .w(metrics::TIME)
+        .a11y_hidden();
+    let menu = {
+        let (list, track) = (list.clone(), Arc::clone(track));
+        move |app: &mut App, at: At| {
+            app.overlay = Some(Overlay::Song {
+                track: Arc::clone(&track),
+                from: Some((list.clone(), i)),
+                row: None,
+                at,
+            });
+        }
+    };
+    let button = more_for(app, key, &track.title, menu.clone());
+    // The time gives way to the grip where there is no room for both, and to the reason why a song
+    // cannot be played, which would lose its last word.
+    let is_crowded = style.grip || reason.is_some();
+    let time = (!is_crowded || style.width >= metrics::GRIP_BESIDE_TIME).then_some(time);
+    // The keyboard has Alt with an arrow for what the grip does.
+    let grip = style.grip.then(|| {
+        let (list, high) = (list.clone(), style.size.high);
+        grip(t, key, &track.title).on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+            app.carry(&list, i, high, drag, tx);
+        })
+    });
+    let carriage = app.carriage(list, i);
+    let mut line = line.lifted(carriage.held);
+    for end in time.into_iter().chain([button]).chain(grip) {
+        line = line.trailing(end);
+    }
+    let line = app
+        .hangs(jumping::near(key, line.build()))
+        .offset(0.0, carriage.by)
+        .offset_motion(carriage.motion)
+        .pixel_snap_offset(false)
+        .paint_order(i16::from(carriage.over))
+        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            menu(app, At::Point([at.x, at.y]));
+        })
+        .on_key({
+            let (list, track) = (list.clone(), Arc::clone(track));
+            move |app: &mut App, key, tx: &mut Tx| app.song_key(&list, &track, i, key, tx)
+        });
+    let (list, id) = (list.clone(), track.id.clone());
+    line.on_press(move |app: &mut App, tx: &mut Tx| {
+        if !app.choose(&of, row_of, tx.mods()) {
+            app.play_from(&list, &id, i, tx);
+        }
+    })
+}
+
+impl App {
+    /// Whether the menu that is open is that of a row with this song. `of` is told the list and
+    /// the place it was opened from, and its row in the queue.
+    pub(crate) fn asks(
+        &self,
+        track: &Track,
+        of: impl Fn(Option<&(List, usize)>, Option<u64>) -> bool,
+    ) -> bool {
+        matches!(&self.overlay, Some(Overlay::Song { track: open, from, row, .. })
+            if open.id == track.id && of(from.as_ref(), *row))
+    }
+
+    /// Plays an album or a playlist. The second half of a double click does not play it again: it
+    /// would begin anew, and what was in the queue before would be two steps back and not one.
+    pub(crate) fn play_group(&mut self, id: &CollectionId, shuffle: bool, tx: &mut Tx) {
+        self.guard(Again::Nothing, tx);
+        self.send(Command::PlayCollection {
+            id: id.clone(),
+            shuffle,
+        });
+    }
+
+    /// Plays a list from the song that was picked. A song this build cannot play says so instead.
+    /// A double click counts once, as in [`play_group`](Self::play_group).
+    fn play_from(&mut self, list: &List, id: &TrackId, near: usize, tx: &mut Tx) {
+        let shown = self.arranged(list);
+        let place = find(&shown.tracks, id, near);
+        let Some(start) = place.and_then(|place| shown.row_of(place)) else {
+            return;
+        };
+        self.guard(Again::Nothing, tx);
+        self.send(Command::Play {
+            tracks: shown.songs(),
+            start,
+            origin: Origin::Collection,
+        });
+    }
+
+    /// Keys that mean something on a song: Ctrl+Enter queues it, Shift+Enter plays it next,
+    /// Delete takes it out of a playlist and Alt with an arrow moves it there.
+    fn song_key(
+        &mut self,
+        list: &List,
+        track: &Arc<Track>,
+        i: usize,
+        key: &rune::KeyEvent,
+        tx: &mut Tx,
+    ) -> bool {
+        use rune::Key;
+        use sung_model::Edit;
+        let of = Of::List(list.clone());
+        if self.choosing_key(&of, choosing::row(i), key, tx) {
+            return true;
+        }
+        match (&key.key, key.mods.ctrl, key.mods.shift, key.mods.alt) {
+            (Key::Enter, true, false, false) => {
+                self.send(Command::Enqueue(vec![Arc::clone(track)]));
+            }
+            (Key::Enter, false, true, false) => {
+                self.send(Command::PlayNext(vec![Arc::clone(track)]));
+            }
+            (Key::Delete, false, false, false) => {
+                let Some(id) = self.editable(list) else {
+                    return false;
+                };
+                self.send(Command::Edit(Edit::RemoveFromPlaylist {
+                    id,
+                    index: i,
+                    track: track.id.clone(),
+                }));
+            }
+            (Key::Up | Key::Down, false, false, true) => {
+                let Some(id) = self.editable(list) else {
+                    return false;
+                };
+                if !self.in_own_order(list) {
+                    return false;
+                }
+                self.step_song(list, id, i, key.key == Key::Down);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The playlist behind a list, if the person may change it.
+    pub(crate) fn editable(&self, list: &List) -> Option<CollectionId> {
+        let List::Page(request @ PageRequest::Collection(id)) = list else {
+            return None;
+        };
+        match self.now.page(request) {
+            Some(Loadable::Ready(PageBody::Playlist(playlist))) if playlist.editable => {
+                Some(id.clone())
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The names of the rows of a list. A song's id names its row, and the second time the same song
+/// comes it gets a number too.
+#[derive(Debug)]
+struct Names {
+    /// Which list they were worked out for: no other list has this number.
+    number: u64,
+    /// The places where a song comes again, and for which time.
+    repeats: HashMap<usize, u32>,
+}
+
+impl Names {
+    fn of(tracks: &[Arc<Track>], number: u64) -> Self {
+        let mut seen = HashSet::with_capacity(tracks.len());
+        let mut times: HashMap<&TrackId, u32> = HashMap::new();
+        let mut repeats = HashMap::new();
+        for (i, track) in tracks.iter().enumerate() {
+            if !seen.insert(&track.id) {
+                let times = times.entry(&track.id).or_default();
+                *times += 1;
+                repeats.insert(i, *times);
+            }
+        }
+        Self { number, repeats }
+    }
+
+    fn name(&self, i: usize, track: &Track) -> String {
+        match self.repeats.get(&i) {
+            Some(times) => format!("song {} {times}", track.id.0),
+            // Asked for every song of a list when it comes on screen, so in one piece.
+            None => ["song ", &track.id.0].concat(),
+        }
+    }
+}
+
+/// The key of the row at place `i` of a list.
+pub(crate) fn name(app: &App, list: &List, i: usize) -> String {
+    let tracks = list.tracks(app);
+    let names = app.names.borrow_mut().of(&tracks);
+    let track = tracks.get(i);
+    track.map_or_else(String::new, |track| names.name(i, track))
+}
+
+/// The names worked out for the lists drawn last. A list is told from its successor by its
+/// address, which cannot be reused while it is held here.
+#[derive(Debug, Default)]
+pub(crate) struct NameCache {
+    lists: Vec<(Songs, Rc<Names>)>,
+    /// How many lists names were worked out for.
+    made: u64,
+}
+
+/// A list as the engine shares it.
+type Songs = Arc<[Arc<Track>]>;
+
+/// Lists remembered: the page, the pane beside it and one more on the way out.
+const LISTS: usize = 3;
+
+impl NameCache {
+    fn of(&mut self, tracks: &Arc<[Arc<Track>]>) -> Rc<Names> {
+        if let Some((_, names)) = self
+            .lists
+            .iter()
+            .find(|(kept, _)| Arc::ptr_eq(kept, tracks))
+        {
+            return Rc::clone(names);
+        }
+        if self.lists.len() == LISTS {
+            self.lists.remove(0);
+        }
+        self.made += 1;
+        let names = Rc::new(Names::of(tracks, self.made));
+        self.lists.push((Arc::clone(tracks), Rc::clone(&names)));
+        names
+    }
+}
+
+/// Every song of a list, for the end of a scrolling page.
+pub(crate) fn songs(app: &App, list: &List, label: &str, style: Style) -> El {
+    let shown = app.arranged(list);
+    let names = app.names.borrow_mut().of(&shown.tracks);
+    let (keyed, labelled) = (shown.clone(), shown.clone());
+    let key_names = Rc::clone(&names);
+    let plan = Rc::new(discs(app, list, shown.len(), style.size.high));
+    let (key_plan, label_plan, high_plan) = (plan.clone(), plan.clone(), plan.clone());
+    let list = list.clone();
+    let version = mark([(names.number, shown.order(), &plan.heads)]);
+    rows(
+        "songs",
+        label,
+        Rows {
+            count: plan.len(),
+            height: style.size.high,
+            version,
+            key: move |_: &App, i: usize| match key_plan.entry(i) {
+                Entry::Head(disc) => format!("disc {disc}"),
+                Entry::Row(row) => {
+                    let track = keyed.song(row);
+                    let name = |track: &Arc<Track>| key_names.name(keyed.place(row), track);
+                    track.map_or_else(|| row.to_string(), name)
+                }
+            },
+            build: move |app: &App, i: usize| match plan.entry(i) {
+                Entry::Head(disc) => {
+                    heading_over(&app.theme(), &format!("Disc {disc}"), style.margin)
+                }
+                Entry::Row(row) => shown.song(row).map_or_else(el, |track| {
+                    let i = shown.place(row);
+                    song(app, &list, track, i, &names.name(i, track), style)
+                }),
+            },
+            label: move |_: &App, i: usize| match label_plan.entry(i) {
+                Entry::Head(_) => String::new(),
+                Entry::Row(row) => {
+                    let track = labelled.song(row);
+                    track.map_or_else(String::new, |track| track.title.to_string())
+                }
+            },
+        },
+    )
+    .virtual_row_heights::<App, f32>(move |_, i| high_plan.height(i))
+}
+
+/// The names above the columns of a wide list.
+pub(crate) fn head(app: &App, style: Style) -> Option<El> {
+    head_with(app, style, None, |_, cell| cell)
+}
+
+/// The same with a press on each, and a mark at the one the list is sorted by.
+pub(crate) fn head_with(
+    app: &App,
+    style: Style,
+    sorted: Option<(usize, bool)>,
+    wire: impl Fn(usize, El) -> El,
+) -> Option<El> {
+    style.columns().then(|| {
+        let name = |words: &str| Line {
+            words: words.to_owned(),
+            share: 2.0,
+        };
+        Row::head_with(
+            &app.theme(),
+            style.margin,
+            style.size.cover,
+            &[name("Artist"), name("Album")],
+            metrics::TIME
+                + metrics::TARGET
+                + space::M
+                + if style.grip {
+                    metrics::TARGET + space::M
+                } else {
+                    0.0
+                },
+            sorted,
+            wire,
+        )
+    })
+}

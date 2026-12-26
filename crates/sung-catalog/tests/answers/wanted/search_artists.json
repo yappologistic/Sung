@@ -1,0 +1,29 @@
+{
+ "top": null,
+ "tracks": [],
+ "albums": [],
+ "artists": [
+  {
+   "kind": "artist",
+   "id": "UCcozhiTOkGB1HCOgdBlEFPA",
+   "title": "Tears For Fears",
+   "detail": "Artist",
+   "art": "https://pictures.test/20"
+  },
+  {
+   "kind": "artist",
+   "id": "UCZcc0K-73ZUxKv6GKpHHIkg",
+   "title": "Oleta Adams",
+   "detail": "Artist",
+   "art": "https://pictures.test/21"
+  },
+  {
+   "kind": "artist",
+   "id": "UCtsO2ASf6x6jZys9PqLbtPw",
+   "title": "Curt Smith",
+   "detail": "Artist",
+   "art": "https://pictures.test/22"
+  }
+ ],
+ "playlists": []
+}

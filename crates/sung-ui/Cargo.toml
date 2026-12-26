@@ -1,0 +1,20 @@
+[package]
+name = "sung-ui"
+description = "The pieces Sung's screens are made of: buttons, rows, fields, sliders, menus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+parking_lot.workspace = true
+rune.workspace = true
+sung-assets.workspace = true
+sung-theme.workspace = true
+
+[dev-dependencies]
+rune = { workspace = true, features = ["devtools"] }
+
+[lints]
+workspace = true

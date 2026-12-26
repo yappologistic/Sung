@@ -1,0 +1,76 @@
+{
+ "top": null,
+ "tracks": [
+  {
+   "id": "U4zA0xnBEJU",
+   "title": "Everybody Wants To Rule The World",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_FddgzCgpNMC"
+   },
+   "seconds": 252,
+   "art": "https://pictures.test/11",
+   "explicit": false
+  },
+  {
+   "id": "JdBRw9AOQbY",
+   "title": "Everybody Wants To Rule The World",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_dSPcmc2ZwIS"
+   },
+   "seconds": 252,
+   "art": "https://pictures.test/12",
+   "explicit": false
+  },
+  {
+   "id": "luOwnc5bqho",
+   "title": "Head Over Heels",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_FddgzCgpNMC"
+   },
+   "seconds": 303,
+   "art": "https://pictures.test/11",
+   "explicit": false
+  },
+  {
+   "id": "Qs-8xYwYJAQ",
+   "title": "Everybody Wants To Rule The World (Single Version)",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair (Super Deluxe)",
+    "id": "MPREb_gLyzLbzjZ96"
+   },
+   "seconds": 253,
+   "art": "https://pictures.test/13",
+   "explicit": false
+  }
+ ],
+ "albums": [],
+ "artists": [],
+ "playlists": []
+}

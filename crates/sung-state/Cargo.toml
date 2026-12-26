@@ -1,0 +1,32 @@
+[package]
+name = "sung-state"
+description = "The engine: it owns the queue and joins catalogue, sound, storage and lyrics"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sung-audio.workspace = true
+sung-catalog.workspace = true
+sung-cider.workspace = true
+sung-covers.workspace = true
+sung-files.workspace = true
+sung-lyrics.workspace = true
+sung-model.workspace = true
+sung-net.workspace = true
+sung-process.workspace = true
+sung-server.workspace = true
+sung-store.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

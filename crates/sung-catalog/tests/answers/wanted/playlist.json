@@ -1,0 +1,70 @@
+{
+ "summary": {
+  "kind": "playlist",
+  "id": "RDCLAK5uy_m8tb7ahoXoyC82BkVgvWpJo2TUw8VnrlI",
+  "title": "'70s Rock",
+  "detail": "YouTube Music · 4 songs",
+  "art": "https://pictures.test/52"
+ },
+ "tracks": [
+  {
+   "id": "g8XiNKsKyVk",
+   "title": "Long Cool Woman (Live)",
+   "artists": [
+    {
+     "name": "The Hollies",
+     "id": "UC4lSAGYiQVrDIqE_cQf6GQQ"
+    }
+   ],
+   "album": null,
+   "seconds": 200,
+   "art": "https://pictures.test/48",
+   "explicit": false
+  },
+  {
+   "id": "MTIkFwMuiTw",
+   "title": "Go Your Own Way (2004 Remaster)",
+   "artists": [
+    {
+     "name": "Fleetwood Mac",
+     "id": "UCCzULu3prrEaPvM2ZtkJlYQ"
+    }
+   ],
+   "album": {
+    "title": "Rumours",
+    "id": "MPREb_1SbgcDGdrT4"
+   },
+   "seconds": 224,
+   "art": "https://pictures.test/49",
+   "explicit": false
+  },
+  {
+   "id": "c7eB7Wns1-M",
+   "title": "Heart of Gold",
+   "artists": [
+    {
+     "name": "Neil Young",
+     "id": "UC6JhadLTf6g6f-ZdeEaAqBQ"
+    }
+   ],
+   "album": null,
+   "seconds": 188,
+   "art": "https://pictures.test/50",
+   "explicit": false
+  },
+  {
+   "id": "PeMvMNpvB5M",
+   "title": "Barracuda",
+   "artists": [
+    {
+     "name": "Heart",
+     "id": "UCTY6y0k715s7bJ2Tl-ju3xw"
+    }
+   ],
+   "album": null,
+   "seconds": 265,
+   "art": "https://pictures.test/51",
+   "explicit": false
+  }
+ ]
+}

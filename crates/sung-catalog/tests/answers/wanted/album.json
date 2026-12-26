@@ -1,0 +1,86 @@
+{
+ "summary": {
+  "kind": "album",
+  "id": "MPREb_dSPcmc2ZwIS",
+  "title": "Songs From The Big Chair",
+  "detail": "Album · Tears For Fears · 1985",
+  "art": "https://pictures.test/5"
+ },
+ "artists": [
+  {
+   "name": "Tears For Fears",
+   "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+  }
+ ],
+ "year": "1985",
+ "tracks": [
+  {
+   "id": "Ye7FKc1JQe4",
+   "title": "Shout",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_dSPcmc2ZwIS"
+   },
+   "seconds": 394,
+   "art": "https://pictures.test/5",
+   "explicit": false
+  },
+  {
+   "id": "jJ7zLukZhdg",
+   "title": "The Working Hour",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_dSPcmc2ZwIS"
+   },
+   "seconds": 392,
+   "art": "https://pictures.test/5",
+   "explicit": false
+  },
+  {
+   "id": "znDgBy2mHbc",
+   "title": "Everybody Wants To Rule The World",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_dSPcmc2ZwIS"
+   },
+   "seconds": 252,
+   "art": "https://pictures.test/5",
+   "explicit": false
+  },
+  {
+   "id": "eTBTjNkj_KQ",
+   "title": "Mothers Talk",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_dSPcmc2ZwIS"
+   },
+   "seconds": 307,
+   "art": "https://pictures.test/5",
+   "explicit": false
+  }
+ ]
+}

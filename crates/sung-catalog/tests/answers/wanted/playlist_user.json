@@ -1,0 +1,67 @@
+{
+ "summary": {
+  "kind": "playlist",
+  "id": "PLtest1",
+  "title": "A list 1",
+  "detail": "Tears For Fears · 4 songs",
+  "art": "https://pictures.test/23"
+ },
+ "tracks": [
+  {
+   "id": "Ye7FKc1JQe4",
+   "title": "Shout (Official Music Video)",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": null,
+   "seconds": 360,
+   "art": "https://pictures.test/65",
+   "explicit": false
+  },
+  {
+   "id": "CsHiG-43Fzg",
+   "title": "Head Over Heels",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": null,
+   "seconds": 256,
+   "art": "https://pictures.test/66",
+   "explicit": false
+  },
+  {
+   "id": "VAtGOESO7W8",
+   "title": "Sowing The Seeds Of Love",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": null,
+   "seconds": 332,
+   "art": "https://pictures.test/67",
+   "explicit": false
+  },
+  {
+   "id": "u1ZvPSpLxCg",
+   "title": "Mad World (Official Music Video)",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": null,
+   "seconds": 226,
+   "art": "https://pictures.test/68",
+   "explicit": false
+  }
+ ]
+}

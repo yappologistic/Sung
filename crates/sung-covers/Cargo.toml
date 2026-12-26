@@ -1,0 +1,22 @@
+[package]
+name = "sung-covers"
+description = "Covers that move, and the covers of albums that the source of a song does not have"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+parking_lot.workspace = true
+serde_json.workspace = true
+sung-model.workspace = true
+sung-net.workspace = true
+sung-process.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

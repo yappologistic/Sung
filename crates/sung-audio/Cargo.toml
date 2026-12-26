@@ -1,0 +1,24 @@
+[package]
+name = "sung-audio"
+description = "Turns files into sound: decoding, joining, output and the clock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cpal.workspace = true
+parking_lot.workspace = true
+pipewire.workspace = true
+rtrb.workspace = true
+serde_json.workspace = true
+sung-process.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+allocation-counter.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

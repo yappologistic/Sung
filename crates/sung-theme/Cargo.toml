@@ -1,0 +1,17 @@
+[package]
+name = "sung-theme"
+description = "Design tokens for Sung: Material 3 colour, type, shape and motion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rune.workspace = true
+
+[dev-dependencies]
+rune = { workspace = true, features = ["devtools"] }
+
+[lints]
+workspace = true

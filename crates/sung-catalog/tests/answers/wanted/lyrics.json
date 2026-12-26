@@ -1,0 +1,22 @@
+[
+ {
+  "text": "Line 1 of the words",
+  "start": 0,
+  "end": 13540
+ },
+ {
+  "text": "Line 2 of the words",
+  "start": 13540,
+  "end": 16260
+ },
+ {
+  "text": "Line 1 of the words",
+  "start": 16260,
+  "end": 27370
+ },
+ {
+  "text": "Line 3 of the words",
+  "start": 27370,
+  "end": 30200
+ }
+]

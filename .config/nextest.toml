@@ -1,0 +1,19 @@
+[profile.default]
+# Four test processes at a time, so a run leaves a laptop usable.
+test-threads = 4
+slow-timeout = { period = "30s", terminate-after = 4 }
+retries = 0
+fail-fast = false
+
+[test-groups]
+# Headless GPU renders: one at a time, they share the adapter.
+gpu = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'test(/screens::/)'
+test-group = 'gpu'
+
+# A machine of the test service has no graphics card, and a processor draws the same picture in
+# minutes instead of seconds.
+[profile.ci]
+slow-timeout = { period = "60s", terminate-after = 15 }

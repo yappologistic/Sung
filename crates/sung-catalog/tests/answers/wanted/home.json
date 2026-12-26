@@ -1,0 +1,106 @@
+[
+ {
+  "title": "The holiday season",
+  "items": [
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_kOeihDkxwRjMxrIyvzrY3K-iUiWeaxZhY",
+    "title": "Christmas Hits",
+    "detail": "Pentatonix, Nat King Cole Trio, Bing Crosby, Frank Sinatra",
+    "art": "https://pictures.test/31"
+   },
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_k_IE5_xCeyf-wLiFUN7akVxWE4THyq35o",
+    "title": "All I Want for Christmas Is Pop!",
+    "detail": "Kelly Clarkson, Meghan Trainor, Ariana Grande, Michael Bublé",
+    "art": "https://pictures.test/32"
+   },
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_lSeZWjHbMAVEQnRkHF1YYeCuOGbdMrBgY",
+    "title": "Cozy Christmas",
+    "detail": "Michael Bublé, Laufey, Pentatonix, Ingrid Michaelson",
+    "art": "https://pictures.test/33"
+   }
+  ]
+ },
+ {
+  "title": "Low key vibes",
+  "items": [
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_nDL8KeBrUagwyISwNmyEiSfYgz1gVCesg",
+    "title": "Mellow Pop Classics",
+    "detail": "Robbie Williams, Avril Lavigne, Ed Sheeran, Lewis Capaldi",
+    "art": "https://pictures.test/39"
+   },
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_maCVamCosYLtz7MRW_uNPyqCdMwZ1FTLs",
+    "title": "'80s Rock Ballads",
+    "detail": "Heart, REO Speedwagon, Bon Jovi, Journey",
+    "art": "https://pictures.test/40"
+   },
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_mfut9V_o1n9nVG_m5yZ3ztCif29AHUffI",
+    "title": "Take It Easy Rock",
+    "detail": "Fleetwood Mac, Incubus, Jack Johnson, The Beatles",
+    "art": "https://pictures.test/41"
+   }
+  ]
+ },
+ {
+  "title": "New & trending songs",
+  "items": [
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_mvPJO7smbmUuPjfFs5gEW0e0sIAJ1ngDo",
+    "title": "Today's Pop",
+    "detail": "Alex Warren, Sam Smith, Carly Rae Jepsen, Gracie Abrams",
+    "art": "https://pictures.test/42"
+   },
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_n0vqPVYwwLGVv8XMpjj7IovO50hqegreo",
+    "title": "Country's New Crop",
+    "detail": "Emily Ann Roberts, Ashley Cooke, Slater Nalley, Zach John King",
+    "art": "https://pictures.test/43"
+   },
+   {
+    "kind": "playlist",
+    "id": "RDCLAK5uy_ljyDz8FJv4xec1TEdCPzYAHasU-OgXTeU",
+    "title": "phonk 2026",
+    "detail": "MXZI, NUEKI, ATLXS, Eternxlkz",
+    "art": "https://pictures.test/44"
+   }
+  ]
+ },
+ {
+  "title": "New releases",
+  "items": [
+   {
+    "kind": "playlist",
+    "id": "RDTMAK5uy_lr0LWzGrq6FU9GIxWvFHTRPQD2LHMqlFA",
+    "title": "New Release Mix",
+    "detail": "Raven Astrid, Rafael Genio, BARTEE",
+    "art": "https://pictures.test/45"
+   },
+   {
+    "kind": "album",
+    "id": "MPREb_WJwI6tiy8uO",
+    "title": "是名王菲",
+    "detail": "Album · 王菲",
+    "art": "https://pictures.test/46"
+   },
+   {
+    "kind": "album",
+    "id": "MPREb_xQBJ8esoHp9",
+    "title": "Grand Theft Auto VI: The Album (Deluxe Edition)",
+    "detail": "Album · Grand Theft Auto VI",
+    "art": "https://pictures.test/47"
+   }
+  ]
+ }
+]
