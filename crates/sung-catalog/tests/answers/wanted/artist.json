@@ -1,0 +1,210 @@
+{
+ "summary": {
+  "kind": "artist",
+  "id": "UCcozhiTOkGB1HCOgdBlEFPA",
+  "title": "Tears For Fears",
+  "detail": "Artist",
+  "art": "https://pictures.test/129"
+ },
+ "popular": [
+  {
+   "id": "Qs-8xYwYJAQ",
+   "title": "Everybody Wants To Rule The World (Single Version)",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair (Super Deluxe)",
+    "id": "MPREb_gLyzLbzjZ96"
+   },
+   "seconds": 253,
+   "art": "https://pictures.test/13",
+   "explicit": false
+  },
+  {
+   "id": "U4zA0xnBEJU",
+   "title": "Everybody Wants To Rule The World",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair",
+    "id": "MPREb_FddgzCgpNMC"
+   },
+   "seconds": 252,
+   "art": "https://pictures.test/11",
+   "explicit": false
+  },
+  {
+   "id": "P3XP9dYSneA",
+   "title": "Head Over Heels (Dave Bascombe 7\" N.Mix)",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair (Super Deluxe)",
+    "id": "MPREb_gLyzLbzjZ96"
+   },
+   "seconds": 258,
+   "art": "https://pictures.test/13",
+   "explicit": false
+  },
+  {
+   "id": "vGf4-Li1FGs",
+   "title": "Shout",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Shout",
+    "id": "MPREb_Im2OP6xQAUX"
+   },
+   "seconds": 395,
+   "art": "https://pictures.test/103",
+   "explicit": false
+  },
+  {
+   "id": "QCocz5p4kvk",
+   "title": "Woman In Chains (feat. Oleta Adams)",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "The Seeds Of Love",
+    "id": "MPREb_D9TeD6c7bVS"
+   },
+   "seconds": 391,
+   "art": "https://pictures.test/104",
+   "explicit": false
+  },
+  {
+   "id": "2nNR4EsOgKE",
+   "title": "Everybody Wants To Rule The World (Alternative Single Version)",
+   "artists": [
+    {
+     "name": "Tears For Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Songs From The Big Chair (Super Deluxe)",
+    "id": "MPREb_gLyzLbzjZ96"
+   },
+   "seconds": 262,
+   "art": "https://pictures.test/13",
+   "explicit": false
+  },
+  {
+   "id": "ePkVE1to59Y",
+   "title": "Until I Drown",
+   "artists": [
+    {
+     "name": "Tears for Fears",
+     "id": "UCcozhiTOkGB1HCOgdBlEFPA"
+    }
+   ],
+   "album": {
+    "title": "Raoul And The Kings Of Spain (Expanded Edition)",
+    "id": "MPREb_J8djXKWyCgG"
+   },
+   "seconds": 203,
+   "art": "https://pictures.test/133",
+   "explicit": false
+  }
+ ],
+ "shelves": [
+  {
+   "title": "Albums",
+   "items": [
+    {
+     "kind": "album",
+     "id": "MPREb_j9lb3a06JHi",
+     "title": "Sowing The Seeds Of Love",
+     "detail": "Album · 2026",
+     "art": "https://pictures.test/105"
+    },
+    {
+     "kind": "album",
+     "id": "MPREb_DEJ2wMeHAdP",
+     "title": "Everybody Wants To Rule The World",
+     "detail": "Album · 2025",
+     "art": "https://pictures.test/106"
+    },
+    {
+     "kind": "album",
+     "id": "MPREb_VGCh57Qpbeh",
+     "title": "Songs For A Nervous Planet",
+     "detail": "Album · 2024",
+     "art": "https://pictures.test/107"
+    }
+   ]
+  },
+  {
+   "title": "Singles and EPs",
+   "items": [
+    {
+     "kind": "album",
+     "id": "MPREb_ZYt5h8VTKHT",
+     "title": "Famous Last Words",
+     "detail": "Single · 2026",
+     "art": "https://pictures.test/108"
+    },
+    {
+     "kind": "album",
+     "id": "MPREb_zJxJ2Nq1Jr9",
+     "title": "Advice For The Young At Heart",
+     "detail": "EP · 2026",
+     "art": "https://pictures.test/109"
+    },
+    {
+     "kind": "album",
+     "id": "MPREb_dxpKZp6B5pr",
+     "title": "I Believe (A Soulful Re-Recording)",
+     "detail": "Single · 2025",
+     "art": "https://pictures.test/18"
+    }
+   ]
+  },
+  {
+   "title": "Similar artists",
+   "items": [
+    {
+     "kind": "artist",
+     "id": "UCgj954kyDI39_WQofPzy2UA",
+     "title": "Howard Jones",
+     "detail": "Artist",
+     "art": "https://pictures.test/122"
+    },
+    {
+     "kind": "artist",
+     "id": "UC0W2-l7jVDLjKiEw718lSlw",
+     "title": "Naked Eyes",
+     "detail": "Artist",
+     "art": "https://pictures.test/123"
+    },
+    {
+     "kind": "artist",
+     "id": "UCsTF9dKSQZMm9ydIrfHqZiw",
+     "title": "Benjamin Orr",
+     "detail": "Artist",
+     "art": "https://pictures.test/124"
+    }
+   ]
+  }
+ ]
+}

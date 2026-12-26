@@ -1,0 +1,127 @@
+//! The window as the toolkit is told about it.
+
+use std::sync::{Arc, OnceLock};
+
+use rune::{AppSpec, KeyEvent, PrewarmEffects, Tx, Waker};
+use rusty_glass::GlassCompositor;
+use sung_assets::{FONT, FONT_FAMILY};
+use sung_theme::metrics;
+
+use crate::{App, Engine, keys, mini, view};
+
+/// The window's title.
+pub const TITLE: &str = "Sung";
+
+/// The name the desktop knows the program by.
+pub const ID: &str = "io.github.yappologistic.sung-next";
+
+/// Wakes the window from another thread. The engine starts before the window does, so it is
+/// given this, which does nothing until there is a window to wake.
+#[derive(Clone, Default)]
+pub struct Bell(Arc<OnceLock<Waker>>);
+
+impl std::fmt::Debug for Bell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Bell")
+            .field(&self.0.get().is_some())
+            .finish()
+    }
+}
+
+impl Bell {
+    /// Asks the window for a frame.
+    pub fn ring(&self) {
+        if let Some(waker) = self.0.get() {
+            waker();
+        }
+    }
+
+    /// The same as the toolkit wants it.
+    pub fn waker(&self) -> Waker {
+        let bell = self.clone();
+        Arc::new(move || bell.ring())
+    }
+
+    fn hang(&self, waker: Waker) {
+        // A window is set up once. A second time would be the same window's own waker again.
+        let _ = self.0.set(waker);
+    }
+}
+
+/// Opens the window over `engine` and returns when it is closed.
+pub fn run(engine: Box<dyn Engine>, bell: Bell) {
+    let app = App::new(engine, bell);
+    window(app).run();
+}
+
+/// The window over a state, not opened yet: for [`run`], and for drawing it without a screen.
+pub fn window(app: App) -> rune::App<App> {
+    let desk = app.mini.desk.clone();
+    // For every window there is, or the mini player would be a stranger to the desktop.
+    rune::set_app_id(ID);
+    let window = spec()
+        .with_state(app)
+        .on_open_url(|app: &mut App, link: &str, tx: &mut Tx| app.visit(link, tx))
+        // What a dialog grows and fades with. Made when the first one opens, it holds that frame
+        // for 75 ms or more, so it is made on a thread of its own once the window rests.
+        .prewarm_effects(PrewarmEffects::ISOLATION | PrewarmEffects::AFFINE)
+        .prewarm_shaders([sung_ui::cut_shader()])
+        .compositor(GlassCompositor::new(App::glass));
+    desk.hang(window.handle());
+    window
+}
+
+/// The mini player over a state, for drawing it without a screen.
+pub fn mini_window(app: App) -> rune::App<App> {
+    let spec = AppSpec {
+        view: mini::view,
+        on_key: Some(mini::press),
+        // The large window's and its own, as they run side by side.
+        poll: Some(|app, clock, tx| poll(app, clock, tx) | mini::poll(app, clock, tx)),
+        ..spec()
+    };
+    let mut app = app;
+    app.mini.open = true;
+    let size = app.size_mini();
+    AppSpec {
+        size,
+        min_size: Some(size),
+        ..spec
+    }
+    .with_state(app)
+    .compositor(GlassCompositor::new(App::mini_glass))
+}
+
+/// The size of the window the first time.
+const SIZE: (f32, f32) = (1200.0, 800.0);
+
+/// The window's description, for tests that run it without drawing.
+pub fn spec() -> AppSpec<App> {
+    AppSpec {
+        min_size: Some(metrics::WINDOW_MIN),
+        setup: Some(|app, waker| app.bell().hang(waker)),
+        poll: Some(poll),
+        on_key: Some(on_key),
+        fonts: &[FONT],
+        families: (FONT_FAMILY, "ui-monospace"),
+        ..AppSpec::without_init(TITLE, SIZE, view::view)
+    }
+}
+
+fn poll(app: &mut App, clock: f64, tx: &mut Tx) -> bool {
+    let changed = app.poll(clock, tx);
+    // Other colours come all at once. On their way, each at the speed of what it paints, text
+    // and ground would meet in the middle.
+    let repainted = app.repainted();
+    if changed && !repainted {
+        // Rune applies a change that no input in this window caused at once. Here that is every
+        // answer of the engine, also the one to a press, so without this no spring would run
+        // for play and pause, the lyrics moving on or a message coming up.
+        tx.animated();
+    }
+    changed
+}
+
+fn on_key(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
+    keys::press(app, key, tx)
+}

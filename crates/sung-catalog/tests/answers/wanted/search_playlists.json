@@ -1,0 +1,43 @@
+{
+ "top": null,
+ "tracks": [],
+ "albums": [],
+ "artists": [],
+ "playlists": [
+  {
+   "kind": "playlist",
+   "id": "PLtest1",
+   "title": "A list 1",
+   "detail": "Tears For Fears",
+   "art": "https://pictures.test/23"
+  },
+  {
+   "kind": "playlist",
+   "id": "PLtest2",
+   "title": "A list 2",
+   "detail": "Listener 3",
+   "art": "https://pictures.test/24"
+  },
+  {
+   "kind": "playlist",
+   "id": "PLtest3",
+   "title": "A list 4",
+   "detail": "Listener 5",
+   "art": "https://pictures.test/25"
+  },
+  {
+   "kind": "playlist",
+   "id": "PLtest4",
+   "title": "A list 6",
+   "detail": "1980s Music",
+   "art": "https://pictures.test/26"
+  },
+  {
+   "kind": "playlist",
+   "id": "PLtest5",
+   "title": "A list 7",
+   "detail": "Listener 8",
+   "art": "https://pictures.test/27"
+  }
+ ]
+}

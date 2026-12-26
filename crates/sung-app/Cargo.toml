@@ -1,0 +1,37 @@
+[package]
+name = "sung-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "sung_app"
+
+[[bin]]
+name = "sung-rs"
+path = "src/main.rs"
+
+[dependencies]
+# The desktop's own dialog for choosing a file, through its portal.
+rune = { workspace = true, features = ["native-file-dialog"] }
+rusty-glass.workspace = true
+signal-hook.workspace = true
+sung-assets.workspace = true
+sung-desktop.workspace = true
+sung-model.workspace = true
+sung-state.workspace = true
+sung-theme.workspace = true
+sung-ui.workspace = true
+
+[dev-dependencies]
+allocation-counter.workspace = true
+parking_lot.workspace = true
+rune = { workspace = true, features = ["devtools"] }
+sung-testkit.workspace = true
+tempfile.workspace = true
+zbus.workspace = true
+
+[lints]
+workspace = true

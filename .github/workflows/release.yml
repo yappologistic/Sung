@@ -1,0 +1,88 @@
+# Builds the program for a tag `v1.2.3` and puts it on the page of that release. The release begins
+# as a draft, so nobody finds one without its files. A change to how it is packed is built too, but
+# not published.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "packaging/**"
+      - "rust-toolchain.toml"
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: Build for ${{ matrix.machine }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        include:
+          - machine: x86_64
+            runner: ubuntu-24.04
+          - machine: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The tag names the version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          test "$GITHUB_REF_NAME" = "v$version"
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake libasound2-dev libclang-dev libpipewire-0.3-dev pkg-config
+      - name: Build and pack
+        run: packaging/tarball.sh dist
+      - name: It starts
+        run: |
+          tar -xf dist/*.tar.gz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP"/sung-next-*/install.sh "$RUNNER_TEMP/there"
+          "$RUNNER_TEMP/there/bin/sung-next" --version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sung-next-${{ matrix.machine }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Put it on the release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Files and their sums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum -- *.tar.gz > SHA256SUMS
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Sung ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" --clobber -- *.tar.gz SHA256SUMS
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

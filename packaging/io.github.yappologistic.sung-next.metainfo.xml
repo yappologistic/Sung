@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.yappologistic.sung-next</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Sung</name>
+  <summary>Play music from YouTube Music, your files and your server</summary>
+  <developer id="io.github.yappologistic">
+    <name>yappologistic</name>
+  </developer>
+  <description>
+    <p>
+      Sung is a music player. It finds and plays songs, albums, artists and playlists of YouTube
+      Music without an account, and keeps what you like in a library on your computer.
+    </p>
+    <p>What it does:</p>
+    <ul>
+      <li>Plays local files, Navidrome and other Subsonic servers, Jellyfin, and Apple Music through Cider</li>
+      <li>Shows lyrics that follow the song</li>
+      <li>Plays quiet and loud songs about equally loud, joins songs without a gap or lets them overlap</li>
+      <li>Keeps playlists, also smart ones that fill themselves, and statistics of what you listened to</li>
+      <li>Answers to media keys and to the player controls of the desktop</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.yappologistic.sung-next.desktop</launchable>
+  <icon type="stock">io.github.yappologistic.sung-next</icon>
+  <url type="homepage">https://github.com/yappologistic/Sung</url>
+  <url type="bugtracker">https://github.com/yappologistic/Sung/issues</url>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Music</category>
+    <category>Player</category>
+  </categories>
+  <provides>
+    <binary>sung-next</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <internet>always</internet>
+  </recommends>
+  <screenshots>
+    <screenshot type="default">
+      <caption>An artist, the queue and the player</caption>
+      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.0.0/packaging/pictures/artist.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.0.0" date="2026-12-25">
+      <description>
+        <p>Written anew in Rust, with another interface and without Qt.</p>
+      </description>
+      <url>https://github.com/yappologistic/Sung/releases/tag/v1.0.0</url>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

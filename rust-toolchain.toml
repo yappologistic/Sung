@@ -1,0 +1,6 @@
+[toolchain]
+# Rune's dev branch is built and tested with 1.99.1; 1.100 is the next stable after it.
+# Raise on purpose, in its own change, together with any new lint fixes.
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

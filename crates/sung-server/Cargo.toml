@@ -1,0 +1,24 @@
+[package]
+name = "sung-server"
+description = "The person's own music server: Subsonic, which Navidrome speaks as well, or Jellyfin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-5.workspace = true
+parking_lot.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sung-model.workspace = true
+sung-net.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+sung-testkit.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,53 @@
+{
+ "summary": {
+  "kind": "playlist",
+  "id": "PLtest2",
+  "title": "A list 10",
+  "detail": "Listener 9 · 3 songs",
+  "art": "https://pictures.test/56"
+ },
+ "tracks": [
+  {
+   "id": "phtcAd8j6Ro",
+   "title": "What It Is (Block Boy) feat. Kodak Black [Official Video]",
+   "artists": [
+    {
+     "name": "Doechii",
+     "id": "UCy-gOpJFjjNHXP9lQIVM1Xw"
+    }
+   ],
+   "album": null,
+   "seconds": 224,
+   "art": "https://pictures.test/62",
+   "explicit": false
+  },
+  {
+   "id": "OiC1rgCPmUQ",
+   "title": "Dance The Night (From Barbie The Album)",
+   "artists": [
+    {
+     "name": "Dua Lipa",
+     "id": "UCzVb0SIXp9q9PeKCcFjsBtA"
+    }
+   ],
+   "album": null,
+   "seconds": 212,
+   "art": "https://pictures.test/63",
+   "explicit": false
+  },
+  {
+   "id": "MSRcC626prw",
+   "title": "Kill Bill (Official Video)",
+   "artists": [
+    {
+     "name": "SZA",
+     "id": "UCeKDV9JgivrXehVluw5bKFA"
+    }
+   ],
+   "album": null,
+   "seconds": 276,
+   "art": "https://pictures.test/64",
+   "explicit": false
+  }
+ ]
+}

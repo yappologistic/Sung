@@ -1,0 +1,242 @@
+//! How things move from frame to frame, at the pace of real displays. Every test measures pixels to
+//! a fraction of one.
+#![expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "pixels and frames, all of them small and positive"
+)]
+
+use rune::{Color, El, TextStyle};
+use rusty_glass::Glass;
+
+use crate::rig::{Picture, Rig, State, grey};
+
+const PACES: [f64; 2] = [1.0 / 60.0, 1.0 / 165.0];
+
+/// Dark glass on a white page: whatever is dark is glass.
+fn dark() -> Glass {
+    Glass::regular(grey(0.0), Color::WHITE)
+}
+
+/// One button that is a pill in one state and has tighter corners in the other.
+fn turning(state: &State) -> El {
+    let mut group = state.glass.group("one");
+    let radius = if state.out { 48.0 } else { 20.0 };
+    let piece = group.piece("play", dark()).size(128.0, 96.0).radius(radius);
+    let glass = piece.label("play").el();
+    rune::el()
+        .w_full()
+        .h_full()
+        .fill(Color::WHITE)
+        .child(rune::el().absolute(24.0, 24.0).child(group.el(glass)))
+}
+
+/// The radius of the top left corner in points, from how much of the page it leaves open.
+fn corner(picture: &Picture) -> f32 {
+    let side = 48.0 * picture.scale;
+    let from = 24.0 * picture.scale;
+    let inside = picture.level(24.0 + 64.0, 24.0 + 48.0);
+    let mut open = 0.0;
+    for y in 0..side as usize {
+        for x in 0..side as usize {
+            let [r, g, b] = picture.pixel(from as usize + x, from as usize + y);
+            let level = (f32::from(r) + f32::from(g) + f32::from(b)) / 3.0;
+            // Half way between glass and page counts as half a pixel. The rim is not page.
+            open += ((level - inside - 60.0) / (195.0 - inside)).clamp(0.0, 1.0);
+        }
+    }
+    (open / (1.0 - std::f32::consts::FRAC_PI_4)).sqrt() / picture.scale
+}
+
+/// A press that changes the shape is answered in the next frame, by as much as a frame of this
+/// display is long, and the corner rings once at most.
+#[test]
+fn a_corner_answers_in_the_second_frame_and_rings_once() {
+    for pace in PACES {
+        let Some(mut rig) = Rig::new((176.0, 144.0), 2.0, |s| s.view = turning) else {
+            return;
+        };
+        // Once there and back, so that the pace of the display is known, and then a rest.
+        for out in [true, false] {
+            rig.stepper.update(|state, _| state.out = out);
+            for _ in 0..(1.0 / pace) as usize {
+                rig.stepper.step_by(pace).unwrap();
+            }
+            assert!(!rig.moving());
+        }
+        for out in [true, false] {
+            let start = corner(&rig.picture());
+            rig.stepper.update(|state, _| state.out = out);
+            // After a rest Rune says no more than this about the time that has passed.
+            let mut seen = vec![start];
+            let mut wait = pace.min(1.0 / 120.0);
+            while rig.moving() || seen.len() < 4 {
+                rig.stepper.step_by(wait).unwrap();
+                wait = pace;
+                seen.push(corner(&rig.picture()));
+            }
+            let end = seen[seen.len() - 1];
+            let way = end - start;
+            assert!(way.abs() > 20.0, "from {start} to {end}");
+            let done: Vec<f32> = seen.iter().map(|r| (r - start) / way).collect();
+            assert!(done[1].abs() < 1e-3, "the glass runs ahead: {done:.3?}");
+            // From rest a spring covers half its stiffness times the time squared, a little less
+            // with its damping. The stiffness is that of Material's fast spatial spring.
+            let first = (400.0 * pace * pace) as f32;
+            assert!(
+                (0.6 * first..1.1 * first).contains(&done[2]),
+                "one frame at {pace} is {first}: {done:.3?}"
+            );
+            // How often it turns round where that can be seen.
+            let turns = done
+                .array_windows::<3>()
+                .filter(|[a, b, c]| (b - a) * (c - b) < 0.0 && (b - 1.0).abs() > 0.02)
+                .count();
+            assert!(turns <= 1, "it rings {turns} times: {done:.3?}");
+        }
+    }
+}
+
+const RED: Color = Color {
+    r: 1.0,
+    g: 0.0,
+    b: 0.0,
+    a: 1.0,
+};
+
+/// Two dark pieces with a word and an icon in red, beside or below the one they come out of.
+fn marked(state: &State, down: bool) -> El {
+    let mut group = state.glass.group("marked");
+    let mut line = if down { rune::col() } else { rune::row() };
+    line = line.gap(8.0);
+    for key in ["play", "side"] {
+        let mut piece = group.piece(key, dark()).size(96.0, 96.0).radius(28.0);
+        if key == "side" {
+            piece = piece.behind("play").shown(state.out);
+            piece = if state.page == 0 {
+                piece.child(
+                    rune::text("Hi")
+                        .font(TextStyle::new(32.0, 700.0))
+                        .color(RED),
+                )
+            } else {
+                piece.child(rune::icon(&BARS, 32.0).color(RED))
+            };
+        }
+        line = line.child(piece.el());
+    }
+    rune::el()
+        .w_full()
+        .h_full()
+        .fill(Color::WHITE)
+        .child(rune::row().absolute(24.0, 24.0).child(group.el(line)))
+}
+
+static BARS: rune::Icon = rune::Icon {
+    name: "bars",
+    view: 24.0,
+    body: r#"<path d="M4 4h5v16H4zM15 4h5v16h-5z"/>"#,
+};
+
+/// Where the dark stretch on a line across the picture ends, in points and to a fraction of a
+/// pixel: the first way from dark to light, seen from the far end.
+fn far_edge(picture: &Picture, down: bool, across: f32) -> f32 {
+    let line = (across * picture.scale) as usize;
+    let length = if down { picture.height } else { picture.width };
+    let level = |at: usize| {
+        let [x, y] = if down { [line, at] } else { [at, line] };
+        picture.pixel(x, y).map(f32::from).iter().sum::<f32>() / 3.0
+    };
+    let end = (0..length).rev().find(|at| level(*at) < 128.0).unwrap();
+    let (dark, light) = (level(end - 4), level(end + 4));
+    let open: f32 = (end - 3..end + 4)
+        .map(|at| ((level(at) - dark) / (light - dark)).clamp(0.0, 1.0))
+        .sum();
+    ((end + 4) as f32 - open) / picture.scale
+}
+
+/// The middle of everything red, in points.
+fn red(picture: &Picture, down: bool) -> Option<f32> {
+    let (mut sum, mut weight) = (0.0_f64, 0.0_f64);
+    for y in 0..picture.height {
+        for x in 0..picture.width {
+            let [r, g, b] = picture.pixel(x, y).map(f64::from);
+            let much = (r - g.max(b) - 12.0).max(0.0);
+            sum += much * (if down { y } else { x } as f64 + 0.5);
+            weight += much;
+        }
+    }
+    (weight > 1e4).then(|| (sum / weight) as f32 / picture.scale)
+}
+
+/// Text and icons stay where they are on glass that travels, in both directions and at scales that
+/// are no whole number. On whole pixels they would hop by up to half a one.
+#[test]
+fn text_and_icons_glide_with_their_glass() {
+    for (scale, down, page) in [
+        (1.0, false, 0),
+        (1.0, true, 1),
+        (1.6, false, 1),
+        (1.6, true, 0),
+    ] {
+        let size = if down { (144.0, 256.0) } else { (256.0, 144.0) };
+        let view = if down {
+            |state: &State| marked(state, true)
+        } else {
+            |state: &State| marked(state, false)
+        };
+        let Some(mut rig) = Rig::new(size, scale, |s| {
+            s.view = view;
+            s.out = true;
+            s.page = page;
+        }) else {
+            return;
+        };
+        rig.settle();
+        rig.stepper.update(|state, _| state.out = false);
+        let mut apart: Vec<f32> = vec![];
+        let mut way = (f32::MAX, f32::MIN);
+        for _ in 0..90 {
+            rig.stepper.step_by(PACES[1]).unwrap();
+            let picture = rig.picture();
+            let Some(mark) = red(&picture, down) else {
+                break;
+            };
+            let glass = far_edge(&picture, down, 24.0 + 32.0);
+            apart.push(glass - mark);
+            way = (way.0.min(mark), way.1.max(mark));
+        }
+        assert!(way.1 - way.0 > 10.0, "it hardly moved: {way:?}");
+        // Not in the first frame: text at rest stands on whole pixels, where it is sharpest.
+        let [least, most] =
+            [f32::min, f32::max].map(|f| apart[1..].iter().copied().reduce(f).unwrap());
+        assert!(
+            most - least < 0.3 / scale,
+            "at {scale}, down {down}: {apart:.3?}"
+        );
+    }
+}
+
+/// The marker of a selection arrives like everything else, and not from pixel to pixel: its speed
+/// falls evenly, and the picture in it stands still.
+#[test]
+fn a_marker_glides_into_its_place() {
+    let Some(mut rig) = Rig::new((320.0, 160.0), 1.6, |s| s.view = crate::screens::pages) else {
+        return;
+    };
+    rig.settle();
+    rig.stepper.update(|state, _| state.page = 1);
+    let mut edges = vec![];
+    for _ in 0..70 {
+        rig.stepper.step_by(PACES[1]).unwrap();
+        edges.push(far_edge(&rig.picture(), false, 32.0 + 12.0));
+    }
+    let way = edges[edges.len() - 1] - edges[0];
+    assert!((way - 80.0).abs() < 1.0, "it went {way}: {edges:.3?}");
+    // The slow end, where a step of a pixel would be seen for what it is: 0.6 points here.
+    for near in edges[20..].windows(3) {
+        let change = (near[2] - near[1]) - (near[1] - near[0]);
+        assert!(change.abs() < 0.35, "a step of {change}: {edges:.3?}");
+    }
+}

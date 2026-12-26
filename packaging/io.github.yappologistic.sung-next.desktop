@@ -1,0 +1,27 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Sung
+GenericName=Music Player
+Comment=Play YouTube Music, your own files and your music server
+Icon=io.github.yappologistic.sung-next
+Exec=sung-next %u
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+Keywords=music;player;audio;song;album;playlist;lyrics;radio;youtube;
+StartupNotify=true
+StartupWMClass=io.github.yappologistic.sung-next
+SingleMainWindow=true
+Actions=play-pause;next;previous;
+
+[Desktop Action play-pause]
+Name=Play or Pause
+Exec=sung-next --play-pause
+
+[Desktop Action next]
+Name=Next Song
+Exec=sung-next --next
+
+[Desktop Action previous]
+Name=Previous Song
+Exec=sung-next --previous

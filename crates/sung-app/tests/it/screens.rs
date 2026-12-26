@@ -1,0 +1,631 @@
+//! Real pictures of the window, drawn by the graphics card with the glass in them.
+
+use std::collections::{BTreeSet, HashMap};
+use std::process::Command as Program;
+use std::sync::{Arc, Barrier};
+use std::time::{Duration, Instant};
+
+use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
+use rune::{Color, ElementInfo, Key, KeyEvent, Mods, WheelEvent};
+use sung_app::{App, Bell};
+use sung_model::{
+    Appearance, Command, Crop, Edit, MovingChoice, Origin, Question, Setting, Source, Track,
+    TrackId,
+};
+use sung_state::{Engine, Parts, Paths, Tape};
+use sung_theme::contrast;
+
+use crate::fake::Fake;
+use crate::rig::FRAME;
+use crate::scenes::{SCENES, act, open};
+
+/// A window that really is drawn, with a scene in it.
+struct Drawn {
+    stepper: HeadlessStepper<App>,
+    engine: Fake,
+}
+
+impl Drawn {
+    fn new(name: &str, dark: bool) -> Self {
+        Self::at(name, dark, 1.0)
+    }
+
+    fn at(name: &str, dark: bool, scale: f32) -> Self {
+        let scene = SCENES.iter().find(|scene| scene.name == name).unwrap();
+        let (app, engine) = open(scene);
+        let config = HeadlessStepperConfig::default()
+            .size(1200.0, 800.0)
+            .scale(scale)
+            .dark(dark)
+            .gpu_timestamps(false);
+        let stepper = sung_app::window(app).headless_stepper(config).unwrap();
+        let mut drawn = Self { stepper, engine };
+        drawn.wait(0.5);
+        for step in scene.steps {
+            let seconds = act(drawn.stepper.runtime_mut(), *step).unwrap();
+            drawn.wait(seconds);
+        }
+        drawn
+    }
+
+    fn wait(&mut self, seconds: f64) {
+        let mut left = seconds;
+        while left > 0.0 {
+            self.stepper.step_by(FRAME).unwrap();
+            left -= FRAME;
+        }
+    }
+
+    /// Clicks a control where a person would, a share of its width from its left edge.
+    fn click(&mut self, name: &str, share: f32) {
+        let [x, y, w, h] = self.find(name).rect;
+        let (x, y) = (x + w * share, y + h * 0.5);
+        let runtime = self.stepper.runtime_mut();
+        runtime.pointer_move(x, y);
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        self.wait(0.6);
+    }
+
+    /// Moves the pointer to a share of a control's width, pressing first if `down`.
+    fn drag(&mut self, name: &str, share: f32, down: bool) {
+        let [x, y, w, h] = self.find(name).rect;
+        let (x, y) = (x + w * share, y + h * 0.5);
+        let runtime = self.stepper.runtime_mut();
+        runtime.pointer_move(x, y);
+        if down {
+            runtime.pointer_down(x, y);
+        }
+        self.wait(0.6);
+    }
+
+    fn find(&mut self, name: &str) -> ElementInfo {
+        let mut all = self.stepper.runtime_mut().elements();
+        all.retain(|element| !element.exiting && element.key.as_deref() == Some(name));
+        all.pop().unwrap()
+    }
+
+    fn asked(&self) -> Vec<Command> {
+        let mut asked = self.engine.asked().clone();
+        self.engine.forget();
+        asked.retain(|command| {
+            !matches!(
+                command,
+                Command::Open(_)
+                    | Command::Close(_)
+                    | Command::Ask(Question::Storage | Question::Needs)
+                    | Command::Unask(Question::Storage | Question::Needs)
+            )
+        });
+        asked
+    }
+
+    fn picture(&mut self) -> RgbaFrame {
+        self.stepper.read_rgba_buffer().unwrap()
+    }
+}
+
+/// The picture of a scene once all its covers are there.
+fn draw(name: &str, dark: bool) -> RgbaFrame {
+    loaded(name, dark).picture()
+}
+
+fn loaded(name: &str, dark: bool) -> Drawn {
+    let mut drawn = Drawn::new(name, dark);
+    let mut quiet = 0;
+    while quiet < 5 {
+        std::thread::park_timeout(Duration::from_millis(30));
+        drawn.wait(0.2);
+        quiet = if drawn.engine.drawing() == 0 {
+            quiet + 1
+        } else {
+            0
+        };
+    }
+    drawn
+}
+
+fn pixel(picture: &RgbaFrame, x: usize, y: usize) -> [u8; 3] {
+    let at = (y * usize::try_from(picture.width).unwrap() + x) * 4;
+    [
+        picture.bytes[at],
+        picture.bytes[at + 1],
+        picture.bytes[at + 2],
+    ]
+}
+
+/// How far apart the largest and the smallest channel are: 0 for a grey.
+fn colour(pixel: [u8; 3]) -> u8 {
+    pixel.iter().max().unwrap() - pixel.iter().min().unwrap()
+}
+
+#[test]
+fn white_is_white_and_dark_is_neutral() {
+    // In the heading's row, where nothing is written.
+    let light = draw("home", false);
+    assert_eq!(pixel(&light, 700, 30), [255, 255, 255]);
+    let dark = pixel(&draw("home", true), 700, 30);
+    assert!(dark[0] < 32 && colour(dark) == 0, "{dark:?}");
+}
+
+#[test]
+fn covers_bring_the_colour() {
+    let picture = draw("home", false);
+    let coloured = (0..800)
+        .step_by(4)
+        .flat_map(|y| (0..1200).step_by(4).map(move |x| (x, y)))
+        .filter(|(x, y)| colour(pixel(&picture, *x, *y)) > 60)
+        .count();
+    assert!(coloured > 5_000, "{coloured} of 60000 looked at");
+}
+
+#[test]
+fn an_artist_has_a_photo_behind_the_name() {
+    let picture = draw("artist", true);
+    let coloured = (100..1190)
+        .step_by(10)
+        .filter(|x| colour(pixel(&picture, *x, 60)) > 25)
+        .count();
+    assert!(coloured > 90, "{coloured} of 109 looked at");
+}
+
+#[test]
+fn glass_shows_what_is_under_it() {
+    // Previous stands on the dark cover, so its glass is not the plain grey of its tone.
+    let glass = draw("playing", true);
+    let solid = draw("home-solid", true);
+    let bar = pixel(&solid, 640, 730);
+    assert!(
+        colour(bar) <= 2,
+        "with less transparency the bar is plain: {bar:?}"
+    );
+    let over = (0..800)
+        .step_by(2)
+        .flat_map(|y| (0..600).step_by(2).map(move |x| (x, y)))
+        .any(|(x, y)| colour(pixel(&glass, x, y)) > 60);
+    assert!(over);
+}
+
+/// The glass decides when the panel is out, so this needs a window that is drawn.
+#[test]
+fn the_volume_grows_out_of_the_bar_and_goes_back() {
+    let mut drawn = Drawn::new("home", false);
+    assert!(drawn.find("volume panel").inert);
+    drawn.click("bar volume", 0.5);
+    drawn.asked();
+    drawn.click("bar mute", 0.5);
+    assert_eq!(drawn.asked(), [Command::Mute(true)]);
+    drawn.click("bar volume level", 0.25);
+    let asked = drawn.asked();
+    let Some(Command::Volume(volume)) = asked.last() else {
+        panic!("{asked:?}");
+    };
+    assert!((volume - 0.25).abs() < 0.02, "{volume}");
+    drawn.click("bar volume", 0.5);
+    assert!(drawn.find("volume panel").inert);
+}
+
+/// Gives Rune's shared pool of threads all it may need, for good. It has as many as there was work
+/// for at once, five to eight here, and lets them go after ten seconds, so the number of threads
+/// would say how busy the machine is and not whether one was left behind.
+fn fill_the_pool() {
+    const WORKERS: usize = 16;
+    rune::task::set_keep_threads(WORKERS);
+    let met = Arc::new(Barrier::new(WORKERS + 1));
+    for _ in 0..WORKERS {
+        let met = Arc::clone(&met);
+        let waits = move || {
+            met.wait();
+        };
+        rune::task::spawn("fill the pool", waits).unwrap();
+    }
+    met.wait();
+}
+
+/// Over 5,000 covers go by, in five passes over the same part of a long list: one to warm up and
+/// twice two to compare. It has to be drawn for this, because a picture is only let go once the
+/// graphics card has had it.
+#[test]
+fn soak_covers_scrolled_past() {
+    const STEPS: usize = 100;
+    fill_the_pool();
+    let mut drawn = Drawn::new("songs-many", false);
+    let mut way = 1.0;
+    sung_testkit::assert_no_leak(2, 3 * 1024, |_| {
+        way = -way;
+        for step in 0..STEPS {
+            // Twelve rows, which is all that is in sight.
+            drawn.stepper.runtime_mut().wheel(600.0, 400.0, way * 672.0);
+            drawn.wait(0.1);
+            std::thread::park_timeout(Duration::from_millis(8));
+            drawn.wait(0.05);
+            if step % 4 == 0 {
+                // Without a window nothing else collects what the card has finished with.
+                drawn.picture();
+            }
+        }
+    });
+}
+
+/// How far two pictures are apart in a part of them, in steps of 255.
+fn apart(one: &RgbaFrame, other: &RgbaFrame, rect: [f32; 4]) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "whole points inside the picture"
+    )]
+    let [left, top, width, height] = rect.map(|v| v as usize);
+    let points = (top..top + height).flat_map(|y| (left..left + width).map(move |x| (x, y)));
+    let all = points.map(|(x, y)| {
+        let pairs = pixel(one, x, y).into_iter().zip(pixel(other, x, y));
+        pairs.map(|(a, b)| u32::from(a.abs_diff(b))).max()
+    });
+    all.flatten().max().unwrap_or(0)
+}
+
+#[test]
+fn glass_follows_the_slider_before_it_is_let_go() {
+    let mut drawn = Drawn::new("settings", false);
+    drawn.wait(0.5);
+    let sample = drawn.find("sample glass").rect;
+    let bar = drawn.find("player").rect;
+    let middle = drawn.picture();
+    drawn.drag("set Liquid glass", 0.5, true);
+    drawn.drag("set Liquid glass", 0.0, false);
+    let none = drawn.picture();
+    assert!(apart(&middle, &none, sample) > 20, "the sample");
+    assert!(apart(&middle, &none, bar) > 2, "and the bar");
+    drawn.drag("set Liquid glass", 1.0, false);
+    let full = drawn.picture();
+    assert!(apart(&middle, &full, sample) > 20);
+    // A drag is one choice, so the settings are written once.
+    assert_eq!(drawn.asked(), []);
+    let [x, y, w, h] = drawn.find("set Liquid glass").rect;
+    drawn.stepper.runtime_mut().pointer_up(x + w, y + h * 0.5);
+    drawn.wait(0.6);
+    assert_eq!(drawn.asked(), [Command::Set(Setting::Glass(100))]);
+    assert!(apart(&full, &drawn.picture(), sample) < 3);
+}
+
+/// The contrast of the words of a line with what is behind them, as they are drawn: between the
+/// colour most of the line has and the one farthest from it.
+fn legible(picture: &RgbaFrame, [x, y, w, h]: [f32; 4], scale: f32) -> f32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a place within the picture"
+    )]
+    let [left, top, right, foot] = [x, y, x + w, y + h].map(|v| (v * scale).max(0.0) as usize);
+    let mut seen: HashMap<[u8; 3], usize> = HashMap::new();
+    for y in top..foot {
+        for x in left..right {
+            *seen.entry(pixel(picture, x, y)).or_default() += 1;
+        }
+    }
+    let colour = |[r, g, b]: [u8; 3]| Color::srgb_u8(r, g, b);
+    let most = seen.iter().max_by_key(|(_, times)| **times);
+    let ground = colour(*most.unwrap().0);
+    let far = |found: f32, pixel: &[u8; 3]| found.max(contrast::ratio(ground, colour(*pixel)));
+    seen.keys().fold(1.0, far)
+}
+
+/// Whether no glass that floats lies over some words, and nothing cuts them.
+fn is_open(all: &[ElementInfo], words: &ElementInfo) -> bool {
+    let [x, y, w, h] = words.rect;
+    let floats = ["tops", "player", "menu glass"];
+    words.visible.map(f32::to_bits) == words.rect.map(f32::to_bits)
+        && all.iter().filter(|over| over.opacity > 0.0).all(|over| {
+            let key = over.key.as_deref().unwrap_or_default();
+            let [left, top, wide, high] = over.rect;
+            let apart = x >= left + wide || x + w <= left || y >= top + high || y + h <= top;
+            !floats.contains(&key) || apart || words.path.starts_with(&over.path)
+        })
+}
+
+/// Words are measured where they stand, on glass over whatever is under it (WCAG 1.4.3: 4.5 to 1,
+/// and 7 to 1 as in 1.4.6 for who asks for more contrast), with the glass at its ends and at its
+/// middle.
+fn read_everywhere(scene: &str) {
+    const SCALE: f32 = 2.0;
+    let mut faults = Vec::new();
+    let mut drawn = Drawn::at(scene, false, SCALE);
+    for theme in [Appearance::Light, Appearance::Dark] {
+        for (glass, high) in [(0, false), (50, false), (100, false), (100, true)] {
+            drawn.engine.change(|now| {
+                let mut settings = (*now.settings).clone();
+                (settings.glass, settings.high_contrast) = (glass, high);
+                settings.appearance = theme;
+                now.settings = settings.into();
+            });
+            // It moves for a moment. Every frame of that would take a minute at this size.
+            for _ in 0..10 {
+                drawn.stepper.step_by(0.1).unwrap();
+            }
+            let picture = drawn.picture();
+            let look = format!("{scene}, {theme:?}, glass {glass}, high {high}");
+            let enough = if high { 7.0 } else { contrast::TEXT };
+            let mut measured = 0;
+            let all = drawn.stepper.runtime_mut().elements();
+            for words in &all {
+                let told = words.text.as_deref().unwrap_or_default();
+                let counts = !told.trim().is_empty() && !words.disabled && words.opacity > 0.99;
+                if !counts || !is_open(&all, words) {
+                    continue;
+                }
+                let ratio = legible(&picture, words.rect, SCALE);
+                measured += 1;
+                if ratio < enough {
+                    faults.push(format!("{look}: {ratio:.2} for {told:?} at {}", words.path));
+                }
+            }
+            assert!(
+                measured > 10,
+                "{look}: only {measured} lines are in the open"
+            );
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn words_of_home_can_be_read_at_every_strength_of_the_glass() {
+    read_everywhere("home");
+}
+
+#[test]
+fn words_of_settings_can_be_read_at_every_strength_of_the_glass() {
+    read_everywhere("settings");
+}
+
+#[test]
+fn words_of_a_menu_can_be_read_at_every_strength_of_the_glass() {
+    read_everywhere("song-menu-playing");
+}
+
+/// They stand on the colours of its cover.
+#[test]
+fn words_of_an_album_can_be_read_at_every_strength_of_the_glass() {
+    read_everywhere("album");
+}
+
+/// The colours of a cover are behind the head of its page and end before the songs do. Who asks
+/// for more contrast gets the plain page.
+#[test]
+fn the_head_of_an_album_has_the_colours_of_its_cover() {
+    for dark in [false, true] {
+        let mut drawn = Drawn::new("album", dark);
+        let [x, y, wide, _] = drawn.find("main").rect;
+        let colour = |picture: &RgbaFrame, along: f32, down: f32| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a place within the picture"
+            )]
+            let (x, y) = ((x + wide * along) as usize, (y + down) as usize);
+            pixel(picture, x, y)
+        };
+        let page = colour(&drawn.picture(), 0.6, 560.0);
+        let coloured = |picture: &RgbaFrame| {
+            [0.2, 0.4, 0.6].into_iter().any(|along| {
+                let there = colour(picture, along, 12.0).into_iter();
+                there.zip(page).any(|(a, b)| a.abs_diff(b) > 10)
+            })
+        };
+        assert!(coloured(&drawn.picture()), "dark {dark}");
+        let grey = page.iter().all(|part| *part == page[0]);
+        assert!(grey, "among the songs {page:?}");
+        drawn.engine.change(|now| {
+            let mut settings = (*now.settings).clone();
+            settings.high_contrast = true;
+            now.settings = settings.into();
+        });
+        drawn.wait(1.0);
+        assert!(!coloured(&drawn.picture()), "dark {dark}, high contrast");
+    }
+}
+
+/// The part of the picture that was asked for.
+fn cut(mut drawn: Drawn) -> Crop {
+    drawn.click("save cover", 0.5);
+    let asked = drawn.asked();
+    let found = asked.iter().find_map(|asked| match asked {
+        Command::Edit(Edit::SetCover { file, crop, .. }) => {
+            assert_eq!(file.to_str(), Some("/pictures/cover:3"));
+            Some(*crop)
+        }
+        _ => None,
+    });
+    found.unwrap_or_else(|| panic!("{asked:?}"))
+}
+
+/// What is seen in the frame is what is asked for: a drag pulls the picture along, and the wheel,
+/// the slider and the arrows do what they do.
+#[test]
+fn a_cover_is_the_part_that_is_seen() {
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+    // As it opens, all of a square picture is seen.
+    let whole = cut(loaded("cropping", false));
+    assert_eq!((whole.x, whole.y, whole.zoom), (0.5, 0.5, 1.0));
+
+    let mut drawn = loaded("cropping", false);
+    let [x, y, side, _] = drawn.find("crop").rect;
+    let (x, y) = (x + side * 0.5, y + side * 0.5);
+    for _ in 0..10 {
+        let mut event = WheelEvent::new(0.0, 48.0).at(x, y);
+        event.ticks = Some(1.0);
+        drawn.stepper.runtime_mut().wheel_event(event);
+        drawn.wait(FRAME);
+    }
+    // Twice as close, a drag by a quarter of the frame is an eighth of the picture.
+    drawn.drag("crop", 0.5, true);
+    drawn.drag("crop", 0.6, false);
+    drawn.drag("crop", 0.75, false);
+    drawn.stepper.runtime_mut().pointer_up(x + side * 0.25, y);
+    drawn.wait(0.2);
+    let crop = cut(drawn);
+    assert!(near(crop.zoom, 2.0), "{crop:?}");
+    assert!(near(crop.x, 0.375) && near(crop.y, 0.5), "{crop:?}");
+
+    let mut drawn = loaded("cropping", false);
+    drawn.click("crop zoom", 0.5);
+    drawn.click("crop", 0.5);
+    let down = KeyEvent {
+        key: Key::Down,
+        mods: Mods::default(),
+    };
+    drawn.stepper.runtime_mut().key(down);
+    drawn.wait(0.2);
+    let crop = cut(drawn);
+    assert!(
+        (crop.zoom - 2.0).abs() < 0.06 && near(crop.x, 0.5),
+        "{crop:?}"
+    );
+    assert!(near(crop.y, 0.55), "{crop:?}");
+}
+
+/// The engine itself with a song and a film out of real files, and the window that draws them.
+#[test]
+fn a_real_film_moves_the_cover() {
+    let home = tempfile::tempdir().unwrap();
+    let make = |args: &[&str], name: &str| {
+        let file = home.path().join(name);
+        let made = Program::new("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
+            .args(args)
+            .arg(&file)
+            .status();
+        assert!(made.unwrap().success());
+        file
+    };
+    let song = make(&["sine=440:r=48000:d=30"], "tone.wav");
+    // Its colour goes round once in two seconds, and what a square leaves out of it is white.
+    let film = make(
+        &[
+            "color=red:s=320x180:r=10:d=2,hue=H=PI*t,drawbox=0:0:40:180:white:fill,\
+             drawbox=280:0:40:180:white:fill",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+        "film.mp4",
+    );
+    let track = Arc::new(Track {
+        id: TrackId("local_tone".into()),
+        source: Source::Local,
+        remote: song.to_str().unwrap().into(),
+        title: "Tone".into(),
+        artists: Vec::new(),
+        album: None,
+        duration: Some(Duration::from_secs(30)),
+        art: None,
+        explicit: false,
+    });
+    let tape = Tape::default();
+    let parts = Parts {
+        python: "/no/python".into(),
+        site: None,
+        pictures: None,
+        ..Parts::installed().with_output(tape.clone())
+    };
+    let engine = Engine::start_with(Paths::under(home.path()), parts, |_| {}).unwrap();
+    engine.send(Command::Set(Setting::Welcomed(true)));
+    engine.send(Command::MoveCover(
+        Arc::clone(&track),
+        MovingChoice::File(film),
+    ));
+    engine.send(Command::Play {
+        tracks: vec![track],
+        start: 0,
+        origin: Origin::Manual,
+    });
+    let config = HeadlessStepperConfig::default()
+        .size(1200.0, 800.0)
+        .gpu_timestamps(false);
+    let app = App::new(Box::new(engine.clone()), Bell::default());
+    let mut window = sung_app::window(app).headless_stepper(config).unwrap();
+    let pass = |window: &mut HeadlessStepper<App>| {
+        tape.pull(800);
+        std::thread::park_timeout(Duration::from_millis(16));
+        window.step_by(FRAME).unwrap();
+    };
+    let place = |window: &HeadlessStepper<App>| {
+        let all = window.runtime().elements();
+        let film = all
+            .iter()
+            .find(|el| el.key.as_deref() == Some("moving cover"));
+        film.filter(|el| el.opacity > 0.99).map(|el| el.rect)
+    };
+    for _ in 0..30 {
+        pass(&mut window);
+    }
+    window.runtime_mut().key(KeyEvent {
+        key: Key::Function(11),
+        mods: Mods::default(),
+    });
+    let begin = Instant::now();
+    while place(&window).is_none() {
+        assert!(
+            begin.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            engine.snapshot().player.moving
+        );
+        pass(&mut window);
+    }
+    for _ in 0..60 {
+        pass(&mut window);
+    }
+    let [x, y, wide, high] = place(&window).unwrap();
+    let mut seen = BTreeSet::new();
+    for _ in 0..12 {
+        for _ in 0..10 {
+            pass(&mut window);
+        }
+        let picture = window.read_rgba_buffer().unwrap();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a place in the window"
+        )]
+        let at = |across: f32| {
+            let (x, y) = (x + wide * across, y + high * 0.5);
+            pixel(&picture, x as usize, y as usize)
+        };
+        let middle = at(0.5);
+        assert!(colour(middle) > 60, "{middle:?}");
+        for edge in [at(0.03), at(0.97)] {
+            assert!(colour(edge) > 60, "stretched or not whole: {edge:?}");
+        }
+        seen.insert(middle.map(|channel| channel / 32));
+    }
+    assert!(seen.len() >= 5, "{seen:?}");
+
+    // The ring around it is made of the same sound: a tone lifts its bars, and they sink with it.
+    engine.send(Command::Set(Setting::Visualiser(true)));
+    let inked = |window: &mut HeadlessStepper<App>, passes: usize| {
+        for _ in 0..passes {
+            pass(window);
+        }
+        let [x, y, wide, high] = place(window).unwrap();
+        let picture = window.read_rgba_buffer().unwrap();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a place in the window"
+        )]
+        let [left, top, right, bottom] = [x, y, x + wide, y + high * 0.5].map(|at| at as usize);
+        let ground = pixel(&picture, left - 58, top - 58);
+        // The film is of one full colour, which is never apart from the ground in every channel.
+        let apart = |(x, y): &(usize, usize)| {
+            let here = pixel(&picture, *x, *y);
+            here.iter().zip(ground).all(|(a, b)| a.abs_diff(b) > 90)
+        };
+        let above = (top - 58..bottom).flat_map(|y| (left - 58..right + 58).map(move |x| (x, y)));
+        above.filter(apart).count()
+    };
+    let loud = inked(&mut window, 120);
+    engine.send(Command::Pause);
+    let quiet = inked(&mut window, 120);
+    assert!(
+        loud > quiet + 100,
+        "{loud} points of ink while it sounds, {quiet} after"
+    );
+}

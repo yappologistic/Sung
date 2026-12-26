@@ -1,0 +1,36 @@
+{
+ "top": null,
+ "tracks": [],
+ "albums": [
+  {
+   "kind": "album",
+   "id": "MPREb_dSPcmc2ZwIS",
+   "title": "Songs From The Big Chair",
+   "detail": "Album · Tears For Fears · 1985",
+   "art": "https://pictures.test/5"
+  },
+  {
+   "kind": "album",
+   "id": "MPREb_rlbYKg3kL0B",
+   "title": "The Seeds Of Love",
+   "detail": "Album · Tears For Fears · 1989",
+   "art": "https://pictures.test/17"
+  },
+  {
+   "kind": "album",
+   "id": "MPREb_dxpKZp6B5pr",
+   "title": "I Believe (A Soulful Re-Recording)",
+   "detail": "Single · Tears For Fears · 2025",
+   "art": "https://pictures.test/18"
+  },
+  {
+   "kind": "album",
+   "id": "MPREb_8Z909SBNzop",
+   "title": "The Working Hour - An Introduction To Tears For Fears",
+   "detail": "Album · Tears For Fears · 2001",
+   "art": "https://pictures.test/19"
+  }
+ ],
+ "artists": [],
+ "playlists": []
+}

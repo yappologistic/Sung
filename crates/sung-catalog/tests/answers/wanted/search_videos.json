@@ -1,0 +1,50 @@
+{
+ "top": null,
+ "tracks": [
+  {
+   "id": "3Vz-oMrXkRs",
+   "title": "Massive Attack • Portishead • Morcheeba • Chet Faker - Special Coffeeshop Selection [Seven Beats]",
+   "artists": [
+    {
+     "name": "Seven Beats Music",
+     "id": "UCO6SuIBGCEbHw0AKHlKqfww"
+    }
+   ],
+   "album": null,
+   "seconds": 6557,
+   "art": "https://pictures.test/28",
+   "explicit": false
+  },
+  {
+   "id": "ZWmrfgj0MZI",
+   "title": "Unfinished Sympathy",
+   "artists": [
+    {
+     "name": "Massive Attack",
+     "id": "UCr1uxon7aFztw_dnrau0TDA"
+    }
+   ],
+   "album": null,
+   "seconds": 320,
+   "art": "https://pictures.test/29",
+   "explicit": false
+  },
+  {
+   "id": "u7K72X4eo_s",
+   "title": "Teardrop (Official Video)",
+   "artists": [
+    {
+     "name": "Massive Attack",
+     "id": "UCr1uxon7aFztw_dnrau0TDA"
+    }
+   ],
+   "album": null,
+   "seconds": 285,
+   "art": "https://pictures.test/30",
+   "explicit": false
+  }
+ ],
+ "albums": [],
+ "artists": [],
+ "playlists": []
+}

@@ -1,0 +1,171 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+default-members = ["crates/sung-app"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+# Every dependency is declared here once; members write `foo.workspace = true`.
+[workspace.dependencies]
+rusty-glass = { path = "crates/rusty-glass" }
+sung-assets = { path = "crates/sung-assets" }
+sung-model = { path = "crates/sung-model" }
+sung-process = { path = "crates/sung-process" }
+sung-net = { path = "crates/sung-net" }
+sung-store = { path = "crates/sung-store" }
+sung-catalog = { path = "crates/sung-catalog" }
+sung-audio = { path = "crates/sung-audio" }
+sung-files = { path = "crates/sung-files" }
+sung-lyrics = { path = "crates/sung-lyrics" }
+sung-cider = { path = "crates/sung-cider" }
+sung-desktop = { path = "crates/sung-desktop" }
+sung-covers = { path = "crates/sung-covers" }
+sung-server = { path = "crates/sung-server" }
+sung-state = { path = "crates/sung-state" }
+sung-theme = { path = "crates/sung-theme" }
+sung-ui = { path = "crates/sung-ui" }
+sung-testkit = { path = "crates/sung-testkit" }
+
+# UI framework. Rune is pre-release and `dev` is never rewritten, so it is pinned to one rev.
+# Every Rune line must use the same URL and the same rev.
+# What Rune has on by default and is not here is for other systems, for looking into a window from
+# outside, or for what is not on screen: fonts of its own, videos, spelling. Tests ask for `devtools`
+# besides, to run a window without one.
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
+    # Opening before the graphics card is ready, and drawing again only what changed.
+    "cpu-boot", "partial-damage", "retained-paint",
+    "layer-effects", "wgsl-compiler",
+    # Scripts and the hints of the system's own fonts, where a title needs one.
+    "aat", "autohint", "icons", "text-full", "tt-hinting",
+    "text-edit", "text-selection", "virtual-list",
+    # What covers come as.
+    "bmp", "gif", "icc", "ico", "jpeg", "png", "webp",
+    "accessibility", "dbus", "desktop-shell", "x11",
+] }
+
+allocation-counter = "0.8.1"
+anyhow = "1"
+cpal = { version = "0.18", features = ["pipewire"] }
+md-5 = "0.11"
+parking_lot = "0.13"
+# The copy that cpal brings along anyway.
+pipewire = "0.10"
+rtrb = "0.4"
+rustix = { version = "1.1", features = ["event", "fs", "process"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+sha2 = "0.11"
+signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
+tempfile = "3"
+thiserror = "2"
+ureq = "3.6"
+zbus = "6.8"
+toml = "1.2"
+toml_edit = { version = "0.25", features = ["serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Pedantic lints that cost more than they give in an application.
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+too_many_lines = "allow"
+similar_names = "allow"
+# Restriction lints we opt into.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+indexing_slicing = "warn"
+unreachable = "warn"
+mem_forget = "deny"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+mod_module_files = "warn"
+disallowed_methods = "deny"
+disallowed_types = "deny"
+large_enum_variant = "warn"
+redundant_clone = "warn"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "warn"
+unescaped_backticks = "warn"
+bare_urls = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# Rune's fast repaint does not stop at virtual lists when only some spans are clean (`stop_vlists`
+# in `runtime/paint/keep.rs` leaves out `clean_spans_ok`), and its own debug check then ends the
+# program on any page with a list. In a release build the list is only painted once more. Look
+# again when the pinned rev changes.
+[profile.dev.package.rune-runtime-paint]
+opt-level = 2
+debug = false
+debug-assertions = false
+
+[profile.release]
+opt-level = 3
+# One piece of all crates takes no longer to build than the four that were made before, and what is
+# there twice or never called is seen and left out.
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+# These run once in a while, or wait for a network, a disk or the desktop much longer than they work,
+# and so are made small instead of fast. Nothing here draws a frame or touches a sample. AWS-LC then
+# leaves out its tables and its code for the newest processors, and can do all it could.
+# https://github.com/aws/aws-lc-rs/tree/main/aws-lc-sys#optimizing-for-binary-size
+[profile.release.package]
+aws-lc-rs.opt-level = "s"
+aws-lc-sys.opt-level = "s"
+rune-a11y.opt-level = "s"
+rune-dbus.opt-level = "s"
+rune-shell.opt-level = "s"
+rune-transfer.opt-level = "s"
+rune-wayland.opt-level = "s"
+rune-window.opt-level = "s"
+rune-x11.opt-level = "s"
+rune-xkb.opt-level = "s"
+rustls.opt-level = "s"
+rustls-webpki.opt-level = "s"
+sung-cider.opt-level = "s"
+sung-desktop.opt-level = "s"
+sung-files.opt-level = "s"
+sung-lyrics.opt-level = "s"
+sung-net.opt-level = "s"
+sung-process.opt-level = "s"
+sung-server.opt-level = "s"
+toml_edit.opt-level = "s"
+toml_parser.opt-level = "s"
+ureq.opt-level = "s"
+ureq-proto.opt-level = "s"
+winnow.opt-level = "s"
+zbus.opt-level = "s"

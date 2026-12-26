@@ -1,71 +1,24 @@
-# Public source allowlist. Review new top-level paths and assets before adding them.
-/*
-!/.gitignore
-!/README.md
-!/CLAUDE.md
-!/LICENSE
-!/NOTICE
-!/CMakeLists.txt
-!/src/
-!/qml/
-!/helper/
-!/scripts/
-!/tests/
-!/assets/
-!/licenses/
+# Build output
+/target
+**/target
+/dist
 
-/src/*
-!/src/*.cpp
-!/src/*.h
-/qml/*
-!/qml/*.qml
-/helper/*
-!/helper/catalog.py
-!/helper/online_artwork.py
-!/helper/requirements.txt
-/scripts/*
-!/scripts/*.sh
-/tests/*
-!/tests/*.cpp
-!/tests/*.h
-!/tests/*.py
-/assets/*
-!/assets/readme-now-playing.png
-!/assets/sung.png
-!/assets/sung.desktop
-!/assets/icons/
-/assets/icons/*
-!/assets/icons/*.svg
-/licenses/*
-!/licenses/MaterialSymbols-LICENSE.txt
-
-# Private state, credentials, build products and editor/assistant files.
-**/__pycache__/
-*.py[cod]
-*.log
-*.user
+# Editors, profiling and patch leftovers
 *.swp
-*.swo
 *~
+.idea/
+.vscode/
+.zed/
+perf.data*
+*.orig
+*.rej
+
+# Local environment and secrets
 .env
 .env.*
 *.pem
 *.key
-*.p12
-*.pfx
-cookies*
-credentials*
-secrets*
-library.json
-settings.json
-.DS_Store
-.agents/
-.codex/
-.idea/
-.vscode/
-
-# README and CLAUDE.md are the only Markdown files in the public repository.
-*.[mM][dD]
-*.[mM][aA][rR][kK][dD][oO][wW][nN]
-!/README.md
-!/CLAUDE.md
+cookies*.txt
+# What makepkg leaves
+/packaging/arch/*
+!/packaging/arch/PKGBUILD

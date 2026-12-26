@@ -1,0 +1,56 @@
+# Architecture
+
+A map of the code, limited to what rarely changes. The `//!` text at the top of each `lib.rs`
+has the details.
+
+## The flow
+
+The engine is one thread that owns the queue and everything else that changes. The interface
+sends it a `Command` and never waits. When something changed, the engine publishes a `Snapshot`:
+an immutable picture whose unchanged parts are the same allocation as before. Every screen is a
+function of the latest snapshot, so there is one truth and the interface cannot disagree with it.
+
+Nothing is sent while a song merely plays. A `Clock` says where the song was at one moment and
+how fast it goes, and the interface works out the rest.
+
+## The crates
+
+Dependencies point one way. `cargo xtask tidy` holds the allowed graph and checks it.
+
+| Crate | What it does |
+|---|---|
+| `sung-model` | The words the others share: songs, `Command`, `Snapshot`, `Settings`. No I/O. |
+| `sung-process` | Child processes, ended together with their owner |
+| `sung-net` | HTTP: small answers, ranged downloads, cancelling |
+| `sung-catalog` | The online catalogue: asked directly for pages and sound, with two helper programs for what is not understood |
+| `sung-audio` | Decoding, mixing and output. Knows inputs, not songs |
+| `sung-lyrics` | LRC files and lrclib.net |
+| `sung-store` | `settings.toml`, `library.db` and the import from the C++ version |
+| `sung-state` | The engine: the queue, and all of the above wired together |
+| `sung-desktop` | MPRIS: media keys and the shell's player controls |
+| `rusty-glass` | A glass material for Rune. Independent of Sung |
+| `sung-assets` | Icons and the font |
+| `sung-theme` | Colour, type, spacing, shape, motion. The only place for such numbers |
+| `sung-ui` | Buttons, rows, sliders and other pieces. Know the theme, not the music |
+| `sung-app` | The window, the screens and `main` |
+| `sung-testkit` | Invented music, drawn covers and the leak check, for tests only |
+
+Only `rusty-glass`, `sung-theme`, `sung-ui`, `sung-assets` and `sung-app` use Rune. Everything
+else can be tested without a window.
+
+## Rules that hold everywhere
+
+- The interface thread never touches a disk, a network or a lock that is held for long.
+- Whatever is started is ended by its owner's `Drop`: threads are joined, children waited for.
+- Whatever can grow has a bound, written where it is declared. Soak tests, named `soak_*`, repeat
+  the real work and fail when memory, threads, files or children keep growing.
+- What cannot be read is never overwritten. It is renamed, and the person is told.
+- Unknown is unknown: a song without a length has `None`, not zero.
+- Glass is for controls that float over moving content. Text to read is on solid surfaces.
+- Light and dark are neutral. Covers bring the colour.
+
+## Checking a change
+
+`cargo xtask check` runs formatting, tidy, Clippy, rustdoc and every test, and allows no warning.
+`-p <crate>` limits it to one crate. Tests need no network, no sound device and no window; the
+few that use the real services are ignored by default.

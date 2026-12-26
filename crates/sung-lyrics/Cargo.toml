@@ -1,0 +1,18 @@
+[package]
+name = "sung-lyrics"
+description = "Reads lyric files and finds lyrics online"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sung-model.workspace = true
+sung-net.workspace = true
+
+[lints]
+workspace = true
