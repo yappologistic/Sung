@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use sung_model::{
     AlbumRef, Art, ArtistRef, CollectionId, CollectionKind, Edit, Files, PageBody, Rules,
-    SearchFilter, SearchResults, Source, Tags, Track, TrackId, View,
+    SearchFilter, SearchResults, Source, Tags, Track, TrackId, View, fold, has_words,
 };
 use sung_store::{Event, Marks, OwnFile, Store, StoreError};
 
@@ -318,6 +318,87 @@ fn what_is_gone_stays_and_comes_back() {
     assert!(files.gone.is_empty() && files.folders[0].is_there);
 }
 
+/// What a search has to find, by looking at every song.
+fn looked_for(all: &[Arc<Track>], words: &str, most: usize) -> Vec<String> {
+    let words = fold(words);
+    let ranked = all.iter().filter_map(|song| {
+        let title = fold(&song.title);
+        let album = song.album.as_ref().map_or("", |album| &album.title);
+        let line = fold(&format!("{} {album} {}", song.artist_line(), song.remote));
+        let mut every = words.split(' ');
+        every
+            .all(|word| title.contains(word) || line.contains(word))
+            .then(|| (!has_words(&title, &words), title, song.id.0.to_string()))
+    });
+    let mut ranked: Vec<_> = ranked.collect();
+    ranked.sort();
+    ranked.truncate(most);
+    ranked.into_iter().map(|(_, _, id)| id).collect()
+}
+
+/// The index finds what looking at every song would, whatever the words are and whatever happened
+/// to the files and the library since the last search.
+#[test]
+fn a_search_is_the_same_as_looking_at_every_file() {
+    // Few letters, so that words are found often, across words and at the ends of both parts.
+    const PARTS: [&str; 10] = ["a", "ab", "ba", "Å", "b b", " ", "", "æ", "aa b", "夜"];
+    let mut seed = 11_u64;
+    let mut random = move |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        usize::try_from(seed % below as u64).unwrap_or(0)
+    };
+    let home = tempfile::tempdir().unwrap();
+    let (store, _, inbox) = open(home.path());
+    let (mut found, mut named_ones) = (0, 0);
+    for round in 0..40 {
+        let mut words = |count: usize| -> String {
+            (0..=random(count))
+                .map(|_| PARTS[random(PARTS.len())])
+                .collect()
+        };
+        if round % 4 < 3 {
+            // New files, and old ones that say something else now.
+            let files = (0..6).map(|_| {
+                let path = format!("/m/{}/{}.flac", words(2).trim(), words(1).trim());
+                file(&path, &words(3), &words(2), &words(2), &words(1))
+            });
+            store.keep_files(files.collect());
+            next_files(&inbox);
+        } else {
+            // The library changes, and the files do not.
+            let song = crate::song("a", "A", "Ann", None);
+            store.edit(Edit::Like(song, round % 8 == 3));
+            crate::next_library(&inbox);
+        }
+        if round == 21 {
+            let some = store.browse_files(View::Songs).unwrap().unwrap();
+            store.hide_files(vec![some.tracks[0].id.clone()], true);
+            next_files(&inbox);
+        }
+        let all = store.browse_files(View::Songs).unwrap().unwrap().tracks;
+        let albums = store.browse_files(View::Albums).unwrap().unwrap().albums;
+        for _ in 0..25 {
+            let words = words(3);
+            let is = store.find_files(&words, SearchFilter::Albums).unwrap();
+            let folded = fold(&words);
+            let mut named = albums.to_vec();
+            named.retain(|album| has_words(&fold(&album.title), &folded));
+            named.truncate(200);
+            assert_eq!(*is.albums, *named, "“{words}”");
+            named_ones += named.len();
+            for (filter, most) in [(SearchFilter::All, 25), (SearchFilter::Songs, 200)] {
+                let is = store.find_files(&words, filter).unwrap().tracks;
+                let is: Vec<_> = is.iter().map(|song| song.id.0.to_string()).collect();
+                assert_eq!(is, looked_for(&all, &words, most), "“{words}”");
+                found += is.len();
+            }
+        }
+    }
+    assert!(found > 1_000 && named_ones > 1_000, "{found} {named_ones}");
+}
+
 #[test]
 fn files_are_found_and_part_of_the_library() {
     let home = tempfile::tempdir().unwrap();
@@ -420,7 +501,17 @@ fn measure_a_large_collection() -> Result<(), StoreError> {
         }
         let begin = Instant::now();
         store.find_files("song 77", SearchFilter::All)?;
-        time("find", begin);
+        time("find, the first", begin);
+        for words in ["s", "song 77", "77 artist", "flac", "nothing"] {
+            let begin = Instant::now();
+            store.find_files(words, SearchFilter::All)?;
+            time(&format!("find “{words}”"), begin);
+        }
+        store.edit(Edit::Like(crate::song("b", "B", "Ann", None), true));
+        crate::next_library(&inbox);
+        let begin = Instant::now();
+        store.find_files("song 78", SearchFilter::All)?;
+        time("find after a like", begin);
         let begin = Instant::now();
         store.files()?;
         time("known", begin);

@@ -10,7 +10,7 @@ use sung_testkit::State;
 use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
 use crate::telling::told;
 
-fn searching(state: State, screen: Screen, words: &str) -> Rig {
+pub(crate) fn searching(state: State, screen: Screen, words: &str) -> Rig {
     let mut rig = Rig::new(state, screen);
     rig.ctrl(Key::Command('k'));
     rig.wait(0.6);
@@ -194,6 +194,24 @@ fn a_link_from_outside_is_played_or_opened() {
     }
 }
 
+/// "--queue LINK" starts the program and hands the link to the engine. The window gets it as well.
+#[test]
+fn a_link_that_was_ordered_is_not_opened_too() {
+    let link = "https://youtu.be/dQw4w9WgXcQ";
+    let order = Command::PlayFound {
+        words: link.into(),
+        queue: true,
+    };
+    let mut rig = Rig::new(State::Playing, WIDE);
+    rig.runtime().update(|app, _| app.begun(Some(&order)));
+    rig.asked();
+    for wanted in [vec![], vec![Command::PlayLink("dQw4w9WgXcQ".into())]] {
+        rig.runtime().update(|app, tx| app.visit(link, tx));
+        rig.wait(0.1);
+        assert_eq!(rig.asked(), wanted, "once, and a later one is another");
+    }
+}
+
 #[test]
 fn an_address_is_opened_and_not_searched_for() {
     for by_key in [true, false] {
@@ -246,7 +264,7 @@ fn page(best: usize, whole: bool) -> SearchResults {
     }
 }
 
-fn answer(rig: &Rig, query: &str, found: SearchResults) {
+pub(crate) fn answer(rig: &Rig, query: &str, found: SearchResults) {
     let page = |found| std::sync::Arc::new(Loadable::Ready(PageBody::Search(found)));
     let own = PageRequest::Own {
         query: query.into(),
@@ -322,4 +340,56 @@ fn a_whole_page_stays_until_another_is_whole_or_about_something_else() {
     answer(&rig, "abc", page(5, false));
     rig.wait(0.5);
     assert!(rig.has("top result") && !rig.has("result youtube:song40"));
+}
+
+/// The connections are opened while the field comes, and only where they are asked over.
+#[test]
+fn a_search_is_expected_where_the_field_comes() {
+    for (source, times) in [(Source::YouTube, 1), (Source::Local, 0)] {
+        let mut rig = Rig::new(State::Files, WIDE);
+        rig.ctrl(Key::Command('2'));
+        rig.wait(0.5);
+        if source == Source::Local {
+            rig.click("search in Local");
+            rig.wait(0.5);
+        }
+        rig.ctrl(Key::Command('1'));
+        rig.wait(0.5);
+        rig.engine.forget();
+        rig.ctrl(Key::Command('k'));
+        rig.wait(0.5);
+        let asked = rig.engine.asked();
+        let expected = asked
+            .iter()
+            .filter(|asked| **asked == Command::ExpectSearch);
+        assert_eq!(expected.count(), times, "{source:?}");
+    }
+}
+
+/// Words that may be meant are offered while others are on screen, and a press searches for them.
+#[test]
+fn a_likely_word_is_taken_with_a_press() {
+    for screen in [WIDE, NARROW] {
+        let mut rig = searching(State::Playing, screen, "a");
+        answer(&rig, "a", page(3, true));
+        rig.wait(0.5);
+        assert!(!rig.has("offers"));
+        let top = rig.find("top result");
+        rig.ctrl(Key::Command('a'));
+        rig.typed("ab");
+        rig.wait(0.5);
+        let words = SearchResults {
+            words: ["abbey", "about us"].map(Into::into).into(),
+            more: More::Coming,
+            ..SearchResults::default()
+        };
+        answer(&rig, "ab", words);
+        rig.wait(0.5);
+        assert!(rig.says("abbey") && rig.says("about us"));
+        assert_eq!(rig.find("top result").label, top.label, "the old ones stay");
+        rig.click("offer 1");
+        rig.wait(0.1);
+        let asked = Command::Open(everything("about us"));
+        assert!(rig.engine.asked().contains(&asked));
+    }
 }

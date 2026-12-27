@@ -2,9 +2,7 @@
 
 use std::sync::Arc;
 
-use sung_model::{
-    Collection, Library, Loadable, More, PageBody, SearchResults, Track, fold, has_words,
-};
+use sung_model::{Collection, Library, Loadable, PageBody, SearchResults, Track, fold, has_words};
 use sung_store::Songs;
 
 /// The most songs and the most of each other kind in an answer.
@@ -87,7 +85,6 @@ impl Own {
             (rank, title, &song.id.0).cmp(&(other_rank, other_title, &other.id.0))
         });
         Loadable::Ready(PageBody::Search(SearchResults {
-            top: None,
             tracks: found
                 .into_iter()
                 .take(SONGS)
@@ -96,7 +93,7 @@ impl Own {
             albums: groups(&library.albums, &words),
             artists: groups(&library.artists, &words),
             playlists: groups(&library.playlists, &words),
-            more: More::End,
+            ..SearchResults::default()
         }))
     }
 }

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use sung_model::{BANDS, Command, Setting, Status};
+use sung_model::{BANDS, Command, DeskChoice, Setting, Status};
 use sung_testkit::State;
 
 use crate::rig::{NARROW, Rig, WIDE};
@@ -110,6 +110,25 @@ fn without_movement_it_rests() {
     });
     rig.wait(0.5);
     assert_eq!(asked(&mut rig), 0);
+}
+
+/// So does whoever saves power, for as long as the computer runs on its battery.
+#[test]
+fn on_a_battery_that_is_to_be_spared_it_rests() {
+    let mut rig = Rig::named("ring", WIDE);
+    for (saves, battery) in [(true, false), (false, true), (true, true), (true, false)] {
+        rig.engine.change(|now| {
+            let mut settings = (*now.settings).clone();
+            settings.apply(Setting::Desk(DeskChoice::SavePower(saves)));
+            now.settings = settings.into();
+            now.on_battery = battery;
+        });
+        rig.wait(0.5);
+        asked(&mut rig);
+        rig.wait(0.5);
+        let rests = asked(&mut rig) == 0;
+        assert_eq!(rests, saves && battery, "{saves} {battery}");
+    }
 }
 
 /// Whatever comes out of a broken file, the ring is drawn.

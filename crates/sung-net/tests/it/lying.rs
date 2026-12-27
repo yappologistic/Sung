@@ -1,7 +1,7 @@
 //! Servers, proxies and redirects that are not what one hopes for.
 
-use std::io::Write as _;
-use std::net::TcpStream;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
 use std::process::Command;
 use std::thread;
 use std::time::Duration;
@@ -170,4 +170,44 @@ fn an_address_that_cannot_be_used_is_not_quoted() {
             "{error:?}"
         );
     }
+}
+
+/// A proxy that knows nothing of HTTP: it is told where to, and hands over what is said then
+/// (RFC 1928).
+#[test]
+fn everything_goes_through_a_socks_proxy_too() {
+    const NAME: &str = "lying::everything_goes_through_a_socks_proxy_too";
+    const URL: &str = "http://music.invalid/song";
+    if std::env::args().any(|word| word == URL) {
+        let far = Client::new("test").get(URL, LIMITS, &Cancel::new());
+        assert_eq!(far.unwrap(), b"through");
+        return;
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let place = listener.local_addr().unwrap();
+    let asked = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut greeting = [0; 2];
+        stream.read_exact(&mut greeting).unwrap();
+        let mut ways = vec![0; usize::from(greeting[1])];
+        stream.read_exact(&mut ways).unwrap();
+        stream.write_all(&[5, 0]).unwrap();
+        let mut wish = [0; 5];
+        stream.read_exact(&mut wish).unwrap();
+        assert_eq!(wish[..4], [5, 1, 0, 3], "a name to connect to");
+        let mut name = vec![0; usize::from(wish[4]) + 2];
+        stream.read_exact(&mut name).unwrap();
+        stream.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).unwrap();
+        let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+        while lines.next().unwrap().unwrap() != "" {}
+        whole(&mut stream, b"through");
+        name
+    });
+    let mut program = Command::new(std::env::current_exe().unwrap());
+    program.args(["--exact", NAME, URL]);
+    program.env("ALL_PROXY", format!("socks5h://{place}"));
+    program.env_remove("NO_PROXY").env_remove("no_proxy");
+    let ended = program.output().unwrap();
+    assert!(ended.status.success(), "{ended:?}");
+    assert_eq!(asked.join().unwrap(), b"music.invalid\x00\x50");
 }

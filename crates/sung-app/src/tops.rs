@@ -16,7 +16,7 @@ use rusty_glass::{Edge, Glass, Selection, scroll_edge};
 use sung_assets::{BACK, CLOSE, MORE, PLUS, SEARCH, SETTINGS, SHUFFLE, TRASH};
 use sung_model::{CollectionId, CollectionKind, Loadable, PageBody, PageRequest, Source, View};
 use sung_theme::{Theme, metrics, motion, space, state, type_scale};
-use sung_ui::{Field, IconButton, heading};
+use sung_ui::{Field, IconButton, heading, weighed};
 
 use crate::App;
 use crate::app::{At, Naming, Overlay, Tab, liked};
@@ -88,12 +88,29 @@ pub(crate) struct Last {
 }
 
 /// The kinds of thing in the library.
-const TABS: [(Tab, &str); 4] = [
+const TABS: [(Tab, &str); 5] = [
     (Tab::Playlists, "Playlists"),
     (Tab::Songs, "Songs"),
     (Tab::Albums, "Albums"),
     (Tab::Artists, "Artists"),
+    (Tab::Genres, "Genres"),
 ];
+
+/// Those that are offered: genres only where there are files that say theirs.
+fn tabs(app: &App) -> Vec<(Tab, &'static str)> {
+    let has = |tab: Tab| tab != Tab::Genres || app.now.sources.files.genres;
+    TABS.into_iter().filter(|(tab, _)| has(*tab)).collect()
+}
+
+/// Whether the choice of the library stands on one line with its buttons in a pane this wide.
+fn is_in_line(app: &App, width: f32) -> bool {
+    let more = if app.now.sources.files.genres {
+        metrics::CHOICE
+    } else {
+        0.0
+    };
+    width >= metrics::CHOICE_IN_LINE + more
+}
 
 /// What the page being shown has at its top.
 pub(crate) fn head(app: &App) -> Head {
@@ -124,8 +141,10 @@ pub(crate) fn head(app: &App) -> Head {
                 ..named(if choice_in_line(app) { "" } else { "Library" })
             },
         },
-        Page::Shelf { title, .. } => named(title),
+        Page::Root(Destination::Discover) => named("Discover"),
+        Page::Shelf { title, .. } | Page::Explore { title, .. } => named(title),
         Page::Collection(id) => group(app, id, true),
+        Page::Following => named(crate::following::NAME),
         Page::Statistics => Head {
             actions: vec![Action::ClearStatistics],
             ..named("Statistics")
@@ -134,6 +153,7 @@ pub(crate) fn head(app: &App) -> Head {
             actions: vec![Action::SaveQueue],
             ..named("Saved queues")
         },
+        Page::Sound => named("Sound"),
         Page::Settings => Head {
             actions: vec![Action::Seek],
             ..named("Settings")
@@ -199,7 +219,7 @@ fn is_search(app: &App) -> bool {
 /// Whether the choice of the library stands beside its buttons: four full cells, the buttons and
 /// the space between.
 fn choice_in_line(app: &App) -> bool {
-    app.layout.get().main.width >= metrics::CHOICE_IN_LINE
+    is_in_line(app, app.layout.get().main.width)
 }
 
 /// How far the page being shown is scrolled when its name has gone under the controls. The name
@@ -228,11 +248,11 @@ pub(crate) fn high(app: &App) -> f32 {
 }
 
 /// How far down the controls reach on `page`, one that was left, from the top of its pane.
-pub(crate) fn reaches(page: &Page, layout: &Layout) -> f32 {
+pub(crate) fn reaches(app: &App, page: &Page, layout: &Layout) -> f32 {
     match page {
         Page::Root(Destination::Search) => metrics::SEARCH_TOP,
         Page::Root(Destination::Library)
-            if layout.list.is_some() || layout.main.width < metrics::CHOICE_IN_LINE =>
+            if layout.list.is_some() || !is_in_line(app, layout.main.width) =>
         {
             metrics::CHOICE_TOP
         }
@@ -317,7 +337,7 @@ pub(crate) fn edge(app: &App) -> El {
     let head = head(app);
     let photo = !app.titled && (head.photo || head.large);
     // Where nothing stands at the top there is nothing to calm the page for, only its end.
-    let bare = reaches(app.nav.page(), &app.layout.get()) == 0.0;
+    let bare = reaches(app, app.nav.page(), &app.layout.get()) == 0.0;
     let high = if bare { metrics::TARGET } else { high(app) };
     soft(app, high, app.scrolled && !photo).key("top edge")
 }
@@ -594,6 +614,7 @@ fn button(app: &App, t: &Theme, of: &str, action: &Action) -> El {
             more(t, key, open, move |at| Overlay::Group {
                 id: id.clone(),
                 at,
+                key: None,
             })
         }
     }
@@ -621,18 +642,23 @@ fn library_choice(
         None => (layout.main, layout.class.margin()),
     };
     let in_line = layout.list.is_none() && choice_in_line(app);
+    let tabs = tabs(app);
     let cell = if in_line {
         metrics::CHOICE
     } else {
-        cell(span.width - 2.0 * margin, TABS.len())
+        cell(span.width - 2.0 * margin, tabs.len())
     };
-    let choices = TABS.map(|(_, name)| (name, cell));
-    let chosen = TABS.iter().position(|(tab, _)| *tab == app.tab);
+    let choices: Vec<_> = tabs.iter().map(|(_, name)| (*name, cell)).collect();
+    let chosen = tabs.iter().position(|(tab, _)| *tab == app.tab);
     let marks = marks(app, &glass, "library tabs", "Library", &choices, chosen);
-    let marks = marks.on_choose(|app: &mut App, i, _: &mut Tx| {
-        if let Some((tab, _)) = TABS.get(i) {
+    let marks = marks.on_choose(move |app: &mut App, i, tx: &mut Tx| {
+        if let Some((tab, _)) = tabs.get(i) {
             app.tab = *tab;
             app.unfold();
+            // Beside a playlist that is open, only the first page shows another kind.
+            if *app.nav.page() != Page::Root(Destination::Library) {
+                app.go(Destination::Library, tx);
+            }
         }
     });
     let piece = group
@@ -715,15 +741,22 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
         .quick()
         .child(field)
         .el();
-    let filters = app.search.filters();
+    let filters = app.search.filters_in(room - 2.0 * space::XS);
     let each = cell(room, filters.len());
-    let choices: Vec<_> = filters.iter().map(|(_, name)| (*name, each)).collect();
+    let choices: Vec<_> = if each < NARROW {
+        // The longest but one has a short name that says as much beside the others.
+        let short = |name| if name == "Playlists" { "Lists" } else { name };
+        let names = filters.iter().map(|(_, name)| short(*name));
+        shared(room, &names.collect::<Vec<_>>())
+    } else {
+        filters.iter().map(|(_, name)| (*name, each)).collect()
+    };
     let chosen = filters
         .iter()
         .position(|(filter, _)| *filter == app.search.filter);
     let marks = marks(app, &glass, "search kinds", "Show", &choices, chosen);
-    let marks = marks.on_choose(|app: &mut App, i, _: &mut Tx| {
-        if let Some((filter, _)) = app.search.filters().get(i) {
+    let marks = marks.on_choose(move |app: &mut App, i, _: &mut Tx| {
+        if let Some((filter, _)) = filters.get(i) {
             app.search.filter = *filter;
             app.search.ask();
         }
@@ -741,12 +774,41 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
 
 // ---- A choice on glass ---------------------------------------------------------------------
 
+/// Under this the longest word, "Podcasts", does not fit in the larger style: it is 63.1 wide, and
+/// 66.2 as bold text.
+const NARROW: f32 = 68.0;
+
 /// How wide one of `count` cells is where `room` is left for them and their padding.
 #[expect(clippy::cast_precision_loss, reason = "a handful")]
 pub(crate) fn cell(room: f32, count: usize) -> f32 {
     ((room - 2.0 * space::XS) / count as f32)
         .floor()
         .min(metrics::CHOICE)
+}
+
+/// Cells for these names where equal ones would be too small for the longest: as wide as the word
+/// with as much beside each as there is room for, and never too small to hit.
+fn shared(room: f32, names: &[&'static str]) -> Vec<(&'static str, f32)> {
+    /// The width of a usual letter in the smaller style.
+    const LETTER: f32 = 8.0;
+    let wide = |name: &str, beside: f32| {
+        let letters = name.chars().map(|c| match c {
+            'i' | 'l' | 't' => 0.5,
+            'm' => 1.5,
+            _ => 1.0,
+        });
+        (letters.sum::<f32>() * LETTER + beside).max(metrics::TARGET)
+    };
+    let with = |beside: u8| {
+        names
+            .iter()
+            .map(move |name| (*name, wide(name, beside.into())))
+    };
+    let fits = |beside: &u8| {
+        let whole: f32 = with(*beside).map(|(_, wide)| wide).sum();
+        whole <= room - 2.0 * space::XS
+    };
+    with((0..=32).rev().find(fits).unwrap_or(0)).collect()
 }
 
 /// The width of the piece that holds these cells.
@@ -764,8 +826,9 @@ pub(crate) fn marks(
     cells: &[(&'static str, f32)],
     chosen: Option<usize>,
 ) -> Selection {
-    /// Under this the longest word does not fit in the larger style.
-    const NARROW: f32 = 60.0;
+    /// Under this it does not fit in the smaller one either, unless its letters stand closer:
+    /// "Playlists" is 50.8 wide, and six kinds beside the open rail have 49 each.
+    const TIGHT: f32 = 52.0;
     let (fill, ink) = app.glass.env().chosen(glass, state::SELECTED);
     let quiet = rune::Live::new(player::quiet_ink(&app.glass.env(), glass));
     let mut marks = Selection::new(&app.glass, key, chosen, &quiet)
@@ -773,13 +836,23 @@ pub(crate) fn marks(
         .thickness(HIGH - 2.0 * space::XS)
         .target(HIGH)
         .marker(fill, ink);
+    let least = cells.iter().map(|(_, wide)| *wide).fold(NARROW, f32::min);
+    let style: TextStyle = if least < TIGHT {
+        let style = type_scale::LABEL_MEDIUM.tracking(0.0);
+        // Where no cell is wider than another there is no room for bold text: "Playlists" would
+        // be 51.6 wide.
+        if cells.iter().all(|(_, wide)| *wide < TIGHT) {
+            style
+        } else {
+            weighed(style)
+        }
+    } else if least < NARROW {
+        weighed(type_scale::LABEL_MEDIUM)
+    } else {
+        weighed(type_scale::LABEL_LARGE)
+    };
     for (name, wide) in cells {
         let name = *name;
-        let style: TextStyle = if *wide < NARROW {
-            type_scale::LABEL_MEDIUM
-        } else {
-            type_scale::LABEL_LARGE
-        };
         marks = marks.cell(*wide, name, move |ink| {
             text(name).font(style).live_text_color(ink)
         });

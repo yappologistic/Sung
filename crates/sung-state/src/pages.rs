@@ -8,17 +8,20 @@ use std::time::{Duration, Instant, SystemTime};
 use sung_catalog::{Catalog, Error, Part, Ticket};
 use sung_cider::Connection;
 use sung_model::{
-    Collection, CollectionId, CollectionKind, Library, Loadable, More, Page, PageBody, PageRequest,
-    Playlist, Problem, SearchResults, Shelf, Source, Tags, Target, Track, TrackId,
+    Collection, CollectionId, CollectionKind, Explored, Library, Loadable, More, Page, PageBody,
+    PageRequest, Playlist, Problem, SearchResults, Shelf, Show, Source, Tags, Target, Track,
+    TrackId,
 };
 use sung_net::{Cancel, CancelOnDrop};
 use sung_server::Trouble;
-use sung_store::{SavedHome, Songs, Store};
+use sung_store::{SavedExplored, SavedHome, Songs, Store};
 
 use crate::core::Message;
 use crate::jobs::Jobs;
 use crate::own::Own;
 use crate::queue::Renewed;
+
+mod exploring;
 
 /// How many closed pages stay, so that Back shows them at once.
 const KEPT: usize = 12;
@@ -103,6 +106,8 @@ pub(crate) struct Pages {
     home_age: Duration,
     /// When the site last named all of Home.
     home_whole: SystemTime,
+    /// What there was to discover, once somebody looked.
+    explored: Option<SavedExplored>,
     library: Arc<Library>,
     own: Own,
     /// The open ones as the interface sees them. `None` after a change.
@@ -132,6 +137,7 @@ impl Pages {
             last_number: 0,
             home_age,
             home_whole: SystemTime::now(),
+            explored: None,
             library: Arc::default(),
             own: Own::default(),
             view: None,
@@ -196,6 +202,14 @@ impl Pages {
         all.find(|track| *track.id.0 == *id).cloned()
     }
 
+    /// The song of the library that is the best match for some words.
+    pub(crate) fn first_own(&mut self, words: &str) -> Option<Arc<Track>> {
+        match self.own.find(words, &self.library) {
+            Loadable::Ready(PageBody::Search(found)) => found.tracks.first().cloned(),
+            _ => None,
+        }
+    }
+
     /// Asks for a song by its id. [`Message::Song`] follows with the number.
     pub(crate) fn ask_song(&mut self, id: &str) -> (u64, Ticket) {
         self.last_number += 1;
@@ -229,15 +243,21 @@ impl Pages {
             });
         }
         self.closed.retain(|closed| *closed != request);
+        self.revive(&request, store);
         let fresh = match self.entries.get_mut(&request) {
             Some(entry) => {
                 entry.open = true;
                 match &*entry.page {
                     Loadable::Loading => entry.asked.is_some(),
                     Loadable::Ready(_) => {
-                        // These change by themselves.
-                        !matches!(request, PageRequest::Home | PageRequest::Browse { .. })
-                            || entry.arrived.is_some_and(|at| at.elapsed() < self.home_age)
+                        // How long those stay as they are that change by themselves.
+                        let lasts = match request {
+                            PageRequest::Home | PageRequest::Browse { .. } => Some(self.home_age),
+                            PageRequest::Explore(_) => Some(exploring::AGE),
+                            _ => None,
+                        };
+                        let is_new = |age| entry.arrived.is_some_and(|at| at.elapsed() < age);
+                        lasts.is_none_or(is_new)
                     }
                     Loadable::Failed(_) => false,
                 }
@@ -247,6 +267,11 @@ impl Pages {
         if !fresh {
             self.load(request, store);
         }
+    }
+
+    /// Makes ready for a search of the catalogue.
+    pub(crate) fn expect_search(&self) {
+        self.catalog.expect_search();
     }
 
     pub(crate) fn retry(&mut self, request: PageRequest, store: &Store) {
@@ -430,6 +455,7 @@ impl Pages {
                 let done = reply_with(inbox, number, PageBody::Search);
                 catalog.search(query, *filter, after, done)
             }
+            PageRequest::Explore(what) => self.ask_explore(number, what.clone()),
             PageRequest::Browse { .. } | PageRequest::Own { .. } => {
                 let _ = inbox.send(Message::Page(number, Err(Problem::Unavailable)));
                 return (number, None);
@@ -797,6 +823,7 @@ impl Entry {
         let (body, rows) = match (&*self.page, &found.body) {
             (Loadable::Ready(PageBody::Search(before)), PageBody::Search(new)) => {
                 let results = SearchResults {
+                    words: Arc::clone(&before.words),
                     top: before.top.clone(),
                     tracks: joined(&before.tracks, &new.tracks, |track| &track.id),
                     albums: joined(&before.albums, &new.albums, |group| &group.id),
@@ -816,6 +843,13 @@ impl Entry {
                 let playlist = Playlist {
                     tracks,
                     more: More::End,
+                    show: before.show.as_ref().map(|show| {
+                        let new = new.show.iter().flat_map(|show| &*show.notes);
+                        Arc::new(Show {
+                            about: Arc::clone(&show.about),
+                            notes: show.notes.iter().chain(new).cloned().collect(),
+                        })
+                    }),
                     ..before.clone()
                 };
                 (PageBody::Playlist(playlist), rows)
@@ -855,7 +889,7 @@ fn renewed(body: &PageBody, new: &Renewed) -> Option<PageBody> {
         PageBody::Album(album) => &mut album.tracks,
         PageBody::Playlist(list) => &mut list.tracks,
         PageBody::Artist(artist) => &mut artist.popular,
-        PageBody::Home(_) => return None,
+        PageBody::Home(_) | PageBody::Explored(_) => return None,
     };
     let now = tracks
         .iter()
@@ -872,7 +906,10 @@ fn fills_itself(request: &PageRequest) -> bool {
 /// Whose page it is.
 fn source(request: &PageRequest) -> Source {
     match request {
-        PageRequest::Home | PageRequest::Search { .. } | PageRequest::Own { .. } => Source::YouTube,
+        PageRequest::Home
+        | PageRequest::Search { .. }
+        | PageRequest::Own { .. }
+        | PageRequest::Explore(_) => Source::YouTube,
         PageRequest::Browse { source, .. } | PageRequest::Find { source, .. } => *source,
         PageRequest::Collection(id) => Source::of(&id.id),
     }
@@ -941,6 +978,12 @@ pub(crate) fn rows(body: &PageBody) -> &[Arc<Track>] {
     match body {
         PageBody::Search(found) => &found.tracks,
         PageBody::Home(_) => &[],
+        PageBody::Explored(page) => match page {
+            Explored::Front(front) => &front.videos,
+            Explored::Charts(charts) => &charts.songs,
+            Explored::Songs(songs) => songs,
+            Explored::Shelves(_) => &[],
+        },
         PageBody::Album(_) | PageBody::Playlist(_) | PageBody::Artist(_) => {
             songs(body).map_or(&[], |(_, songs)| songs)
         }
@@ -953,7 +996,7 @@ pub(crate) fn songs(body: &PageBody) -> Option<(&Collection, &Arc<[Arc<Track>]>)
         PageBody::Album(album) => Some((&album.summary, &album.tracks)),
         PageBody::Playlist(playlist) => Some((&playlist.summary, &playlist.tracks)),
         PageBody::Artist(artist) => Some((&artist.summary, &artist.popular)),
-        PageBody::Home(_) | PageBody::Search(_) => None,
+        PageBody::Home(_) | PageBody::Search(_) | PageBody::Explored(_) => None,
     }
 }
 

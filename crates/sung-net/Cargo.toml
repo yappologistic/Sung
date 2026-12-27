@@ -13,6 +13,7 @@ thiserror.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
+allocation-counter.workspace = true
 tempfile.workspace = true
 
 [lints]

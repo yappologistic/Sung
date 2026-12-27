@@ -41,6 +41,29 @@ fn what_was_queued_by_hand_is_not_lost_silently() {
 }
 
 #[test]
+fn songs_go_where_they_are_put_but_not_among_what_was_played() {
+    let mut rig = Rig::new();
+    rig.play(&["long-1", "long-2", "long-3"]);
+    let now = rig.until_playing("long-1");
+    let rows: Vec<u64> = now.queue.items.iter().map(|item| item.key).collect();
+    let put = |row, name| Command::PutAfter {
+        row,
+        tracks: vec![track(name)],
+    };
+    rig.send(put(rows[1], "tone-1"));
+    let now = rig.until(|now| now.queue.items.len() == 4);
+    assert_eq!(queued(&now), ["long-1", "long-2", "tone-1", "long-3"]);
+    rig.send(Command::PlayItem(rows[2]));
+    rig.until_playing("long-3");
+    rig.send(put(rows[0], "tone-2"));
+    let now = rig.until(|now| now.queue.items.len() == 5);
+    let all = ["long-1", "long-2", "tone-1", "long-3", "tone-2"];
+    assert_eq!(queued(&now), all);
+    rig.send(Command::Undo);
+    rig.until(|now| queued(now) == all[..4]);
+}
+
+#[test]
 fn taking_out_the_current_song_goes_on_with_the_next() {
     let mut rig = Rig::new();
     rig.play(&["long-1", "long-2", "long-3"]);

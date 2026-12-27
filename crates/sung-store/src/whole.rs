@@ -15,8 +15,17 @@ pub(crate) const PRIVATE: u32 = 0o600;
 /// it is on the disk, and is removed if that does not work. A link is followed, so that whoever
 /// keeps the file elsewhere and links to it still does.
 pub fn replace_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    follow_and_replace(path, bytes, OPEN)
+}
+
+/// The same for what is nobody else's business.
+pub(crate) fn replace_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    follow_and_replace(path, bytes, PRIVATE)
+}
+
+fn follow_and_replace(path: &Path, bytes: &[u8], mode: u32) -> Result<()> {
     let path = path.canonicalize().unwrap_or_else(|_| path.to_owned());
-    replace(&path, bytes, OPEN)
+    replace(&path, bytes, mode)
 }
 
 /// The same with rights for a file that is not there yet, and without following a link.

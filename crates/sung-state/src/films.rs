@@ -490,7 +490,7 @@ impl Films {
 }
 
 /// Whether a picture is one out of a music video.
-fn is_scene(art: &Art) -> bool {
+pub(crate) fn is_scene(art: &Art) -> bool {
     let hosts = ["https://i.ytimg.com/", "https://img.youtube.com/"];
     hosts.iter().any(|host| art.0.starts_with(host))
 }

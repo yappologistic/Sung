@@ -1,8 +1,9 @@
 //! What the interface needs of the engine.
 
 use std::sync::Arc;
+use std::time::Duration;
 
-use sung_model::{Art, Bands, Command, Frame, Snapshot};
+use sung_model::{Art, Bands, Command, Frame, Showing, Snapshot};
 use sung_state::Sight;
 use sung_ui::Fetch;
 
@@ -21,11 +22,25 @@ pub trait Engine {
     /// may block there.
     fn pictures(&self) -> Fetch;
 
+    /// Whether a graphics card draws the window, and not a program that stands in for one.
+    fn has_card(&self) -> bool {
+        false
+    }
+
     /// How strong each part of the sound is now. Being asked is what has it measured.
     fn bands(&self) -> Bands;
 
     /// The picture a cover that moves shows now. Being asked is what makes it move.
     fn frame(&self) -> Option<Frame>;
+
+    /// What the video of the song shows with the song at `at` and going on by `rate` seconds of it a
+    /// second. Being asked is what has it looked for and read.
+    fn watch(&self, at: Duration, rate: f32) -> Option<Showing>;
+
+    /// Whether it is winter in January here.
+    fn is_north(&self) -> bool {
+        true
+    }
 
     /// How the last window was drawn, before this one is.
     fn sight(&self) -> Option<Sight> {
@@ -51,6 +66,10 @@ impl Engine for sung_state::Engine {
 
     fn frame(&self) -> Option<Frame> {
         Self::frame(self)
+    }
+
+    fn watch(&self, at: Duration, rate: f32) -> Option<Showing> {
+        Self::watch(self, at, rate)
     }
 
     fn sight(&self) -> Option<Sight> {

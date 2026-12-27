@@ -238,16 +238,40 @@ fn loudness_is_kept_for_a_bounded_number_of_songs() {
     );
 }
 
+#[test]
+fn how_a_song_begins_and_ends_is_kept() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, _saved, _inbox) = open(home.path());
+    let of = |millis: [u64; 4]| {
+        let [before, rises, fades, after] = millis.map(Duration::from_millis);
+        sung_store::Edges {
+            before,
+            rises,
+            fades,
+            after,
+        }
+    };
+    let id = TrackId("a".into());
+    store.keep_edges(id.clone(), of([1, 2, 3, 4]));
+    store.keep_edges(id.clone(), of([450, 0, 6_400, 1_050]));
+    drop(store);
+    let (store, _saved, _inbox) = open(home.path());
+    assert_eq!(store.edges(&id).unwrap(), Some(of([450, 0, 6_400, 1_050])));
+    assert_eq!(store.edges(&TrackId("b".into())).unwrap(), None);
+}
+
 /// Every version of the library there was, made from the one of now by taking away what came later.
 #[test]
 fn a_library_of_any_earlier_version_gets_what_was_added_since() {
     const THIRD: &str = "DROP TABLE fact; DROP TABLE pin; DROP TABLE smart; DROP TABLE session;
         DROP TABLE version; DROP INDEX play_at;";
-    const FOURTH: &str = "DROP TABLE file; DROP TABLE folder;";
+    const FOURTH: &str = "DROP TABLE file; DROP TABLE folder; DROP TABLE edges;";
+    const FIFTH: &str = "DROP TABLE edges;";
     for (version, later) in [
         (1, format!("DROP TABLE loudness; {THIRD} {FOURTH}")),
         (2, format!("{THIRD} {FOURTH}")),
         (3, FOURTH.to_owned()),
+        (4, FIFTH.to_owned()),
     ] {
         let home = tempfile::tempdir().unwrap();
         let (store, _saved, inbox) = open(home.path());
@@ -262,6 +286,7 @@ fn a_library_of_any_earlier_version_gets_what_was_added_since() {
         assert_eq!(saved.trouble, Vec::<String>::new());
         assert_eq!(titles(&saved.library.liked), ["Alpha"]);
         assert_eq!(store.loudness(&TrackId("a".into())).unwrap(), None);
+        assert_eq!(store.edges(&TrackId("a".into())).unwrap(), None);
         drop(store);
         assert_eq!(inbox.try_iter().count(), 0);
     }

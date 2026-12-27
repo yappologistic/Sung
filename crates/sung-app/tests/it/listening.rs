@@ -2,12 +2,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use rune::{FileDialogKind, Key};
 use sung_model::{Clearing, Command, Date, Fact, Loadable, Question, Session, Span};
 use sung_testkit::{State, track};
 
-use crate::rig::{NARROW, Rig, WIDE};
+use crate::rig::{NARROW, Rig, TALL, WIDE};
 
 /// What the question of statistics is about.
 fn asks(commands: &[Command]) -> Vec<String> {
@@ -273,7 +274,11 @@ fn a_song_without_details_still_has_its_own() {
 /// Once they are here Settings says since when, and takes them away again.
 #[test]
 fn cookies_that_were_brought_can_be_removed() {
-    let mut rig = Rig::new(State::Listens, crate::rig::Screen::new(1200.0, 3200.0));
+    let mut rig = Rig::new(State::Listens, TALL);
+    let week = Duration::from_hours(24 * 8);
+    rig.engine.change(|now| {
+        Arc::make_mut(&mut now.sources).cookies = Some(SystemTime::now() - week);
+    });
     rig.ctrl(Key::Command(','));
     rig.wait(0.6);
     assert!(rig.says("Added 1 week ago"));
@@ -325,7 +330,7 @@ fn files_are_chosen_in_the_dialog_of_the_desktop() {
     ];
     for (scene, clicks, kind, command) in cases {
         for chosen in [None, Some(file("a"))] {
-            let mut rig = Rig::named(scene, crate::rig::Screen::new(1200.0, 3200.0));
+            let mut rig = Rig::named(scene, TALL);
             for click in clicks {
                 rig.click(click);
                 rig.wait(0.4);

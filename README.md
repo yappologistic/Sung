@@ -23,14 +23,34 @@ written in Rust on the [Rune](https://github.com/anomalyco/rune) toolkit, with n
 
 - **Your music too**: local files and folders, Navidrome and other Subsonic servers, Jellyfin, and
   Apple Music through a running [Cider](https://cider.sh). Playlists can mix them.
-- **A library of its own**: likes, playlists, smart playlists, pins on Home, history and statistics
-  stay on this computer.
-- **Lyrics** that follow the song, or your own LRC files.
-- **Sound**: quiet and loud songs play about equally loud, songs join without a gap or overlap, and
-  played songs can be kept for later.
-- **Looks**: light and dark, a colour of your choice, from the cover or from Noctalia, covers that
-  move, a visualiser and a mini player.
-- **Part of the desktop**: media keys, notifications, and one window however often it is started.
+- **Discover**: what is new, the charts of 68 countries, and playlists for every mood; podcasts, and
+  news from the artists you follow.
+- **A library of its own**: likes, playlists in folders, smart playlists, pins on Home and in the rail,
+  history and statistics stay on this computer. In a wide window songs stand in the columns you choose
+  and are sorted by any of them, and the genres of your files have a place of their own.
+  Songs can be dragged to a playlist or into the queue.
+- **Look inside** an album or a playlist without leaving the page: its cover opens where it stands,
+  songs play from it, and it goes back.
+- **Your taste**: what is not for you never plays by itself, songs can have one to five stars, and a
+  smart playlist fills itself by both, by year, genre and how often or how long ago you heard a song.
+  Explicit songs can be marked.
+- **Lyrics** that follow the song, or your own LRC files. If you like, words light up one by one where
+  the source times them, second voices stand smaller, other alphabets have Latin letters beneath, and
+  lines follow one another up, with a light on the one that is sung and its word a little higher.
+- **Sound**: quiet and loud songs play about equally loud, songs join without a gap, overlap, or are
+  blended by how they end and begin, and played songs can be kept for later. A tone for each output,
+  rooms, slowed and sped up songs, a quieter singer, and headphones that sound like loudspeakers.
+- **Looks**: light and dark, any colour you like, from the cover, from Noctalia or from
+  [a file of your own](#colours-of-your-own), covers that move, a visualiser and a mini player in four
+  shapes, whose cover can move too.
+- **Stages**: the playing page as one cover, as records to leaf through, as a horizon, as words,
+  across the whole window or as the video of the song, before a backdrop you choose, as strong or as
+  soft as you like, and behind every page if you want. It can fill the screen, and its controls go
+  away until you move. Snow, petals, leaves or fireflies fall if you ask for them.
+- **Part of the desktop**: media keys, notifications, and one window however often it is started. The
+  music can go on without the window, with a sign in the tray, and bars and scripts can steer it. It
+  keeps the computer awake or saves its battery if you want that, stops at any time of day, and goes
+  through a proxy where a network needs one.
 
 ## Install
 
@@ -53,6 +73,8 @@ Where the distribution has no `ytmusicapi`, or an old `yt-dlp`, give Sung its ow
 
     python3 -m venv ~/.local/lib/sung/runtime
     ~/.local/lib/sung/runtime/bin/pip install --upgrade 'yt-dlp[default]' ytmusicapi
+
+Behind a SOCKS proxy they need `python-pysocks` too, or `pysocks` with the second line.
 
 The second line is also the cure when YouTube has changed something and songs stop playing. If
 Sung says that YouTube refuses for now, too much was asked of it from your connection. That ends by
@@ -110,27 +132,90 @@ state of the old code has the tag [`v0.12.0`](https://github.com/yappologistic/S
 
 | What | Where |
 |---|---|
-| Settings | `~/.config/sung-next` |
+| Settings, and the last seven of earlier | `~/.config/sung-next` |
 | Library, passwords and tokens | `~/.local/share/sung-next` |
 | Kept songs and pictures, can be deleted | `~/.cache/sung-next` |
 
-`SUNG_NEXT_HOME=/some/folder` puts all three there, for a try.
+A password in the address of a proxy is in those files too, so leave them out if you share your
+settings. The programs that Sung starts are told it as well. If what the settings name as the proxy
+is no address, Sung asks nothing of the internet until you put it right under Settings, Desktop, and
+start it again.
+
+`SUNG_NEXT_HOME=/some/folder` puts all three folders there, for a try.
+
+## Colours of your own
+
+Write a `colours.toml` into the folder of the settings and choose it under Settings, Appearance,
+Colour. Sung follows the file while it is open in your editor. Every line may be left out.
+
+```toml
+[dark]
+accent = "#e0a458"
+surface = "#1b1d23"
+text = "#f2ecdf"
+
+[light]
+accent = "#8a4b08"
+surface = "#fbf7f0"
+text = "#2a2118"
+```
+
+Text that would be hard to read on the surface is made darker or lighter until it is not. If the file
+has a mistake, Sung names the line and stays as it was.
 
 ## Keys
 
 | Key | What it does |
 |---|---|
-| Space | Play or pause |
+| Space | Play or pause; on the cover of an album or a playlist, look inside it where it stands |
 | Left, Right | Back or forward 10 seconds; with Shift 0.1 seconds |
 | Ctrl+Left, Ctrl+Right | Previous or next song |
 | Ctrl+Up, Ctrl+Down, M | Volume, mute |
 | Ctrl+K | Search |
+| Ctrl+1 to Ctrl+4 | Home, search, library, Discover |
 | Ctrl+Shift+P | Quick actions: type what you want to do |
 | Ctrl+L, Ctrl+Y | Queue, lyrics |
+| Shift+click, Ctrl+C | Mark lines of lyrics, copy them |
 | F11, Ctrl+M | Now playing, mini player |
+| S, B, F | On the playing page: next stage, next backdrop, fill the screen |
 | F1 | All keys |
 
-`sung-next --play-pause`, `--next` and `--previous` steer the player that runs, for keys of the desktop.
+All but the marking of lyrics can be others: press a row on the page of keys, then the keys you want.
+An action can have two. Like, shuffle and repeat have none until you give them one.
+
+## From bars and scripts
+
+These words steer the Sung that is open, for keys of the desktop, bars and scripts:
+
+| Word | What it does |
+|---|---|
+| `--play-pause`, `--next`, `--previous` | What they say |
+| `--play WORDS`, `--play LINK` | Play the first song with these words, from your library or else from YouTube Music, or what a link leads to |
+| `--play` | Go on playing. With an empty queue it goes on with what you heard last, or else plays your liked songs or your library, as the play button, Space and the media key do |
+| `--queue WORDS`, `--queue LINK` | Put it at the end of the queue |
+| `--volume 40`, `+5`, `-5` | Set the volume, in percent |
+| `--seek 1:30`, `+10`, `-10` | Go to a place in the song |
+| `--like`, `--shuffle` | The other way round, or `on` or `off` |
+| `--repeat` | The next way, or `off`, `all` or `one` |
+| `--show` | Bring the window to the front |
+| `--status` | Say what plays, as a line of JSON |
+| `--follow` | Say it again whenever it changes, until it is stopped |
+
+A line has `status` (`playing`, `paused`, `loading`, `stopped`, `failed` or `closed`), `title`,
+`artist`, `album`, `cover`, `position` and `length` in seconds, `volume`, `muted`, `shuffle`, `repeat`,
+`liked` and `queue`, and `text`, `tooltip` and `class` for bars. In Waybar:
+
+    "custom/sung": {
+        "exec": "sung-next --follow",
+        "return-type": "json",
+        "escape": true,
+        "on-click": "sung-next --play-pause",
+        "on-scroll-up": "sung-next --volume +5",
+        "on-scroll-down": "sung-next --volume -5"
+    }
+
+`--follow` goes on while Sung is closed and reports it when it opens. All of this goes over the bus of
+your own session, which no other person on the computer can reach.
 
 ## Working on it
 

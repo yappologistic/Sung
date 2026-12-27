@@ -1,13 +1,14 @@
 //! The lyrics of the current song.
 //!
-//! Words the person chose come first, then those in a file beside the music, then those of the place the song is from, which is the
-//! catalogue or the music server, if they have times, then lrclib.net's, then those of that place
-//! without times.
+//! Words the person chose come first, then those in a file beside the music, then those of the place
+//! the song is from, which is the catalogue or the music server, if they have times, then
+//! lrclib.net's, then those of that place without times.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
+use std::time::Duration;
 
 use sung_catalog::{Catalog, Ticket};
 use sung_lyrics::Lrclib;
@@ -25,6 +26,10 @@ const REMEMBERED: usize = 20;
 
 /// The largest file with words, in bytes.
 const LARGEST: u64 = 256 << 10;
+
+/// What stands before words that were chosen on lrclib.net: the tag a file in this format has for
+/// what made it. Without it they are from a file.
+const FROM_LRCLIB: &str = "[re:lrclib.net]\n";
 
 /// A file with words that somebody chose for a song: what is in it, or why it cannot be used.
 #[derive(Debug)]
@@ -74,6 +79,8 @@ pub(crate) struct Words {
     problem: Option<Problem>,
     /// Milliseconds the person moved the words by.
     shift: i32,
+    /// Whether lines in other letters have Latin ones beneath.
+    latin: bool,
     /// The words as their source has them.
     found: Option<Lyrics>,
     view: Arc<Loadable<Option<Lyrics>>>,
@@ -85,13 +92,13 @@ pub(crate) struct Words {
 impl Words {
     pub(crate) fn new(
         catalog: Arc<Catalog>,
-        lrclib: Lrclib,
+        lrclib: Arc<Lrclib>,
         server: Connection,
         inbox: Sender<Message>,
     ) -> Self {
         Self {
             catalog,
-            lrclib: Arc::new(lrclib),
+            lrclib,
             server,
             inbox,
             track: None,
@@ -100,6 +107,7 @@ impl Words {
             plain: None,
             problem: None,
             shift: 0,
+            latin: false,
             found: None,
             view: Arc::new(Loadable::Ready(None)),
             remembered: VecDeque::new(),
@@ -133,8 +141,7 @@ impl Words {
             return self.show(None);
         };
         if let Some(text) = saved.text {
-            let lines = sung_lyrics::parse(&text, track.duration);
-            return self.show(of(lines, LyricsSource::File));
+            return self.show(kept(&text, track.duration));
         }
         let known = self.remembered.iter().find(|(id, _)| *id == track.id);
         if let Some((_, lyrics)) = known {
@@ -181,15 +188,35 @@ impl Words {
         store: &Store,
     ) -> Result<(), String> {
         let Chosen { track, text } = chosen;
-        let text = text?;
-        store.save_words(track.id.clone(), Some(text.clone()));
+        self.keep(&track.id, text?, online, store);
+        Ok(())
+    }
+
+    /// Keeps and shows words out of those there are on lrclib.net, or that there are to be none.
+    pub(crate) fn take(&mut self, id: &TrackId, text: &str, online: bool, store: &Store) {
+        let text = if text.is_empty() {
+            String::new()
+        } else {
+            format!("{FROM_LRCLIB}{text}")
+        };
+        self.keep(id, text, online, store);
+    }
+
+    /// Whether lines in other letters are to have Latin ones beneath.
+    pub(crate) fn set_latin(&mut self, on: bool) {
+        if std::mem::replace(&mut self.latin, on) != on && self.found.is_some() {
+            self.show_shifted();
+        }
+    }
+
+    fn keep(&mut self, id: &TrackId, text: String, online: bool, store: &Store) {
+        store.save_words(id.clone(), Some(text.clone()));
         // What is on the disk may still be the state from before.
-        if let Some(current) = self.track.take_if(|current| current.id == track.id) {
+        if let Some(current) = self.track.take_if(|current| current.id == *id) {
             let shift = self.shift;
             let text = Some(text);
             self.begin(Some(current), SavedLyrics { text, shift }, online);
         }
-        Ok(())
     }
 
     /// Gives a song the words of its source again, at their time.
@@ -378,6 +405,13 @@ impl Words {
             lyrics.lines = lines.into();
             lyrics.shift = self.shift;
         }
+        if let Some(lyrics) = lyrics.as_mut().filter(|_| self.latin) {
+            let written = lyrics.lines.iter().map(|line| LyricLine {
+                latin: sung_lyrics::latin(&line.text).map(Into::into),
+                ..line.clone()
+            });
+            lyrics.lines = written.collect();
+        }
         self.view = Arc::new(Loadable::Ready(lyrics));
     }
 }
@@ -402,6 +436,22 @@ fn text(bytes: Vec<u8>) -> String {
         _ => String::from_utf8(bytes)
             .unwrap_or_else(|error| error.as_bytes().iter().copied().map(char::from).collect()),
     }
+}
+
+/// The words that were chosen for a song. An empty text is the wish for none.
+fn kept(text: &str, length: Option<Duration>) -> Option<Lyrics> {
+    if text.is_empty() {
+        return Some(Lyrics {
+            lines: Arc::default(),
+            source: LyricsSource::Nobody,
+            shift: 0,
+        });
+    }
+    let (source, text) = match text.strip_prefix(FROM_LRCLIB) {
+        Some(text) => (LyricsSource::Chosen, text),
+        None => (LyricsSource::File, text),
+    };
+    of(sung_lyrics::parse(text, length), source)
 }
 
 /// Lines as lyrics, or nothing if nobody sings.

@@ -7,6 +7,7 @@ use rune::{
 use sung_assets::{CLOSE, MINUS, PLUS};
 use sung_model::Art;
 use sung_theme::{metrics, motion, shape, space, state, type_scale};
+use sung_ui::weighed;
 
 use crate::App;
 use crate::app::Overlay;
@@ -387,7 +388,7 @@ fn draw(app: &App, art: &Art, title: &str, from: Option<Rect>, open: bool) -> El
     let percent = format!("{:.0}%", zoom * 100.0);
     let all = format!("{percent}, show all");
     let percent = text(percent)
-        .font(type_scale::tabular(type_scale::LABEL_LARGE))
+        .font(weighed(type_scale::tabular(type_scale::LABEL_LARGE)))
         .color(t.on_surface);
     let (out, reset, closer) = (zoom > 1.0, app.viewing != Viewing::default(), zoom < MOST);
     let buttons = [

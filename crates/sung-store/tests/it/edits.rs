@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use sung_model::{
-    Collection, CollectionId, CollectionKind, Crop, Edit, Library, PageBody, Playlist, Rules,
-    Track, TrackId,
+    Collection, CollectionId, CollectionKind, Crop, Edit, FolderEdit, Library, PageBody, Playlist,
+    Rules, Track, TrackId,
 };
 use sung_store::{Edited, Event, Store, What};
 
@@ -378,6 +378,53 @@ fn pins_stay_in_order_have_an_end_and_follow_what_they_name() {
     // The one that was deleted took a place until then.
     assert_eq!(library.pins.len(), Library::PINS - 2);
     assert_eq!(pinned(&library)[0], "Title of a0");
+}
+
+#[test]
+fn folders_and_the_rail_are_kept_and_playlists_outlive_them() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, _, inbox) = open(home.path());
+    let id = make(&store, &inbox, "List", &[]);
+    let gone = make(&store, &inbox, "Gone", &[]);
+    drop(store);
+    let list = Collection {
+        id: id.clone(),
+        ..group(CollectionKind::Playlist, "")
+    };
+    let album = group(CollectionKind::Album, "one");
+    let folder = |edit| Edit::Folder(edit);
+    let library = last_library(home.path(), |store| {
+        let new = |name: &str, id: &CollectionId| {
+            folder(FolderEdit::New(name.into(), Some(id.id.clone())))
+        };
+        store.edit(new("Evening", &id));
+        store.edit(new("Work", &gone));
+        // There is no such playlist.
+        store.edit(folder(FolderEdit::Put("nobody".into(), Some(1))));
+        store.edit(Edit::DeletePlaylist(gone.clone()));
+        store.edit(Edit::Rail(album.clone(), true));
+        store.edit(Edit::Rail(list.clone(), true));
+        store.edit(Edit::Rail(list.clone(), true));
+    });
+    assert_eq!(library.folders.len(), 2);
+    assert_eq!(*library.folders[0].lists, [id.id]);
+    let rail: Vec<_> = library.rail.iter().map(|one| &*one.title).collect();
+    assert_eq!(rail, ["Title of one", "List"]);
+    let library = last_library(home.path(), |store| {
+        store.edit(folder(FolderEdit::Rename(2, "Desk".into())));
+        store.edit(folder(FolderEdit::Delete(1)));
+        store.edit(Edit::Rail(album.clone(), false));
+        for n in 0..40 {
+            let group = group(CollectionKind::Artist, &format!("a{n}"));
+            store.edit(Edit::Rail(group, true));
+        }
+    });
+    let [folder] = &*library.folders else {
+        panic!("{:?}", library.folders)
+    };
+    assert_eq!((&*folder.name, folder.lists.len()), ("Desk", 0));
+    assert_eq!(library.playlists.len(), 1);
+    assert_eq!(library.rail.len(), Library::PINS);
 }
 
 #[test]

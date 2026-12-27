@@ -90,7 +90,8 @@ impl Cover {
                 .h_full()
                 .radius(if self.clipped { 0.0 } else { self.radius })
                 .pixels_fit(image.pixels(), SurfaceFit::Fill)
-                .motion(motion::DEFAULT_EFFECTS);
+                // Only that: where it is and how large, it goes with its frame.
+                .opacity_motion(motion::DEFAULT_EFFECTS);
             place = place.child(match image.seen() {
                 Some(seen) => picture.live_opacity(seen),
                 None => picture,

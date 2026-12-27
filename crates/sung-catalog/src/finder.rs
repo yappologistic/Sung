@@ -37,6 +37,9 @@ const GUESS: usize = 3;
 /// a shelf sooner.
 const CALM: Duration = Duration::from_secs(1);
 
+/// The most words that are offered to somebody who types.
+const OFFERED: usize = 6;
+
 /// The kinds of result of a search for everything, in the order of the page.
 const KINDS: [Kind; 4] = [Kind::Songs, Kind::Albums, Kind::Artists, Kind::Playlists];
 
@@ -147,14 +150,20 @@ impl Finder {
                 instead: Some(instead),
             }),
         });
+        // The words after this letter are typed while these open.
+        self.expect(1);
+        self.hand.start(move || search.begin());
+    }
+
+    /// Opens the connections that a search needs, if they are closed by now, except for so many
+    /// that open by themselves.
+    pub(crate) fn expect(&self, others: usize) {
         if self.site.is_cold() {
-            // The words after this letter are typed while these open.
-            for _ in 1..CONNECTIONS {
+            for _ in others..CONNECTIONS {
                 let site = Arc::clone(&self.site);
                 self.hand.start(move || site.greet());
             }
         }
-        self.hand.start(move || search.begin());
     }
 
     /// Lets go of everybody that waits. A search holds this and is held by what it waits for.
@@ -241,10 +250,20 @@ impl Search {
 
     /// Goes on with what the site makes of the letters.
     fn hinted(self: &Arc<Self>, hint: Option<&Hint>) {
-        self.state.lock().is_hinted = true;
-        if let Some(best) = hint.and_then(|hint| hint.best.clone()) {
-            self.change(|gathered| gathered.best.is(Some(best)));
+        if let Some(hint) = hint {
+            let others = hint
+                .words
+                .iter()
+                .filter(|words| *plain(words) != *self.words);
+            let others = others.take(OFFERED).cloned().collect();
+            self.change(|gathered| {
+                gathered.words = others;
+                if hint.best.is_some() {
+                    gathered.best.is(hint.best.clone());
+                }
+            });
         }
+        self.state.lock().is_hinted = true;
         self.ask_for_the_best();
         let mut words = hint.into_iter().flat_map(|hint| &hint.words);
         let likely = words.next().map(|words| plain(words));
@@ -401,6 +420,8 @@ struct List {
 /// The parts of a page that are there.
 #[derive(Clone, Debug, Default)]
 struct Gathered {
+    /// What the letters may become.
+    words: Arc<[Arc<str>]>,
     best: Best,
     /// In the order of [`KINDS`].
     lists: [Option<List>; KINDS.len()],
@@ -442,14 +463,22 @@ impl Gathered {
         !self.tokens().is_empty()
     }
 
-    /// The page with what is there, or `None` while there is nothing to show.
+    /// The page with what is there, or `None` while there is nothing to show. Words that may be
+    /// meant stand over the results, so they are something, and move nothing.
     ///
     /// What is shown once stays where it is. The best match stands beside the songs, so without
     /// knowing whether there is one no song has a place. The shelves stand under each other, so
     /// one is shown when all over it are there. Later steps only make lists longer.
     fn page(&self) -> Option<SearchResults> {
+        let only_words = || {
+            (!self.words.is_empty()).then(|| SearchResults {
+                words: Arc::clone(&self.words),
+                more: More::Coming,
+                ..SearchResults::default()
+            })
+        };
         if !self.best.is_known {
-            return None;
+            return only_words();
         }
         let best = &self.best.group;
         let there = self.lists.iter().map_while(Option::as_ref);
@@ -462,9 +491,10 @@ impl Gathered {
             })
             .collect();
         if best.is_none() && steps.is_empty() {
-            return None;
+            return only_words();
         }
         let mut page = results(best.clone(), steps);
+        page.words = Arc::clone(&self.words);
         page.more = if !self.is_whole() {
             More::Coming
         } else if self.goes_on() {
@@ -502,7 +532,7 @@ fn results<'a>(
         albums: albums.into(),
         artists: artists.into(),
         playlists: playlists.into(),
-        more: More::End,
+        ..SearchResults::default()
     }
 }
 

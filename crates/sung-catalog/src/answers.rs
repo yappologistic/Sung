@@ -9,6 +9,7 @@ use sung_model::{
     Track,
 };
 
+use crate::Video;
 use crate::lean::{at, list, text, whole};
 use crate::rows::{self, AlbumRow, all};
 use crate::site::Trouble;
@@ -28,7 +29,8 @@ impl Kind {
     /// What a filter other than the one for everything asks for.
     pub(crate) fn of(filter: SearchFilter) -> Self {
         match filter {
-            SearchFilter::All => Self::Best,
+            // Podcasts are of two kinds, and `podcasts::search` asks for both.
+            SearchFilter::All | SearchFilter::Podcasts => Self::Best,
             SearchFilter::Songs => Self::Songs,
             SearchFilter::Albums => Self::Albums,
             SearchFilter::Artists => Self::Artists,
@@ -85,7 +87,7 @@ pub(crate) struct Hint {
 const SECTIONS: &str = "tabRenderer/content/sectionListRenderer";
 
 /// The part of a page that has its lists.
-fn sections<'a>(page: &'a Value, columns: &str) -> Option<&'a Value> {
+pub(crate) fn sections<'a>(page: &'a Value, columns: &str) -> Option<&'a Value> {
     let tabs = at(page, "contents")?.get(columns)?.get("tabs")?;
     at(tabs, "0").and_then(|tab| at(tab, SECTIONS))
 }
@@ -97,13 +99,25 @@ fn songs(
     all(rows, |row| make(row).map(Arc::new), rows::is_known)
 }
 
-fn next_token(list: &Value) -> Option<Arc<str>> {
+pub(crate) fn next_token(list: &Value) -> Option<Arc<str>> {
     let place = "continuations/0/nextContinuationData/continuation";
     text(list, place).map(Into::into)
 }
 
 /// The first step of one kind of result.
 pub(crate) fn step(kind: Kind, answer: &Value) -> Result<Step, Trouble> {
+    shelf_of(kind, answer)?.map_or_else(|| Ok(Step::default()), |shelf| rows_of(kind, shelf))
+}
+
+/// The videos among the results of a search for them.
+pub(crate) fn videos(answer: &Value) -> Result<Vec<Video>, Trouble> {
+    let shelf = shelf_of(Kind::Videos, answer)?;
+    let rows = shelf.map_or(&[][..], |shelf| list(shelf, "contents"));
+    all(rows, rows::found_video, rows::is_known)
+}
+
+/// The list of one kind of result. `None` if nothing was found.
+fn shelf_of(kind: Kind, answer: &Value) -> Result<Option<&Value>, Trouble> {
     let sections = sections(answer, "tabbedSearchResultsRenderer")
         .and_then(|sections| at(sections, "contents")?.as_array())
         .ok_or(Trouble::Shape)?;
@@ -112,17 +126,16 @@ pub(crate) fn step(kind: Kind, answer: &Value) -> Result<Step, Trouble> {
         shelves.filter_map(|section| section.get("musicShelfRenderer"))
     };
     let is_right = |shelf: &&Value| whole(shelf, "title/runs").contains(kind.heading());
-    match shelves().find(is_right) {
-        Some(shelf) => rows_of(kind, shelf),
-        // Without a result there is a word about that.
-        None if sections
-            .iter()
-            .any(|section| section.get("itemSectionRenderer").is_some())
-            || shelves().next().is_some() =>
-        {
-            Ok(Step::default())
-        }
-        None => Err(Trouble::Shape),
+    let shelf = shelves().find(is_right);
+    // Without a result there is a word about that.
+    let is_said = || {
+        let mut sections = sections.iter();
+        sections.any(|section| section.get("itemSectionRenderer").is_some())
+    };
+    if shelf.is_some() || is_said() || shelves().next().is_some() {
+        Ok(shelf)
+    } else {
+        Err(Trouble::Shape)
     }
 }
 
@@ -201,7 +214,7 @@ pub(crate) fn home_count(answer: &Value) -> usize {
 }
 
 /// A shelf that runs off the edge of the page, with the groups on it.
-fn carousel(section: &Value) -> Option<Shelf> {
+pub(crate) fn carousel(section: &Value) -> Option<Shelf> {
     let shelf = section
         .get("musicCarouselShelfRenderer")
         .or_else(|| section.get("musicImmersiveCarouselShelfRenderer"))?;
@@ -218,7 +231,7 @@ fn carousel(section: &Value) -> Option<Shelf> {
 }
 
 /// The page of a group that is not there has no content at all.
-fn columns(answer: &Value) -> Result<(&Value, &Value), Trouble> {
+pub(crate) fn columns(answer: &Value) -> Result<(&Value, &Value), Trouble> {
     if answer.get("contents").is_none() {
         return Err(Trouble::Unavailable);
     }
@@ -275,6 +288,7 @@ pub(crate) fn album(id: &str, answer: &Value) -> Result<Album, Trouble> {
         },
         artists,
         year: about.year,
+        extra: Arc::new(crate::extra::of_album(answer, head, rows)),
         tracks: tracks.into(),
         discs: Arc::default(),
     })
@@ -386,11 +400,18 @@ pub(crate) fn artist(id: &str, answer: &Value) -> Result<(Artist, Option<Arc<str
     let shelves = [
         ("Albums", "Albums"),
         ("Singles & EPs", "Singles and EPs"),
+        ("Featured on", "Featured on"),
+        ("Playlists by ", "Playlists by them"),
         ("Fans might also like", "Similar artists"),
     ];
     let shelves = shelves.into_iter().filter_map(|(theirs, ours)| {
         let mut all = sections.iter().filter_map(carousel);
-        let shelf = all.find(|shelf| shelf.title.eq_ignore_ascii_case(theirs))?;
+        // One of them has the artist's name at its end.
+        let is_it = |title: &str| {
+            let named = theirs.ends_with(' ') && title.starts_with(theirs);
+            named || title.eq_ignore_ascii_case(theirs)
+        };
+        let shelf = all.find(|shelf| is_it(&shelf.title))?;
         (!shelf.items.is_empty()).then(|| Shelf {
             title: ours.into(),
             items: shelf.items,
@@ -408,6 +429,7 @@ pub(crate) fn artist(id: &str, answer: &Value) -> Result<(Artist, Option<Arc<str
         },
         popular: popular.into(),
         shelves: shelves.collect(),
+        extra: Arc::new(crate::extra::of_artist(head, sections)),
     };
     Ok((artist, longer))
 }
@@ -466,6 +488,7 @@ pub(crate) fn lyrics(answer: &Value) -> Option<Vec<LyricLine>> {
             text: words(text(line, "lyricLine").unwrap_or_default()),
             start: time(line, "startTimeMilliseconds"),
             end: time(line, "endTimeMilliseconds"),
+            ..LyricLine::default()
         });
         let mut lines: Vec<LyricLine> = lines.collect();
         // Times are of use when every line has them.
@@ -483,8 +506,7 @@ pub(crate) fn lyrics(answer: &Value) -> Option<Vec<LyricLine>> {
                  description/runs/0/text";
     let lines = text(answer, plain)?.lines().map(|line| LyricLine {
         text: words(line),
-        start: None,
-        end: None,
+        ..LyricLine::default()
     });
     Some(lines.collect())
 }

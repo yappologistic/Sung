@@ -12,24 +12,25 @@
 //! 3. [`ASSUMED`], when neither is there. Waiting for the measurement would delay the start by a
 //!    second, and correcting it later would be heard.
 
-use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use sung_audio::Gauge;
-use sung_model::{QueueItem, Track, TrackId};
+use sung_model::{Loudness as Aim, QueueItem, Track, TrackId};
 use sung_store::{Loudness, Store};
 
+use crate::bench::Bench;
 use crate::core::Message;
 use crate::kept::Kept;
 
-/// How loud songs should be, in LUFS. It is what the large streaming services use, so Sung is as
-/// loud as they are, and most music is louder, so it is turned down and loses nothing.
-const TARGET: f32 = -14.0;
 /// The highest true peak, in dBTP. EBU R128 allows no more; it leaves room for the converters
 /// after us. A quiet song with high peaks therefore stays quieter than the target.
 const CEILING: f32 = -1.0;
+/// By how much more peaks may go over that when somebody wants it loud, in dB. The mixer's limiter
+/// takes that away for the few milliseconds of each. More of it would be heard as a flatter sound.
+const PRESSED: f32 = 6.0;
 /// The most a song is raised, in dB. More would mostly raise its noise.
 const MOST: f32 = 12.0;
 /// What is taken for a song nothing is known about: what recent popular music measures.
@@ -42,8 +43,6 @@ const SILENCE: f32 = -70.0;
 /// Songs of an album further below its mean than this do not count for it, as quiet passages do
 /// not count for a song.
 const GATE: f32 = 10.0;
-/// The most songs waiting to be measured. Beyond that the oldest is left for its next time.
-const WAITING: usize = 8;
 /// The most songs whose level the person changed. The ones changed longest ago are forgotten.
 const TRIMS: usize = 2_000;
 /// The furthest a person can change a level, in dB each way.
@@ -65,11 +64,13 @@ pub(crate) struct Level {
 
 impl Level {
     /// The factor for the samples. The same every time once it was asked for.
-    fn factor(&mut self, even: bool) -> f32 {
+    fn factor(&mut self, aim: Option<Aim>) -> f32 {
         let gain = *self.chosen.get_or_insert_with(|| {
-            let own = gain(self.loudness.unwrap_or(ASSUMED));
+            let Some(aim) = aim else {
+                return 0.0;
+            };
+            let own = gain(self.loudness.unwrap_or(ASSUMED), aim);
             match (self.album, self.before) {
-                _ if !even => 0.0,
                 (Some(album), _) => album,
                 // Not all songs of the album are known. A quieter song after a louder one keeps
                 // its distance; a louder one is turned down on its own account, or a soft
@@ -99,13 +100,14 @@ impl Level {
     }
 }
 
-/// The gain in dB that brings a sound to the target as far as its peak allows.
-fn gain(loudness: Loudness) -> f32 {
+/// The gain in dB that brings a sound to how loud it should be, as far as its peak allows.
+fn gain(loudness: Loudness, aim: Aim) -> f32 {
     if loudness.integrated <= SILENCE {
         return 0.0;
     }
-    (TARGET - loudness.integrated)
-        .min(CEILING - loudness.peak)
+    let pressed = if aim == Aim::Loud { PRESSED } else { 0.0 };
+    (aim.target() - loudness.integrated)
+        .min(CEILING + pressed - loudness.peak)
         .min(MOST)
 }
 
@@ -132,10 +134,9 @@ fn together(songs: &[(Loudness, f32)]) -> Option<Loudness> {
 pub(crate) struct Levels {
     store: Arc<Store>,
     inbox: Sender<Message>,
-    even: bool,
-    /// One at a time.
-    measuring: Option<(TrackId, Gauge)>,
-    waiting: VecDeque<(TrackId, PathBuf)>,
+    /// How loud songs should be, if that is wanted.
+    aim: Option<Aim>,
+    bench: Bench<Gauge>,
     /// What the person adds to the level of some songs, in dB.
     trims: Kept<f32>,
 }
@@ -150,9 +151,8 @@ impl Levels {
             trims: Kept::new(trims, TRIMS),
             store,
             inbox,
-            even: true,
-            measuring: None,
-            waiting: VecDeque::new(),
+            aim: Some(Aim::Usual),
+            bench: Bench::default(),
         }
     }
 
@@ -172,7 +172,7 @@ impl Levels {
 
     /// Whether the catalogue should say how loud a song is.
     pub(crate) fn asks(&self, level: &Level) -> bool {
-        self.even && level.loudness.is_none()
+        self.aim.is_some() && level.loudness.is_none()
     }
 
     /// Puts a song where it will be heard. `album` holds the rows of the queue around it that are
@@ -202,12 +202,12 @@ impl Levels {
                 Some((self.known(&row.track.id)?, length))
             })
             .collect();
-        Some(gain(together(&songs?)?))
+        Some(gain(together(&songs?)?, self.aim?))
     }
 
     /// The factor a song is played with.
     pub(crate) fn factor(&self, level: &mut Level) -> f32 {
-        level.factor(self.even)
+        level.factor(self.aim)
     }
 
     /// What the person adds to the level of a song, in dB.
@@ -230,50 +230,27 @@ impl Levels {
         self.store.save_trims(&self.trims.rows());
     }
 
-    /// Turns this on or off. Returns whether that is a change.
-    pub(crate) fn set_even(&mut self, even: bool) -> bool {
-        if !even {
-            self.measuring = None;
-            self.waiting.clear();
+    /// Says how loud songs should be, or that they stay as they are. Returns whether that is a
+    /// change.
+    pub(crate) fn set_aim(&mut self, aim: Option<Aim>) -> bool {
+        if aim.is_none() {
+            self.bench.clear();
         }
-        std::mem::replace(&mut self.even, even) != even
+        std::mem::replace(&mut self.aim, aim) != aim
     }
 
     /// The factor by what is known now, for a song that has not begun and after a change of the
     /// setting.
     pub(crate) fn factor_again(&self, level: &mut Level) -> f32 {
         level.chosen = None;
-        level.factor(self.even)
+        level.factor(self.aim)
     }
 
     /// Measures a song that is on this computer, unless that was done. [`Message::Measured`]
     /// follows.
     pub(crate) fn measure(&mut self, id: &TrackId, path: PathBuf) {
-        let queued = |(other, _): &(TrackId, PathBuf)| other == id;
-        let busy = self
-            .measuring
-            .as_ref()
-            .is_some_and(|(other, _)| other == id);
-        if !self.even || busy || self.waiting.iter().any(queued) || self.known(id).is_some() {
-            return;
-        }
-        if self.waiting.len() == WAITING {
-            self.waiting.pop_front();
-        }
-        self.waiting.push_back((id.clone(), path));
-        self.go_on();
-    }
-
-    fn go_on(&mut self) {
-        while self.measuring.is_none()
-            && let Some((id, path)) = self.waiting.pop_front()
-        {
-            let (inbox, name) = (self.inbox.clone(), id.clone());
-            let gauge = Gauge::start(&path, move |answer| {
-                let _ = inbox.send(Message::Measured(name, answer));
-            });
-            // Without a thread for it the song is measured another time.
-            self.measuring = gauge.ok().map(|gauge| (id, gauge));
+        if self.aim.is_some() && !self.bench.has(id) && self.known(id).is_none() {
+            self.bench.add(id, path, starter(&self.inbox));
         }
     }
 
@@ -284,8 +261,7 @@ impl Levels {
         id: &TrackId,
         answer: Result<sung_audio::Loudness, sung_audio::Error>,
     ) -> Option<Loudness> {
-        self.measuring.take_if(|(measured, _)| measured == id);
-        self.go_on();
+        self.bench.done(id, starter(&self.inbox));
         let answer = answer.ok()?;
         let loudness = Loudness {
             integrated: answer.integrated,
@@ -293,6 +269,15 @@ impl Levels {
         };
         self.store.keep_loudness(id.clone(), loudness);
         Some(loudness)
+    }
+}
+
+fn starter(inbox: &Sender<Message>) -> impl Fn(&TrackId, &Path) -> io::Result<Gauge> {
+    |id, path| {
+        let (inbox, id) = (inbox.clone(), id.clone());
+        Gauge::start(path, move |answer| {
+            let _ = inbox.send(Message::Measured(id, answer));
+        })
     }
 }
 
@@ -321,15 +306,40 @@ mod tests {
     }
 
     #[test]
+    fn quiet_is_quieter_and_loud_is_louder_as_far_as_the_limiter_goes() {
+        near(gain(at(-8.0, 0.5), Aim::Quiet), -10.0);
+        near(gain(at(-8.0, 0.5), Aim::Loud), -3.0);
+        // What leaves its peaks alone as usual is pressed by 6 dB at most when it is to be loud.
+        near(gain(at(-20.0, -3.0), Aim::Quiet), 2.0);
+        near(gain(at(-20.0, -3.0), Aim::Loud), 8.0);
+        near(gain(at(-20.0, -1.0), Aim::Loud), 6.0);
+        near(gain(at(-50.0, -40.0), Aim::Loud), MOST);
+    }
+
+    /// Louder choices never make a song quieter, and nothing goes further over the ceiling than the
+    /// limiter is meant for.
+    #[test]
+    fn every_song_goes_with_the_choice() {
+        for integrated in (-60_i8..=0).map(f32::from) {
+            for peak in (-40_i8..=6).map(|n| f32::from(n) / 2.0) {
+                let of = |aim| gain(at(integrated, peak), aim);
+                let (quiet, usual, loud) = (of(Aim::Quiet), of(Aim::Usual), of(Aim::Loud));
+                assert!(quiet <= usual && usual <= loud);
+                assert!(usual + peak <= CEILING + 0.01 && loud + peak <= CEILING + PRESSED + 0.01);
+            }
+        }
+    }
+
+    #[test]
     fn a_song_comes_to_the_target_but_never_over_the_ceiling() {
-        near(gain(at(-8.0, 0.5)), -6.0);
-        near(gain(at(-20.0, -10.0)), 6.0);
+        near(gain(at(-8.0, 0.5), Aim::Usual), -6.0);
+        near(gain(at(-20.0, -10.0), Aim::Usual), 6.0);
         // Room for 2 dB only.
-        near(gain(at(-20.0, -3.0)), 2.0);
+        near(gain(at(-20.0, -3.0), Aim::Usual), 2.0);
         // At the target, and clipped by whoever made it.
-        near(gain(at(-14.0, 1.0)), -2.0);
-        near(gain(at(-50.0, -40.0)), MOST);
-        near(gain(at(-70.0, -70.0)), 0.0);
+        near(gain(at(-14.0, 1.0), Aim::Usual), -2.0);
+        near(gain(at(-50.0, -40.0), Aim::Usual), MOST);
+        near(gain(at(-70.0, -70.0), Aim::Usual), 0.0);
     }
 
     #[test]
@@ -350,11 +360,11 @@ mod tests {
     #[test]
     fn what_a_song_began_with_stays() {
         let mut level = Level::default();
-        near(20.0 * level.factor(true).log10(), -5.0);
+        near(20.0 * level.factor(Some(Aim::Usual)).log10(), -5.0);
         level.measured(at(-20.0, -10.0));
-        near(20.0 * level.factor(true).log10(), -5.0);
+        near(20.0 * level.factor(Some(Aim::Usual)).log10(), -5.0);
         let mut off = Level::default();
-        near(off.factor(false), 1.0);
+        near(off.factor(None), 1.0);
     }
 
     #[test]
@@ -362,11 +372,11 @@ mod tests {
         let mut level = Level::default();
         level.measured(at(-20.0, -10.0));
         level.said(-9.0);
-        near(20.0 * level.factor(true).log10(), 6.0);
+        near(20.0 * level.factor(Some(Aim::Usual)).log10(), 6.0);
         let mut level = Level::default();
         level.said(-20.0);
         // The peak is not known, so it is not raised.
-        near(20.0 * level.factor(true).log10(), -1.0);
+        near(20.0 * level.factor(Some(Aim::Usual)).log10(), -1.0);
     }
 
     #[test]
@@ -379,18 +389,22 @@ mod tests {
         };
         let quiet = at(-24.0, -12.0);
         near(
-            20.0 * song(quiet, Some(-3.0), Some(1.0)).factor(true).log10(),
+            20.0 * song(quiet, Some(-3.0), Some(1.0))
+                .factor(Some(Aim::Usual))
+                .log10(),
             -3.0,
         );
         // A quiet one after a loud one stays quiet, a loud one after a quiet one does not get
         // louder than any other song.
         near(
-            20.0 * song(quiet, None, Some(-6.0)).factor(true).log10(),
+            20.0 * song(quiet, None, Some(-6.0))
+                .factor(Some(Aim::Usual))
+                .log10(),
             -6.0,
         );
         let loud = at(-8.0, 0.0);
         near(
-            20.0 * song(loud, None, Some(9.0)).factor(true).log10(),
+            20.0 * song(loud, None, Some(9.0)).factor(Some(Aim::Usual)).log10(),
             -6.0,
         );
     }

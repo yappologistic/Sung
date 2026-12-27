@@ -64,6 +64,38 @@ fn a_small_answer_arrives_whole() {
     );
 }
 
+/// A dozen connections are kept open to the online catalogue.
+#[test]
+fn a_connection_holds_little() {
+    let (url, _) = serve(|_, _, stream| whole(stream, b"hello"));
+    let client = client();
+    let made = allocation_counter::measure(|| {
+        client.get(&url, LIMITS, &Cancel::new()).unwrap();
+    });
+    assert!(made.bytes_max < 120_000, "{} bytes", made.bytes_max);
+}
+
+/// As long as the largest servers make them, with a person's cookies in it.
+#[test]
+fn a_long_head_fits() {
+    let line = "x".repeat(16_000);
+    let answer = line.clone();
+    let (url, requests) = serve(move |_, _, stream| {
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Long: {answer}\r\n\r\nhi");
+        stream.write_all(head.as_bytes()).unwrap();
+    });
+    let question = Question {
+        url: &url,
+        headers: &[("cookie", &line)],
+        method: Method::Post(&vec![7; 100_000]),
+    };
+    let said = client().ask(&question, LIMITS, &Cancel::new()).unwrap();
+    assert_eq!(said, b"hi");
+    let request = requests.recv().unwrap();
+    assert_eq!(request.header("cookie"), Some(&*line));
+    assert_eq!(request.body.len(), 100_000);
+}
+
 #[test]
 fn an_answer_over_the_limit_is_refused() {
     let (url, _) = serve(|_, _, stream| whole(stream, &[1; 1001]));

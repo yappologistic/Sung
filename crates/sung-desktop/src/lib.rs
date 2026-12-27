@@ -1,16 +1,27 @@
 //! Sung's place in the desktop. [`Mpris`] lets media keys, the shell's player controls and
 //! tools like `playerctl` see what plays and steer it. What they see comes from a [`Board`] the
 //! engine writes on, so it is right whether or not a window is being drawn. The same connection
-//! says in a notification which song has begun, if the person wants that. [`pass_on`] is the other
-//! side: it steers a player that is there already. [`tell`] is for a program that cannot start.
+//! says in a notification which song has begun, if the person wants that, and has a second interface
+//! for bars and scripts, which knows what MPRIS has no words for. [`pass_on`], [`status`] and
+//! [`follow`] are the other side: they steer a player that is there already and tell what it plays.
+//! A sign in the tray stands for a player whose window may be closed. [`tell`] is for a program that
+//! cannot start. The same thread keeps the computer awake while music plays and hears when it runs
+//! on its battery, where a person wants that.
 
 mod board;
 mod mpris;
 mod notices;
+mod order;
+mod power;
+mod remote;
 mod service;
+mod tray;
 mod view;
 
 pub use board::Board;
-pub use mpris::{Identity, Mpris, pass_on};
+pub use mpris::{Identity, Mpris};
 pub use notices::tell;
+pub use order::{Order, Step, Switch};
+pub use remote::{follow, pass_on, status};
+pub use tray::Wish;
 pub use zbus::Error;

@@ -15,6 +15,7 @@ use sung_model::{
     Status, Track, TrackId,
 };
 use sung_state::{Engine, Parts, Paths, Places};
+use sung_store::{Dirs, Store, StoreError};
 
 use crate::server::{Requests, serve, song};
 
@@ -197,6 +198,23 @@ impl Rig {
         }
         self.listener.grant(Duration::ZERO);
         self.send(command);
+    }
+
+    /// Waits until the library holds something. No sound goes on meanwhile.
+    #[track_caller]
+    pub(crate) fn until_kept<T>(&self, what: impl Fn(&Store) -> Result<Option<T>, StoreError>) {
+        let paths = self.paths();
+        let dirs = Dirs {
+            old: None,
+            config: paths.config,
+            data: paths.data,
+        };
+        let (store, _) = Store::open(&dirs, |_| {}).unwrap();
+        let begin = Instant::now();
+        while what(&store).unwrap().is_none() {
+            assert!(begin.elapsed() < PATIENCE, "never kept");
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 
     #[track_caller]

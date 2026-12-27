@@ -4,16 +4,17 @@
 use std::sync::Arc;
 
 use rune::{El, HasPopup, TextEdit, Tx, col, row};
-use sung_model::{Command, Loadable, Lyrics, LyricsSource, Setting, Track};
+use sung_model::{Command, Find, LineSpace, Loadable, Lyrics, LyricsSource, Setting, Track};
 use sung_theme::{Theme, metrics, space};
 use sung_ui::{Button, Field, IconButton, Item, Look, Row, dialog, message, scrolls};
 
 use crate::App;
 use crate::app::{At, Overlay, Side};
 use crate::files::{Purpose, choose};
+use crate::marking;
 use crate::menus;
 use crate::overlays::Act;
-use crate::settings::{Group, toggle};
+use crate::settings::{Group, choice, toggle};
 use crate::sliders::{self, Slid};
 use crate::tuning::{Tune, shift_words};
 
@@ -54,7 +55,7 @@ pub(crate) fn line(track: &Arc<Track>) -> (Item, Act) {
 /// What there is to do with them.
 pub(crate) fn lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
     let mut lines = Vec::new();
-    let words = words(app);
+    let words = words(app).filter(|words| !words.lines.is_empty());
     if let Some(words) = words {
         lines.push((
             Item::new("words find", &sung_assets::SEARCH, "Find a line"),
@@ -66,16 +67,37 @@ pub(crate) fn lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
             timing = timing.now(shift_words(seconds(words.shift)));
         }
         lines.push((timing, Act::Tune(Tune::Shift(Arc::clone(track)))));
-    } else if !matches!(*app.now.lyrics, Loadable::Loading) {
+    } else if !matches!(*app.now.lyrics, Loadable::Loading) && !is_silenced(app) {
         lines.push((
             Item::new("words again", &sung_assets::REFRESH, "Look again"),
             Act::Send(Command::RetryLyrics),
         ));
     }
+    lines.push(crate::sounds::singer_line(app, track));
+    if let Some(words) = words {
+        lines.push((
+            Item::new("words copy", &sung_assets::COPY, "Copy all lyrics"),
+            Act::Copy(marking::all(words)),
+        ));
+    }
+    let mut others = Vec::new();
+    if app.now.settings.online_lyrics {
+        let other = Item::new("words others", &sung_assets::LYRICS, "Other lyrics");
+        others.push((other, Act::Others(Arc::clone(track))));
+    }
     let file = Item::new("words file", &sung_assets::FOLDER, "Choose a file");
-    let file = if words.is_some() { file.apart() } else { file };
-    lines.push((file, Act::File(Purpose::Words(Arc::clone(track)))));
-    if words.is_some_and(|words| words.source == LyricsSource::File || words.shift != 0) {
+    others.push((file, Act::File(Purpose::Words(Arc::clone(track)))));
+    if !is_silenced(app) {
+        others.push((
+            Item::new("words none", &sung_assets::CLOSE, "No lyrics for this song"),
+            Act::Send(Command::TakeLyrics(Arc::clone(track), "".into())),
+        ));
+    }
+    if let (Some((item, _)), Some(_)) = (others.first_mut(), words) {
+        *item = item.clone().apart();
+    }
+    lines.extend(others);
+    if is_chosen(app) {
         lines.push((
             Item::new("words original", &sung_assets::UNDO, "Use the original"),
             Act::Send(Command::ForgetLyrics(track.id.clone())),
@@ -84,11 +106,36 @@ pub(crate) fn lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
     lines
 }
 
+/// Whether the person wants no words for this song.
+fn is_silenced(app: &App) -> bool {
+    words(app).is_some_and(|words| words.source == LyricsSource::Nobody)
+}
+
+/// Whether the person chose something else than what there would be by itself.
+fn is_chosen(app: &App) -> bool {
+    let own = [
+        LyricsSource::File,
+        LyricsSource::Chosen,
+        LyricsSource::Nobody,
+    ];
+    words(app).is_some_and(|words| own.contains(&words.source) || words.shift != 0)
+}
+
 /// By how many seconds words were moved.
 pub(crate) fn seconds(shift: i32) -> f32 {
     #[expect(clippy::cast_precision_loss, reason = "at most ten thousand")]
     let shift = shift as f32;
     shift / 1000.0
+}
+
+/// What the page says for a song that is to have no words, with the way back.
+pub(crate) fn silenced(app: &App, t: &Theme) -> El {
+    let back = app.now.player.track.clone().map(|track| {
+        Button::new(t, "lyrics original", "Use the original", Look::Text)
+            .build()
+            .on_press(move |app: &mut App| app.send(Command::ForgetLyrics(track.id.clone())))
+    });
+    message(t, "You chose no lyrics for this song", None, back)
 }
 
 /// What a page without words says, with what can be done about it.
@@ -175,9 +222,24 @@ fn found(words: &Lyrics, typed: &str) -> Vec<usize> {
     }
 }
 
+/// The names of the settings for how the lines look, for whoever searches for one.
+pub(crate) const LOOKS: [&str; 10] = [
+    "Light up word by word",
+    "Centre the lines",
+    "Fade lines that are far",
+    "Times beside the pointer",
+    "Latin letters underneath",
+    "Second voices underneath",
+    "Lines follow one another",
+    "Light on the sung line",
+    "The sung word rises",
+    "Space between lines",
+];
+
 /// The settings for them.
 pub(crate) fn settings(app: &App, room: f32) -> Group {
     let now = &app.now.settings;
+    let looks = &now.finds.looks;
     let rows = vec![
         toggle(
             app,
@@ -200,6 +262,59 @@ pub(crate) fn settings(app: &App, room: f32) -> Group {
             None,
             now.lyrics_poster,
             Setting::LyricsPoster,
+        ),
+        toggle(app, "Light up word by word", None, looks.by_word, |on| {
+            Setting::Finds(Find::ByWord(on))
+        }),
+        toggle(app, "Centre the lines", None, looks.centred, |on| {
+            Setting::Finds(Find::Centred(on))
+        }),
+        toggle(app, "Fade lines that are far", None, looks.fade, |on| {
+            Setting::Finds(Find::Fade(on))
+        }),
+        toggle(app, "Times beside the pointer", None, looks.times, |on| {
+            Setting::Finds(Find::Times(on))
+        }),
+        toggle(
+            app,
+            "Latin letters underneath",
+            Some("For Korean, Russian, Greek and Japanese without kanji"),
+            looks.latin,
+            |on| Setting::Finds(Find::Latin(on)),
+        ),
+        toggle(
+            app,
+            "Second voices underneath",
+            Some("The words in round brackets, a size smaller"),
+            looks.voices,
+            |on| Setting::Finds(Find::Voices(on)),
+        ),
+        toggle(app, "Lines follow one another", None, looks.follow, |on| {
+            Setting::Finds(Find::Follow(on))
+        }),
+        toggle(app, "Light on the sung line", None, looks.light, |on| {
+            Setting::Finds(Find::Light(on))
+        }),
+        toggle(
+            app,
+            "The sung word rises",
+            Some("Where words have times of their own"),
+            looks.rise,
+            |on| Setting::Finds(Find::Rise(on)),
+        ),
+        choice(
+            app,
+            "Space between lines",
+            &["Normal", "Wide", "Wider"],
+            LineSpace::ALL
+                .iter()
+                .position(|space| *space == looks.space)
+                .unwrap_or(0),
+            |at| {
+                Setting::Finds(Find::Space(
+                    LineSpace::ALL.get(at).copied().unwrap_or_default(),
+                ))
+            },
         ),
     ];
     Group {

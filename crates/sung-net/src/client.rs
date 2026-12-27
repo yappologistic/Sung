@@ -30,6 +30,11 @@ const MOST_CONNECTIONS: usize = 10;
 /// one that they closed is not used again.
 const IDLE: Duration = Duration::from_mins(3);
 pub(crate) const PIECE: usize = 32 * 1024;
+/// How much a connection holds of what comes and as much again of what goes, twice where it is
+/// encrypted, and for as long as it stays open. The library takes 128 KiB for each, which makes
+/// half a megabyte for a connection that waits for its next question. The head of an answer has to
+/// fit in one, as has each line of the head of a question: servers stop at 8 to 16 KiB.
+const BUFFER: usize = 32 * 1024;
 
 /// How much an answer may cost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +160,9 @@ impl Client {
             .max_idle_connections(connections.max(MOST_CONNECTIONS))
             .max_idle_connections_per_host(connections)
             .max_idle_age(idle)
+            .input_buffer_size(BUFFER)
+            .output_buffer_size(BUFFER)
+            .max_response_header_size(BUFFER)
             .user_agent(user_agent)
             // Statuses are looked at here, because some carry `Retry-After`.
             .http_status_as_error(false)

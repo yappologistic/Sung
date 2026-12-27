@@ -4,6 +4,8 @@
 //! place when it appears, and lets one float that cannot change its size. Both draw the same
 //! state, and only one of them is on the screen.
 
+mod shapes;
+
 use std::fmt;
 use std::sync::{Arc, OnceLock};
 
@@ -13,8 +15,8 @@ use rune::{
 };
 use rusty_glass::{GlassCompositor, Stage};
 use sung_assets::EXPAND;
-use sung_model::{Loadable, Status};
-use sung_theme::{metrics, motion, shape, space, type_scale};
+use sung_model::{Loadable, MiniShape, Shortcut, Status, Track};
+use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 use sung_ui::{line, message};
 
 use crate::App;
@@ -28,6 +30,7 @@ use crate::words;
 pub(crate) struct Desk {
     /// Filled in once there is one.
     large: Arc<OnceLock<AppHandle<App>>>,
+    /// The last one there was, which may be closed.
     small: Option<WindowHandle>,
 }
 
@@ -52,9 +55,35 @@ impl Desk {
             None => {}
         }
     }
+
+    /// Brings the window to the front, with the token of the desktop that allows it.
+    pub(crate) fn come(&self, token: Option<String>) {
+        match (self.large.get(), token) {
+            (Some(handle), Some(token)) => handle.activate(token),
+            (Some(handle), None) => handle.open(),
+            (None, _) => {}
+        }
+    }
+
+    /// Whether a small window is there yet, while [`Mini::open`] says that none is wanted. Rune
+    /// opens no second one beside it and tells nobody, which would leave no window at all.
+    fn is_leaving(&self) -> bool {
+        self.small.as_ref().is_some_and(|small| !small.is_closed())
+    }
+
+    /// Closes the large window, which is hidden while there is a small one.
+    pub(crate) fn close(&self) {
+        if let Some(handle) = self.large.get() {
+            handle.close();
+        }
+    }
 }
 
 /// What the mini player keeps.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one thing that is or is not so by itself"
+)]
 #[derive(Debug)]
 pub(crate) struct Mini {
     /// Whether it is there and the large window is not.
@@ -62,6 +91,14 @@ pub(crate) struct Mini {
     /// How large it is drawn, 1 being as designed. The window has its size for as long as it is
     /// there, so this has one too.
     pub(crate) size: f32,
+    /// Whether that was chosen for this shape alone.
+    sized: bool,
+    /// The shape its window was last made for.
+    shape: MiniShape,
+    /// Whether the pointer is over it, or has yet to be there for the first time.
+    near: bool,
+    /// Whether the choice of shapes lies over it.
+    choosing: bool,
     pub(crate) desk: Desk,
     /// Its glass. A stage belongs to one window.
     stage: Stage,
@@ -72,34 +109,77 @@ impl Default for Mini {
         Self {
             open: false,
             size: 1.0,
+            sized: false,
+            shape: MiniShape::Card,
+            near: true,
+            choosing: false,
             desk: Desk::default(),
             stage: Stage::default(),
         }
     }
 }
 
+impl Mini {
+    /// Whether the shape it has shows the cover of the song.
+    pub(crate) fn has_cover(&self) -> bool {
+        matches!(self.shape, MiniShape::Card | MiniShape::Square)
+    }
+}
+
 impl App {
     /// The mini player in place of the window, or the other way round.
+    ///
+    /// Each window still has the keyboard for a moment after it was told to go, so the one that
+    /// this is called from is not always the one to close.
     pub(crate) fn turn_mini(&mut self, tx: &mut Tx) {
         if self.mini.open {
-            self.mini.open = false;
-            self.mini.desk.show(true);
-            tx.close_window();
-        } else if self.now.player.track.is_some() {
+            self.leave_mini();
+        } else if self.now.player.track.is_some() && !self.mini.desk.is_leaving() {
             self.overlay = None;
             self.volume_open = false;
             self.mini.open = true;
+            (self.mini.near, self.mini.choosing) = (true, false);
             let window = spec(self.size_mini());
             self.mini.desk.small = Some(tx.open_shared_window(window));
+            self.hides();
             self.mini.desk.show(false);
         }
     }
 
-    /// Takes the size the interface is to have for the mini player that opens now, and returns how
-    /// large its window is with that.
+    /// Takes the size and the shape the mini player is to have now, and returns how large its
+    /// window is with that.
     pub(crate) fn size_mini(&mut self) -> (f32, f32) {
-        self.mini.size = self.asked_size();
-        window_of(self.mini.size)
+        self.mini.shape = self.mini_shape();
+        self.mini.size = self.mini_asked();
+        self.mini.sized = self.now.settings.stage.mini_size(self.mini.shape).is_some();
+        window_of(self.mini.shape, self.mini.size)
+    }
+
+    /// The size that was chosen for this shape, or the one of the interface.
+    fn mini_asked(&self) -> f32 {
+        let chosen = self.now.settings.stage.mini_size(self.mini_shape());
+        chosen.map_or_else(|| self.asked_size(), crate::sizing::part)
+    }
+
+    /// Another shape or size was chosen: the window becomes that large. Returns whether it does.
+    fn reshape_mini(&mut self, tx: &mut Tx) -> bool {
+        let same = self.mini.shape == self.mini_shape()
+            && self.mini.size.to_bits() == self.mini_asked().to_bits();
+        // What the large one is drawn at belongs to the large one, unless a size was chosen here.
+        let chosen = self
+            .now
+            .settings
+            .stage
+            .mini_size(self.mini_shape())
+            .is_some();
+        let sized = chosen || self.mini.sized;
+        if same || (self.mini.shape == self.mini_shape() && !sized) {
+            return false;
+        }
+        let size = self.size_mini();
+        tx.set_window_size_limits(Some(size), Some(size));
+        tx.resize_window_instant(size);
+        true
     }
 
     /// Brings the large window back from wherever this is called, for something only it can show.
@@ -108,7 +188,7 @@ impl App {
             return;
         }
         self.mini.desk.show(true);
-        if let Some(small) = self.mini.desk.small.take() {
+        if let Some(small) = &self.mini.desk.small {
             small.close();
         }
     }
@@ -124,9 +204,9 @@ impl App {
     }
 }
 
-/// How large the window is where the interface is drawn at `size`.
-fn window_of(size: f32) -> (f32, f32) {
-    let (wide, high) = metrics::MINI;
+/// How large the window of a `shape` is where that is drawn at `size`.
+fn window_of(shape: MiniShape, size: f32) -> (f32, f32) {
+    let (wide, high) = shapes::size_of(shape);
     // A window has whole points, and one too few would cut the edge. A hundredth is a rounding.
     let whole = |side: f32| (side * size - 0.01).ceil();
     (whole(wide), whole(high))
@@ -135,13 +215,9 @@ fn window_of(size: f32) -> (f32, f32) {
 /// The window's description, `size` large.
 fn spec(size: (f32, f32)) -> SharedWindowSpec<App> {
     SharedWindowSpec::new("mini", TITLE, size, view)
-        // What cannot change its size floats on a tiling desktop.
-        .options(
-            WindowOptions::default()
-                .min_size(size)
-                .max_size(size)
-                .resizable(false),
-        )
+        // What cannot change its size floats on a tiling desktop. The limits alone say that: Rune
+        // holds a window that is not `resizable` at its first size, and another shape needs another.
+        .options(WindowOptions::default().min_size(size).max_size(size))
         .compositor(GlassCompositor::new(App::mini_glass))
         .poll(poll)
         .on_key(press)
@@ -153,60 +229,128 @@ fn spec(size: (f32, f32)) -> SharedWindowSpec<App> {
 }
 
 /// The large window is hidden, and what is hidden does not look at the clock.
-pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
-    app.poll_mini(tx)
+pub(crate) fn poll(app: &mut App, clock: f64, tx: &mut Tx) -> bool {
+    app.reshape_mini(tx) | app.poll_mini(clock, tx)
 }
 
 /// The desktop closed it. That closes Sung, as closing the large window does.
 fn closed(app: &mut App, tx: &mut Tx) {
-    if app.mini.open {
-        tx.quit();
+    if std::mem::take(&mut app.mini.open) {
+        app.close_mini(tx);
     }
 }
 
 /// The keys that mean something here. The others are about what is not on the screen.
 pub(crate) fn press(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
-    match (&key.key, key.mods.ctrl, key.mods.alt) {
-        (Key::Escape, false, false) | (Key::Command('m' | 'M'), true, false) => app.turn_mini(tx),
-        (Key::Command('q' | 'Q'), true, false) => tx.quit(),
-        (Key::Left | Key::Right | Key::Up | Key::Down, _, false) | (Key::Text(_), false, false) => {
-            // The slash and the question mark open something in the large window.
-            if matches!(&key.key, Key::Text(text) if text == "/" || text == "?") {
-                return false;
-            }
-            return crate::keys::press(app, key, tx);
-        }
+    if app.mini.choosing && key.key == Key::Escape {
+        app.turn_shapes(false, tx);
+        return true;
+    }
+    if key.key == Key::Tab && !app.mini.near {
+        // What was away for the pointer comes back for the keyboard.
+        app.mini.near = true;
+        tx.animated();
+        tx.focus_when_shown("bar play", true);
+        return true;
+    }
+    if app.mini_size_key(key) {
+        return true;
+    }
+    if key.key == Key::Escape && !key.mods.ctrl && !key.mods.alt {
+        app.leave_mini();
+        return true;
+    }
+    match crate::keys::meant(app, key) {
+        Some(Shortcut::Quit) => app.leave(tx),
+        Some(Shortcut::Stage) => app.set_mini_shape(app.mini_shape().next()),
+        Some(
+            Shortcut::MiniPlayer
+            | Shortcut::PlayPause
+            | Shortcut::Previous
+            | Shortcut::Next
+            | Shortcut::Backward
+            | Shortcut::Forward
+            | Shortcut::FineBackward
+            | Shortcut::FineForward
+            | Shortcut::Louder
+            | Shortcut::Quieter
+            | Shortcut::Mute
+            | Shortcut::Like
+            | Shortcut::Shuffle
+            | Shortcut::Repeat,
+        ) => return crate::keys::press(app, key, tx),
+        // A digit is a place in the song.
+        None if matches!(key.key, Key::Text(_)) => return crate::keys::press(app, key, tx),
         _ => return false,
     }
     true
 }
 
-/// Draws it: the cover, beside it the words over the buttons, and the slider under all of it.
+/// Draws it in the shape that was chosen.
 pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.zoom(app.mini.size);
     app.scale.set(cx.env().scale);
     crate::view::dress(app, cx);
     app.mini.stage.set_env(app.glass.env());
     let t = &app.theme();
-    let (width, height) = metrics::MINI;
+    let size = shapes::size_of(app.mini.shape);
     let ground = el()
         .key("mini")
-        .size(width, height)
+        .size(size.0, size.1)
         .fill(t.surface)
         .role("region")
         .label("Mini player")
         // It has no title bar to be moved by.
-        .window_drag_only();
+        .window_drag_only()
+        .on_hover_change(|app: &mut App, over: bool, tx: &mut Tx| {
+            app.mini.near = over;
+            tx.animated();
+        })
+        .on_secondary_press(|app: &mut App, _: rune::PointerPress, tx: &mut Tx| {
+            app.turn_shapes(true, tx);
+        });
     let Some(track) = app.now.player.track.as_ref() else {
         return ground
             .center()
             .child(message(t, "Nothing is playing", None, None));
     };
+    let content = match app.mini.shape {
+        MiniShape::Card => card(app, t, track),
+        MiniShape::Square => shapes::square(app, t, track),
+        MiniShape::Strip => shapes::strip(app, t, track),
+        MiniShape::Words => shapes::sung(app, t, track),
+    };
+    let choice = app.mini.choosing.then(|| shapes::choice(app, t, size));
+    ground
+        // In a place of its own, or all that follows would move up by one when it comes, and fly
+        // from where the next one stands.
+        .child(
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .inert()
+                .children(crate::playing::wash(app)),
+        )
+        .child(
+            el().key(app.mini.shape.name())
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .child(content),
+        )
+        .children(choice)
+        .motion(motion::DEFAULT_EFFECTS)
+}
+
+/// The cover, beside it the words over the buttons, and the slider under all of it.
+fn card(app: &App, t: &Theme, track: &Track) -> El {
+    let (width, _) = metrics::MINI;
     let side = metrics::MINI_COVER;
     let cover = song_cover(app, track.art.as_ref(), side, Slot::Page)
         .radius(shape::LARGE)
         .build()
-        .key("mini cover");
+        .key("mini cover")
+        .children(app.film());
     let (second, ink) = match &app.now.player.status {
         Status::Failed(problem) => (words::song_problem(problem), t.on_surface),
         _ => (track.artist_line(), t.on_surface_variant),
@@ -263,21 +407,12 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
         .size(metrics::TARGET, metrics::TARGET)
         .pill()
         .label("Show the whole window")
-        .on_press(|app: &mut App, tx: &mut Tx| app.turn_mini(tx))
+        .on_press(App::leave_mini)
         .inked(icon(EXPAND.at(metrics::GLYPH), metrics::GLYPH).color(on_glass.on_surface))
         .el();
     let left = 2.0 * space::L + side;
-    let slider = width - 2.0 * space::L - 2.0 * metrics::SEEK_TIME;
-    ground
-        // In a place of its own, or all that follows would move up by one when it comes, and fly
-        // from where the next one stands.
-        .child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .inert()
-                .children(crate::playing::background(app)),
-        )
+    el().w_full()
+        .h_full()
         .child(cover.absolute(space::L, space::L))
         .child(
             el().absolute(left, space::L)
@@ -294,8 +429,10 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .child(large.absolute(width - space::S - metrics::TARGET, space::S))
                 .child(controls.absolute(left, space::L + side - metrics::MINI_CONTROLS))),
         )
-        .child(seek(app, t, track, slider, false).absolute(space::L, space::L + side + space::M))
-        .motion(motion::DEFAULT_EFFECTS)
+        .child(
+            seek(app, t, track, width - 2.0 * space::L, false)
+                .absolute(space::L, space::L + side + space::M),
+        )
 }
 
 /// The line being sung, and its number.
@@ -318,17 +455,31 @@ mod tests {
         assert!(spec(metrics::MINI).poll.is_some());
     }
 
+    /// It has one size at a time, or a tiling desktop would not let it float. It must still be one
+    /// that can change: Rune held it at its first size as long as it was not `resizable`, and
+    /// every other shape was cut off.
+    #[test]
+    fn its_window_can_take_the_size_of_another_shape() {
+        let options = spec(metrics::MINI).options;
+        assert_eq!(options.min_size, Some(metrics::MINI));
+        assert_eq!(options.max_size, Some(metrics::MINI));
+        assert!(options.resizable);
+    }
+
     /// At every size the window holds all of it, and less than a point more.
     #[test]
     fn its_window_is_as_large_as_it_is() {
-        assert_eq!(window_of(1.0), metrics::MINI);
-        for percent in 90..=200_u8 {
-            let size = f32::from(percent) / 100.0;
-            let (wide, high) = window_of(size);
-            for (window, side) in [(wide, metrics::MINI.0), (high, metrics::MINI.1)] {
-                let over = window - side * size;
-                assert!((-0.01..1.0).contains(&over), "{over} at {percent}");
-                assert_eq!(window.fract(), 0.0);
+        for shape in MiniShape::ALL {
+            let (across, tall) = shapes::size_of(*shape);
+            assert_eq!(window_of(*shape, 1.0), (across, tall));
+            for percent in 90..=200_u8 {
+                let size = f32::from(percent) / 100.0;
+                let (wide, high) = window_of(*shape, size);
+                for (window, side) in [(wide, across), (high, tall)] {
+                    let over = window - side * size;
+                    assert!((-0.01..1.0).contains(&over), "{over} at {percent}");
+                    assert_eq!(window.fract(), 0.0);
+                }
             }
         }
     }

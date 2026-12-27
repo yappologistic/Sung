@@ -11,12 +11,17 @@
 //! Nothing readable is ever replaced because it could not be understood: a damaged file is
 //! renamed and the person is told ([`Saved::trouble`]).
 
+mod colours;
 mod counted;
+mod explored;
 mod files;
+mod follows;
 mod import;
+mod index;
 mod library;
 mod loudness;
 mod mend;
+mod notes;
 mod own;
 mod playlists;
 mod schema;
@@ -25,6 +30,7 @@ mod sessions;
 mod settings;
 mod share;
 mod stale;
+mod table;
 mod tags;
 mod tracks;
 mod whole;
@@ -44,13 +50,21 @@ use serde::{Deserialize, Deserializer, Serialize};
 use sung_model::{
     Art, Calendar, Collection, CollectionId, CollectionKind, Edit, Files, Library, PageBody,
     Playlist, Queue, Repeat, SearchFilter, SearchResults, Settings, Shelf, Smart, Span, Statistics,
-    Tags, Track, TrackId, Version, View,
+    Table, Tags, Track, TrackId, Version, View,
 };
 
+pub use colours::read_colours;
+pub use counted::until;
+pub use explored::SavedExplored;
+pub use follows::{Followed, News, SavedFollows};
 pub use import::Report;
+use index::Index;
 use library::Kept;
+use notes::Notes;
 use own::Own;
 pub use secrets::Secrets;
+use settings::Earlier;
+pub use settings::{Way, proxy};
 pub use whole::replace_file;
 use writer::Job;
 
@@ -95,6 +109,35 @@ pub enum StoreError {
     /// There is no room for more of something.
     #[error("{0}")]
     Full(&'static str),
+}
+
+impl StoreError {
+    /// What a person is told while Sung runs: that something was not saved, and why.
+    fn unsaved(&self) -> String {
+        let is_full = match self {
+            Self::File(error) => matches!(
+                error.kind(),
+                std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded
+            ),
+            Self::Database(error) => {
+                error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull)
+            }
+            _ => false,
+        };
+        if is_full {
+            return "The disk is full, so what changes now is not saved".to_owned();
+        }
+        match self {
+            Self::File(error) => {
+                let said = error.to_string();
+                // The number of an error of the system says nothing to a person.
+                let said = said.split(" (os error ").next().unwrap_or_default();
+                format!("That could not be saved: {said}")
+            }
+            Self::Database(error) => format!("The library could not be saved: {error}"),
+            other => other.to_string(),
+        }
+    }
 }
 
 /// How the player was left.
@@ -151,6 +194,8 @@ pub struct Saved {
     pub trims: Vec<(TrackId, f32)>,
     /// See [`Store::save_marks`].
     pub marks: Vec<(TrackId, Duration)>,
+    /// See [`Store::save_follows`].
+    pub follows: SavedFollows,
     /// See [`Store::save_films`].
     pub films: Vec<(TrackId, Option<String>)>,
     /// See [`Store::save_finds`].
@@ -283,6 +328,19 @@ pub struct Loudness {
     pub peak: f32,
 }
 
+/// How a song begins and how it ends, as measured.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Edges {
+    /// The silence before its first sound.
+    pub before: Duration,
+    /// How long from there until it is as loud as it is.
+    pub rises: Duration,
+    /// How long it takes from its last loud moment to its last sound.
+    pub fades: Duration,
+    /// The silence after that.
+    pub after: Duration,
+}
+
 /// Every song that is liked, in a playlist or a file of the person's own, ordered by id.
 pub type Songs = Arc<[Arc<Track>]>;
 
@@ -361,6 +419,8 @@ pub struct Brought {
     pub liked: usize,
     /// Playlists that were not there, with those that fill themselves.
     pub playlists: usize,
+    /// Whom somebody followed there. They are not taken in yet.
+    pub follows: Vec<Collection>,
     /// The settings with those from the file where nothing had been chosen here.
     pub settings: Settings,
 }
@@ -401,6 +461,8 @@ pub enum Event {
     Playlist(Playlist),
     /// An old library was copied.
     Imported(Report),
+    /// When the settings were kept that can be gone back to, the latest first.
+    KeptSettings(Arc<[u64]>),
     /// Something could not be saved, in words for the person.
     Failed(String),
 }
@@ -414,8 +476,11 @@ pub struct Store {
     reader: Mutex<Connection>,
     /// Another for what takes long, so that nobody waits for that.
     counter: Mutex<Connection>,
+    /// What a search in files looks through.
+    index: Mutex<Index>,
     /// The songs of the library as the last [`Event::Library`] told them.
     own: Arc<Mutex<Own>>,
+    earlier: Earlier,
     writing: Writing,
 }
 
@@ -445,9 +510,11 @@ impl Store {
                 .create(directory)?;
         }
         let path = dirs.data.join("library.db");
-        let choices = dirs.config.join("settings.toml");
+        let choices = dirs.config.join(settings::NAME);
+        let earlier = Earlier(dirs.config.join(settings::EARLIER));
         let is_first = !path.exists() && !choices.exists();
-        let (mut settings, mut file) = settings::SettingsFile::open(choices, &mut trouble)?;
+        let (mut settings, mut file) =
+            settings::SettingsFile::open(choices, &earlier, &mut trouble)?;
         if is_first {
             // Written at once: somebody who closes the first steps sees them again.
             settings.welcomed = false;
@@ -459,18 +526,19 @@ impl Store {
             let _ = playlists::find_covers(connection, &dirs.covers());
             let kept = Kept::read(connection, dirs.old.clone())?;
             let (queue, player) = library::read_player(connection, &kept.own.lock())?;
-            Ok((kept, queue, player, files::view(connection)?))
+            let notes = Notes::read(connection)?;
+            Ok((kept, queue, player, files::view(connection)?, notes))
         };
         let mend = |connection: &Connection| {
             let (copy, gone) = mend::mend(connection, &path)?;
             Ok((read(connection)?, copy, gone))
         };
-        let (kept, queue, player, files) = match read(&connection) {
+        let (kept, queue, player, files, notes) = match read(&connection) {
             Err(error) if schema::is_damage(&error) => match mend(&connection) {
                 Ok((all, copy, gone)) => {
                     trouble.push(format!(
-                        "Damaged entries left out of the library: {gone}. It is kept as it was in {}.",
-                        copy.display()
+                        "Damaged entries left out: {gone}. The library with them is kept as {}.",
+                        schema::name_of(&copy)
                     ));
                     all
                 }
@@ -492,19 +560,13 @@ impl Store {
         stale::watch(&connection)?;
         let (library, own) = (Arc::clone(&kept.library), Arc::clone(&kept.own));
         let songs = Arc::clone(&own.lock().songs);
-        let trims = library::note(&connection, library::TRIMS)?.unwrap_or_default();
-        let marks: Option<Vec<(TrackId, Duration)>> = library::note(&connection, library::MARKS)?;
-        let mut marks = marks.unwrap_or_default();
-        marks.retain(|(_, at)| *at <= Track::LONGEST);
-        let films = library::note(&connection, library::FILMS)?.unwrap_or_default();
-        let finds = library::note(&connection, library::FINDS)?.unwrap_or_default();
-        let listens = library::note(&connection, library::LISTENS)?.unwrap_or_default();
-        let home = library::note(&connection, library::HOME)?;
-        let sight = library::note(&connection, library::SIGHT)?.filter(Sight::is_sound);
+        let home = library::passing_note(&connection, library::HOME)?;
+        let sight = library::passing_note(&connection, library::SIGHT)?.filter(Sight::is_sound);
         let (jobs, inbox) = channel();
         let writer = writer::Writer {
             connection,
             settings: file,
+            earlier: earlier.clone(),
             covers: dirs.covers(),
             kept,
             saved: None,
@@ -518,7 +580,9 @@ impl Store {
         let store = Self {
             reader: Mutex::new(reader),
             counter: Mutex::new(schema::reader(&path)?),
+            index: Mutex::default(),
             own,
+            earlier,
             writing: Writing {
                 jobs: Some(jobs),
                 thread: Some(thread),
@@ -531,11 +595,12 @@ impl Store {
             files,
             queue,
             player,
-            trims,
-            marks,
-            films,
-            finds,
-            listens,
+            trims: notes.trims,
+            marks: notes.marks,
+            follows: notes.follows,
+            films: notes.films,
+            finds: notes.finds,
+            listens: notes.listens,
             home,
             sight,
             trouble,
@@ -640,6 +705,11 @@ impl Store {
         playlists::versions(&self.counter.lock(), id)
     }
 
+    /// What the library knows about its songs, for the columns of a list.
+    pub fn table(&self) -> Result<Table, StoreError> {
+        table::read(&self.counter.lock())
+    }
+
     /// What is known about a song. `None` if the library does not know it.
     pub fn about(&self, id: &TrackId) -> Result<Option<About>, StoreError> {
         tags::about(&self.counter.lock(), id)
@@ -699,7 +769,13 @@ impl Store {
         words: &str,
         filter: SearchFilter,
     ) -> Result<SearchResults, StoreError> {
-        files::find(&self.counter.lock(), &self.own, words, filter)
+        files::find(
+            &self.counter.lock(),
+            &self.own,
+            &mut self.index.lock(),
+            words,
+            filter,
+        )
     }
 
     /// Records that a song was played.
@@ -795,6 +871,17 @@ impl Store {
         self.send(Job::Settings(settings));
     }
 
+    /// Keeps these settings to go back to, unless they are those that were kept last. The last
+    /// seven stay.
+    pub fn keep_settings(&self, settings: Arc<Settings>) {
+        self.send(Job::KeepSettings(settings));
+    }
+
+    /// The settings that were kept at a time [`Event::KeptSettings`] told.
+    pub fn settings_of(&self, at: u64) -> Result<Settings, StoreError> {
+        self.earlier.read(at)
+    }
+
     /// Copies the C++ version's library from the directory that holds its `library.json`. What
     /// is already here stays as it is, so doing it twice adds nothing.
     pub fn import_old(&self, directory: PathBuf) {
@@ -822,6 +909,16 @@ impl Store {
         loudness::read(&self.reader.lock(), id)
     }
 
+    /// Keeps how a song begins and ends, for as many songs.
+    pub fn keep_edges(&self, id: TrackId, edges: Edges) {
+        self.send(Job::Edges(id, edges));
+    }
+
+    /// How a song begins and ends, if that was measured.
+    pub fn edges(&self, id: &TrackId) -> Result<Option<Edges>, StoreError> {
+        loudness::edges(&self.reader.lock(), id)
+    }
+
     fn send(&self, job: Job) {
         // The writer only ends when this handle does, so there is always someone to receive it.
         if let Some(jobs) = &self.writing.jobs {
@@ -846,4 +943,27 @@ fn millis(at: SystemTime) -> i64 {
         .ok()
         .and_then(|passed| i64::try_from(passed.as_millis()).ok())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_disk_is_named_whatever_was_to_be_saved() {
+        const FULL: &str = "The disk is full, so what changes now is not saved";
+        let of_file = |number| StoreError::from(std::io::Error::from_raw_os_error(number));
+        assert_eq!(of_file(28).unsaved(), FULL);
+        let library = Connection::open_in_memory().unwrap();
+        library
+            .execute_batch("CREATE TABLE song (id); PRAGMA max_page_count = 2;")
+            .unwrap();
+        let error = library
+            .execute("INSERT INTO song VALUES (zeroblob(100000))", [])
+            .unwrap_err();
+        assert_eq!(StoreError::from(error).unsaved(), FULL);
+        // Another reason is said without its number.
+        let said = of_file(13).unsaved();
+        assert_eq!(said, "That could not be saved: Permission denied");
+    }
 }

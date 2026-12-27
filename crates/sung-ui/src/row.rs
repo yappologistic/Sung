@@ -5,6 +5,7 @@ use sung_assets::{CHECK, CHEVRON_DOWN, Glyph};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 
 use crate::focus::ring;
+use crate::weight::weighed;
 use crate::words::line;
 
 /// Text in a column of a dense row, taking a share of the room.
@@ -14,6 +15,19 @@ pub struct Line {
     pub words: String,
     /// How much of the room it takes against its neighbours.
     pub share: f32,
+    /// What a screen reader says in place of the words, where they need the name of their column.
+    pub spoken: Option<String>,
+}
+
+/// A name over a column.
+#[derive(Clone, Debug)]
+pub struct Head {
+    /// The name.
+    pub words: String,
+    /// How much of the room it takes against its neighbours.
+    pub share: f32,
+    /// Whether the list is sorted by it, and then whether it runs from the end.
+    pub sorted: Option<bool>,
 }
 
 /// A row (T `ListTokens`), 64 high with two lines or 56 with columns.
@@ -30,6 +44,8 @@ pub struct Row<'a> {
     title: String,
     detail: Option<String>,
     columns: Vec<Line>,
+    /// How much of the room the title takes against the columns.
+    share: f32,
     leading: Option<El>,
     trailing: Vec<El>,
     /// How far the target of a button at the end goes beyond the margin.
@@ -39,6 +55,8 @@ pub struct Row<'a> {
     strong: bool,
     ground: Ground,
     dim: bool,
+    /// A word about it, of which the first letter is seen.
+    mark: Option<&'static str>,
     chosen: bool,
     aside: Option<Aside>,
 }
@@ -67,6 +85,8 @@ enum Ground {
     Selected,
     /// The hover shade, which stays while the menu of the row is open.
     Asking,
+    /// A fill and a line in the accent, while something is held over the row that it would take.
+    Taking,
     /// A fill and a shadow, over the list.
     Lifted,
 }
@@ -80,6 +100,7 @@ impl<'a> Row<'a> {
             title: title.into(),
             detail: None,
             columns: Vec::new(),
+            share: 1.0,
             leading: None,
             trailing: Vec::new(),
             beyond: space::M,
@@ -88,6 +109,7 @@ impl<'a> Row<'a> {
             strong: false,
             ground: Ground::Bare,
             dim: false,
+            mark: None,
             chosen: false,
             aside: None,
         }
@@ -101,9 +123,10 @@ impl<'a> Row<'a> {
         self
     }
 
-    /// Sets the title and what goes with it side by side, in a row 56 high.
+    /// Sets the title and what goes with it side by side, in a row 56 high. `share` is the title's.
     #[must_use]
-    pub fn columns(mut self, columns: Vec<Line>) -> Self {
+    pub fn columns(mut self, share: f32, columns: Vec<Line>) -> Self {
+        self.share = share;
         self.columns = columns;
         self.height = metrics::ROW_DENSE;
         self
@@ -168,6 +191,16 @@ impl<'a> Row<'a> {
         self
     }
 
+    /// Marks the row as the one that takes what is held over it. The line tells it from a row that
+    /// is filled because its page is open.
+    #[must_use]
+    pub fn taking(mut self, taking: bool) -> Self {
+        if taking {
+            self.ground = Ground::Taking;
+        }
+        self
+    }
+
     /// Fills the row and puts a check over what leads it: one of several that are chosen
     /// (T `ListTokens`, `ItemSelectedContainerColor`: the secondary container).
     #[must_use]
@@ -213,12 +246,32 @@ impl<'a> Row<'a> {
         self
     }
 
+    /// Puts the first letter of a word beside the title. A screen reader says the word.
+    #[must_use]
+    pub fn mark(mut self, word: Option<&'static str>) -> Self {
+        self.mark = word;
+        self
+    }
+
     /// The element. Chain `on_press` and `on_secondary_press` to it.
     pub fn build(self) -> El {
         let t = self.t;
         let quiet = t.on_surface_variant;
         let loud = if self.dim { quiet } else { t.on_surface };
-        let title = |style: TextStyle| line(&self.title, style, loud);
+        let title = |style: TextStyle| {
+            let name = line(&self.title, style, loud);
+            if let Some(word) = self.mark {
+                // A long name loses its end, never the letter.
+                row()
+                    .min_w(0.0)
+                    .gap(space::S)
+                    .center_y()
+                    .child(name.shrink().min_w(0.0))
+                    .child(letter(t, word))
+            } else {
+                name
+            }
+        };
         let leading = self.leading.map(|leading| {
             let leading = leading.children(self.chosen.then(|| check(t)));
             if self.dim {
@@ -240,7 +293,7 @@ impl<'a> Row<'a> {
             )
         } else {
             let mut cells = row().grow(1.0).min_w(0.0).gap(space::L).center_y();
-            cells = cells.child(el().grow(TITLE_SHARE).min_w(0.0).child(title(style)));
+            cells = cells.child(el().grow(self.share).min_w(0.0).child(title(style)));
             for cell in &self.columns {
                 let words = line(&cell.words, type_scale::BODY_MEDIUM, quiet);
                 cells = cells.child(el().grow(cell.share).min_w(0.0).child(words));
@@ -248,20 +301,29 @@ impl<'a> Row<'a> {
             cells
         };
         let mut spoken = self.title.clone();
+        if let Some(word) = self.mark {
+            spoken.push_str(", ");
+            spoken.push_str(word);
+        }
         for part in self
             .detail
             .iter()
-            .chain(self.columns.iter().map(|cell| &cell.words))
+            .chain(
+                self.columns
+                    .iter()
+                    .map(|cell| cell.spoken.as_ref().unwrap_or(&cell.words)),
+            )
+            .filter(|part| !part.is_empty())
         {
             spoken.push_str(", ");
             spoken.push_str(part);
         }
         let lifted = self.ground == Ground::Lifted;
         // A line and not a fill, because what stands in the row brings its own ink.
-        let edge = if t.high_contrast && self.ground == Ground::Selected {
-            metrics::RING_OUTER
-        } else {
-            0.0
+        let (edge, ink) = match self.ground {
+            Ground::Taking => (metrics::RING_OUTER, t.primary),
+            Ground::Selected if t.high_contrast => (metrics::RING_OUTER, t.on_surface),
+            _ => (0.0, t.on_surface),
         };
         let (rest, layer) = match self.ground {
             Ground::Bare => (Color::TRANSPARENT, state::hover(t.on_surface)),
@@ -269,7 +331,7 @@ impl<'a> Row<'a> {
                 let shade = state::hover(t.on_surface);
                 (shade, shade)
             }
-            Ground::Selected => {
+            Ground::Selected | Ground::Taking => {
                 let fill = if t.high_contrast {
                     t.surface
                 } else {
@@ -293,7 +355,7 @@ impl<'a> Row<'a> {
             .shadow(4.0, 12.0, Color::BLACK.alpha(if lifted { 0.24 } else { 0.0 }))
             .motion(motion::FAST_EFFECTS)
             .fill(rest)
-            .border(edge, t.on_surface)
+            .border(edge, ink)
             .group_fill(layer)
             .group_press()
             .press_fill(state::press(t.on_surface))
@@ -367,6 +429,22 @@ fn under(t: &Theme, aside: Aside) -> El {
     }
 }
 
+/// The letter beside a title.
+fn letter(t: &Theme, word: &str) -> El {
+    let first = word.chars().take(1).flat_map(char::to_uppercase);
+    el().size(space::L, space::L)
+        .shrink_by(0.0)
+        .center()
+        .radius(shape::EXTRA_SMALL)
+        .fill(t.surface_container_highest)
+        .child(
+            text(first.collect::<String>())
+                .font(weighed(type_scale::LABEL_MEDIUM_STRONG))
+                .color(t.on_surface_variant),
+        )
+        .a11y_hidden()
+}
+
 /// A check in the middle of what leads a row, in the two opposites, so that it shows on any cover.
 fn check(t: &Theme) -> El {
     let glyph = icon(CHECK.at(metrics::GLYPH_SMALL), metrics::GLYPH_SMALL);
@@ -383,39 +461,29 @@ fn check(t: &Theme) -> El {
         .child(mark)
 }
 
-/// The title's share of a dense row, against 2 for an artist and 2 for an album.
-const TITLE_SHARE: f32 = 3.0;
-
 impl Row<'_> {
-    /// The names above the columns of dense rows, in the same places.
-    pub fn head(t: &Theme, margin: f32, lead: f32, columns: &[Line], tail: f32) -> El {
-        Self::head_with(t, margin, lead, columns, tail, None, |_, cell| cell)
-    }
-
-    /// The same for a list that can be sorted by them, the title being the first: `sorted` is by
-    /// which and whether it runs from the end, and `wire` attaches a press to a name. A pointer's
-    /// short way to what a menu offers, so the keyboard and a screen reader pass it by.
+    /// The names above the columns of dense rows, in the same places, the title being the first.
+    /// `wire` attaches a press to a name: a pointer's short way to what a menu offers, so the
+    /// keyboard and a screen reader pass it by. `edge` is what stands after a column, 16 wide.
     pub fn head_with(
         t: &Theme,
         margin: f32,
         lead: f32,
-        columns: &[Line],
+        heads: &[Head],
         tail: f32,
-        sorted: Option<(usize, bool)>,
         wire: impl Fn(usize, El) -> El,
+        edge: impl Fn(usize) -> Option<El>,
     ) -> El {
-        let name = |at: usize, words: &str, share: f32| {
-            let down = sorted.filter(|(by, _)| *by == at).map(|(_, down)| down);
-            let ink = if down.is_some() {
+        let name = |at: usize, head: &Head| {
+            let ink = if head.sorted.is_some() {
                 t.on_surface
             } else {
                 t.on_surface_variant
             };
-            let words = text(words)
-                .font(type_scale::LABEL_MEDIUM)
-                .color(ink)
+            let words = line(&*head.words, type_scale::LABEL_MEDIUM, ink)
+                .min_w(0.0)
                 .group_color(t.on_surface);
-            let mark = down.map(|down| {
+            let mark = head.sorted.map(|down| {
                 icon(CHEVRON_DOWN.at(metrics::GLYPH_SMALL), metrics::GLYPH_SMALL)
                     .color(ink)
                     .rotate(if down { 0.0 } else { std::f32::consts::PI })
@@ -423,21 +491,24 @@ impl Row<'_> {
             let cell = row()
                 .hover_group()
                 .h_full()
+                .max_w_full()
                 .gap(space::XS)
                 .center_y()
                 .child(words)
                 .children(mark);
             let cell = wire(at, cell).focusable(false);
-            el().grow(share).min_w(0.0).h_full().child(cell)
+            el().grow(head.share)
+                .min_w(0.0)
+                .h_full()
+                .a11y_hidden()
+                .child(cell)
         };
-        let mut cells = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .h_full()
-            .gap(space::L)
-            .child(name(0, "Title", TITLE_SHARE));
-        for (i, cell) in columns.iter().enumerate() {
-            cells = cells.child(name(i + 1, &cell.words, cell.share));
+        let mut cells = row().grow(1.0).min_w(0.0).h_full();
+        for (at, head) in heads.iter().enumerate() {
+            cells = cells.child(name(at, head));
+            if at + 1 < heads.len() {
+                cells = cells.child(edge(at).unwrap_or_else(|| el().w(space::L)));
+            }
         }
         row()
             .w_full()
@@ -446,7 +517,6 @@ impl Row<'_> {
             .pr(margin - space::M)
             .gap(space::M)
             .center_y()
-            .a11y_hidden()
             .child(el().w(lead))
             .child(cells)
             .child(el().w(tail))

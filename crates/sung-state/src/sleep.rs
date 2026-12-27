@@ -1,7 +1,7 @@
 //! The sleep timer: when the music stops by itself, and how it gets quieter before that. Pure:
 //! the time is an argument.
 
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use sung_model::{Sleep, SleepAfter};
 
@@ -11,6 +11,10 @@ const FADE: Duration = Duration::from_secs(30);
 const BACK: Duration = Duration::from_millis(300);
 /// An end that moves by less than this is the same end. The clock is set anew now and then.
 const SAME: Duration = Duration::from_millis(250);
+/// How often the clock on the wall is looked at while music plays towards a time of day. The clock
+/// that the program waits by stands still while the computer sleeps, so nothing else tells it that
+/// the time has come meanwhile.
+const LOOK: Duration = Duration::from_secs(2);
 /// The longest a person can choose: a day.
 const LONGEST: u16 = 24 * 60;
 
@@ -33,6 +37,8 @@ pub(crate) type Move = (f32, Duration);
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Now {
     pub(crate) time: Instant,
+    /// The same by the clock on the wall.
+    pub(crate) wall: SystemTime,
     /// When the current song ends. `None` while no sound comes out.
     pub(crate) song_ends: Option<Instant>,
     /// Nothing follows the current song.
@@ -46,6 +52,8 @@ pub(crate) struct Now {
 #[derive(Debug, Default)]
 pub(crate) struct Timer {
     sleep: Sleep,
+    /// When that is by the clock on the wall, if a time of day was chosen.
+    wall: Option<SystemTime>,
     dim: Dim,
 }
 
@@ -54,15 +62,48 @@ impl Timer {
         self.sleep
     }
 
-    pub(crate) fn set(&mut self, after: SleepAfter, now: Instant) {
+    /// `until` says how long it is until the clock on the wall shows a time. Where nobody knows it
+    /// stays as it was.
+    pub(crate) fn set(
+        &mut self,
+        after: SleepAfter,
+        now: Instant,
+        wall: SystemTime,
+        until: impl FnOnce(u16) -> Option<Duration>,
+    ) {
+        let mut by_the_wall = None;
         self.sleep = match after {
             SleepAfter::Off | SleepAfter::Minutes(0) => Sleep::Off,
             SleepAfter::Minutes(minutes) => {
                 Sleep::At(now + Duration::from_mins(u64::from(minutes.min(LONGEST))))
             }
+            SleepAfter::Clock(minute) => match until(minute) {
+                Some(left) => {
+                    by_the_wall = Some(wall + left);
+                    Sleep::At(now + left)
+                }
+                None => return,
+            },
             SleepAfter::Song => Sleep::Song,
             SleepAfter::Queue => Sleep::Queue,
         };
+        self.wall = by_the_wall;
+    }
+
+    /// Brings the end to where the clock on the wall has it, which goes on while the computer
+    /// sleeps and may be set. A number of minutes stays as long as it is.
+    pub(crate) fn follow_the_wall(&mut self, now: Now) {
+        if let (Sleep::At(at), Some(wall)) = (self.sleep, self.wall) {
+            let end = now.time + wall.duration_since(now.wall).unwrap_or_default();
+            if end.max(at).duration_since(end.min(at)) >= SAME {
+                self.sleep = Sleep::At(end);
+            }
+        }
+    }
+
+    /// Turns it off.
+    pub(crate) fn end(&mut self) {
+        self.sleep = Sleep::Off;
     }
 
     /// Whether it is time to stop. The ends of songs are told by the player.
@@ -121,7 +162,9 @@ impl Timer {
             .ends(now)
             .filter(|_| now.fades && now.song_ends.is_some() && self.dim == Dim::None)
             .map(|end| end.checked_sub(FADE).unwrap_or(now.time).max(now.time));
-        stop.into_iter().chain(fall).min()
+        let look = self.wall.filter(|_| stop.is_some() && now.is_going);
+        let look = look.map(|_| now.time + LOOK);
+        stop.into_iter().chain(fall).chain(look).min()
     }
 }
 
@@ -132,9 +175,12 @@ mod tests {
 
     const SECOND: Duration = Duration::from_secs(1);
 
+    const WALL: SystemTime = SystemTime::UNIX_EPOCH;
+
     fn playing(time: Instant, song_ends: Instant) -> Now {
         Now {
             time,
+            wall: WALL,
             song_ends: Some(song_ends),
             is_last: false,
             is_going: true,
@@ -146,7 +192,7 @@ mod tests {
     fn it_falls_silent_just_as_it_stops() {
         let start = Instant::now();
         let mut timer = Timer::default();
-        timer.set(SleepAfter::Minutes(15), start);
+        timer.set(SleepAfter::Minutes(15), start, WALL, |_| None);
         let begin = start + 870 * SECOND;
         let end = begin + FADE;
         let far = end + 999 * SECOND;
@@ -158,7 +204,7 @@ mod tests {
         assert_eq!(timer.wake_at(playing(begin + SECOND, far)), Some(end));
         assert!(!timer.is_due(begin + 29 * SECOND) && timer.is_due(end));
         // It stopped. The volume stays down until the music goes on.
-        timer.set(SleepAfter::Off, end);
+        timer.set(SleepAfter::Off, end, WALL, |_| None);
         let rests = Now {
             song_ends: None,
             is_going: false,
@@ -175,12 +221,60 @@ mod tests {
     }
 
     #[test]
+    fn a_time_of_day_is_as_far_away_as_the_clock_says() {
+        let start = Instant::now();
+        let mut timer = Timer::default();
+        let clock = |minute| (minute == 90).then_some(7 * SECOND);
+        timer.set(SleepAfter::Clock(90), start, WALL, clock);
+        assert_eq!(timer.sleep(), Sleep::At(start + 7 * SECOND));
+        // Where nobody knows the time of day, what was set before stays.
+        timer.set(SleepAfter::Clock(91), start, WALL, clock);
+        assert_eq!(timer.sleep(), Sleep::At(start + 7 * SECOND));
+    }
+
+    /// The computer sleeps, and only the clock on the wall goes on.
+    #[test]
+    fn a_time_of_day_comes_while_the_computer_sleeps() {
+        let start = Instant::now();
+        let far = start + 9999 * SECOND;
+        let at = |time: u32, wall: u32| Now {
+            wall: WALL + wall * SECOND,
+            ..playing(start + time * SECOND, far)
+        };
+        let mut timer = Timer::default();
+        timer.set(SleepAfter::Clock(90), start, WALL, |_| Some(600 * SECOND));
+        timer.follow_the_wall(at(10, 10));
+        assert_eq!(timer.sleep(), Sleep::At(start + 600 * SECOND));
+        assert_eq!(timer.wake_at(at(10, 10)), Some(start + 12 * SECOND));
+        // Five minutes of sleep bring it nearer.
+        timer.follow_the_wall(at(12, 312));
+        assert_eq!(timer.sleep(), Sleep::At(start + 300 * SECOND));
+        assert!(!timer.is_due(start + 12 * SECOND));
+        // While nothing plays nobody has to look.
+        let rests = Now {
+            is_going: false,
+            song_ends: None,
+            ..at(12, 312)
+        };
+        assert_eq!(timer.wake_at(rests), Some(start + 300 * SECOND));
+        // A night of it, and the time is over.
+        timer.follow_the_wall(at(14, 30_000));
+        assert!(timer.is_due(start + 14 * SECOND));
+
+        // So many minutes are minutes of being awake, also after a time of day was chosen.
+        timer.set(SleepAfter::Minutes(10), start, WALL, |_| None);
+        timer.follow_the_wall(at(14, 30_000));
+        assert_eq!(timer.sleep(), Sleep::At(start + 600 * SECOND));
+        assert_eq!(timer.wake_at(at(14, 30_000)), Some(start + 570 * SECOND));
+    }
+
+    #[test]
     fn a_day_is_the_longest_and_nothing_is_off() {
         let start = Instant::now();
         let mut timer = Timer::default();
-        timer.set(SleepAfter::Minutes(u16::MAX), start);
+        timer.set(SleepAfter::Minutes(u16::MAX), start, WALL, |_| None);
         assert_eq!(timer.sleep(), Sleep::At(start + 86_400 * SECOND));
-        timer.set(SleepAfter::Minutes(0), start);
+        timer.set(SleepAfter::Minutes(0), start, WALL, |_| None);
         assert_eq!(timer.sleep(), Sleep::Off);
     }
 
@@ -199,16 +293,17 @@ mod tests {
             let mut volume = (1.0_f32, time);
             for _ in 0..80 {
                 match dice.below(8) {
-                    0 => timer.set(SleepAfter::Minutes(1), time),
-                    1 => timer.set(SleepAfter::Song, time),
-                    2 => timer.set(SleepAfter::Queue, time),
-                    3 => timer.set(SleepAfter::Off, time),
+                    0 => timer.set(SleepAfter::Minutes(1), time, WALL, |_| None),
+                    1 => timer.set(SleepAfter::Song, time, WALL, |_| None),
+                    2 => timer.set(SleepAfter::Queue, time, WALL, |_| None),
+                    3 => timer.set(SleepAfter::Off, time, WALL, |_| None),
                     4 => ends = time + u32::try_from(dice.below(200)).unwrap() * SECOND,
                     _ => {}
                 }
                 let sounds = dice.below(4) > 0;
                 let now = Now {
                     time,
+                    wall: WALL,
                     song_ends: sounds.then_some(ends),
                     is_last: dice.below(2) == 0,
                     is_going: sounds || dice.below(2) == 0,

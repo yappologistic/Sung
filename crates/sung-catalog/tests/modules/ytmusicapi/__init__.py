@@ -94,6 +94,15 @@ class YTMusic:
             "artists": [ARTIST],
             "playlists": [PLAYLIST, PODCAST],
             "videos": [{**SONG, "videoId": "video000001", "resultType": "video", "album": None}],
+            "podcasts": [PODCAST],
+            "episodes": [
+                {
+                    "resultType": "episode",
+                    "title": "Hour",
+                    "videoId": "episode0001",
+                    "podcast": {"name": "Talk", "id": "MPSPPLtalk"},
+                }
+            ],
         }[filter]
 
     def get_home(self, limit):
@@ -103,11 +112,27 @@ class YTMusic:
             {"title": "Songs only", "contents": [{**SONG, "resultType": None}]},
         ]
 
+    def get_explore(self):
+        return {
+            "new_releases": [ALBUM],
+            "moods_and_genres": [{"title": "Quiet", "params": "quiet=="}],
+            "new_videos": [{**SONG, "videoId": "video000001", "album": None}],
+        }
+
+    def get_charts(self, country):
+        rising = {"title": "Miles", "browseId": "UCmiles", "subscribers": "2M", "trend": "up"}
+        chart = {"title": f"Top {country}", "playlistId": "PLtop", "thumbnails": []}
+        return {"videos": [chart], "artists": [rising]}
+
+    def get_mood_playlists(self, params):
+        return [{"title": params, "playlistId": "RDCLAKquiet", "description": "A"}]
+
     def get_album(self, name):
         if name != "MPREb_blue":
             raise KeyError("Unable to find 'contents'")
         song = {**SONG, "album": "Blue", "thumbnails": None}
-        return {**ALBUM, "browseId": None, "tracks": [song]}
+        more = {"description": "Made in two days.", "other_versions": [ALBUM]}
+        return {**ALBUM, **more, "browseId": None, "tracks": [song]}
 
     def get_playlist(self, name, limit):
         assert not name.startswith("VL")
@@ -120,14 +145,30 @@ class YTMusic:
             songs = [SONG, text]
         return {"title": "Best", "author": {"name": "Someone"}, "tracks": songs}
 
+    def get_podcast(self, name, limit):
+        episode = {
+            "videoId": "episode0001",
+            "title": "Hour",
+            "description": "What was said",
+            "duration": "1 hr 2 min",
+            "date": "Dec 12",
+            "thumbnails": pictures("hour"),
+        }
+        author = {"name": "Miles", "id": "UCmiles"}
+        page = {"title": "Talk", "author": author, "description": "All of it"}
+        return {**page, "episodes": [episode]}
+
     def get_artist(self, name):
-        short = {**SONG, "duration": None, "duration_seconds": None}
+        short = {**SONG, "duration": None, "duration_seconds": None, "views": "46M"}
         return {
             "name": "Miles",
             "thumbnails": pictures("miles"),
             "songs": {"browseId": "VLOLAKall", "results": [short]},
             "albums": {"results": [{**ALBUM, "resultType": None, "artists": []}]},
             "related": {"results": [{"title": "Chet", "browseId": "UCchet"}]},
+            "description": "He played the trumpet.",
+            "monthlyListeners": "7M",
+            "videos": {"results": [{**SONG, "videoId": "video000001"}]},
         }
 
     def get_watch_playlist(self, videoId=None, playlistId=None, radio=False, limit=25):

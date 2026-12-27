@@ -107,6 +107,12 @@ def track(item, album=None):
     }
 
 
+def plays(items):
+    """How often each song was played. The library leaves the word away."""
+    said = {item.get("videoId"): item.get("views") for item in items or []}
+    return {name: f"{count} plays" for name, count in said.items() if name and count}
+
+
 def each(shape, items):
     """What becomes of the rows. One that has another shape than the rest is left out. If all have,
     it is the library that does not know the site any more, and that has to be said."""
@@ -166,6 +172,38 @@ def collection(item):
 
 def collections(items):
     return each(collection, items)
+
+
+def show(item):
+    """A podcast, which is a playlist with a page of its own."""
+    name = item.get("browseId") or item.get("podcastId")
+    if not name or not item.get("title"):
+        return None
+    return {
+        "kind": "playlist",
+        "id": name if name.startswith("MPSP") else "MPSP" + name,
+        "title": item["title"],
+        "detail": names(item) or "Podcast",
+        "art": art(item),
+    }
+
+
+def spoken(text):
+    """A length in words: "5 hr 56 min"."""
+    words = (text or "").split()
+    unit = {"hr": 3600, "min": 60, "sec": 1}
+    try:
+        return sum(int(n) * unit[of] for n, of in zip(words[::2], words[1::2])) or None
+    except (KeyError, ValueError):
+        return None
+
+
+def episode(item):
+    """An episode as a song of its show."""
+    named = (item.get("podcast") or {}).get("name")
+    whose = (item.get("podcastAuthor") or {}).get("id")
+    song = track({**item, "artists": [{"name": named, "id": whose}], "duration": None})
+    return song and {**song, "seconds": spoken(item.get("duration"))}
 
 
 # Pages.
@@ -237,6 +275,11 @@ class Browse:
             "artists": about["artists"],
             "year": page.get("year"),
             "tracks": tracks(page["tracks"], about),
+            "extra": {
+                "about": page.get("description") or "",
+                "plays": plays(page["tracks"]),
+                "versions": collections(page.get("other_versions")),
+            },
         }
 
     def playlist(self, ask):
@@ -280,6 +323,7 @@ class Browse:
                 pass
         titles = [("albums", "Albums"), ("singles", "Singles and EPs")]
         titles.append(("related", "Similar artists"))
+        listeners = page.get("monthlyListeners")
         shelves = [(title, collections(section(name).get("results"))) for name, title in titles]
         return {
             "summary": {
@@ -291,6 +335,82 @@ class Browse:
             },
             "popular": popular,
             "shelves": [{"title": title, "items": items} for title, items in shelves if items],
+            "extra": {
+                "about": page.get("description") or "",
+                "audience": f"{listeners} monthly audience" if listeners else "",
+                "plays": plays(section("songs").get("results")),
+                "videos": tracks(section("videos").get("results")),
+            },
+        }
+
+    def front(self, ask):
+        page = self.music.get_explore()
+        moods = page.get("moods_and_genres") or []
+        return {
+            "front": {
+                "albums": collections(page.get("new_releases")),
+                "videos": tracks(page.get("new_videos")),
+                "moods": [{"name": mood["title"], "id": mood["params"]} for mood in moods],
+            }
+        }
+
+    def new_albums(self, ask):
+        albums = self.front(ask)["front"]["albums"]
+        return {"shelves": [{"title": "", "items": albums}]}
+
+    def new_videos(self, ask):
+        return {"songs": self.front(ask)["front"]["videos"]}
+
+    def charts(self, ask):
+        page = self.music.get_charts(ask["name"])
+        artists = page.get("artists") or []
+        ranked = lambda item: {
+            **collection(item),
+            "detail": line(item.get("subscribers") and f"{item['subscribers']} subscribers"),
+            "trend": item.get("trend") or "",
+        }
+        lists = collections(page.get("videos"))
+        return {"charts": {"lists": lists, "artists": each(ranked, artists)}}
+
+    def mood(self, ask):
+        lists = collections(self.music.get_mood_playlists(ask["name"]))
+        return {"shelves": [{"title": "", "items": lists}]}
+
+    def podcasts(self, ask):
+        find = lambda kind: self.music.search(ask["name"], filter=kind, limit=RESULTS)
+        return {
+            "top": None,
+            "tracks": each(episode, find("episodes")),
+            "albums": [],
+            "artists": [],
+            "playlists": each(show, find("podcasts")),
+            "next": None,
+        }
+
+    def show(self, ask):
+        after = ask["after"]
+        page = self.music.get_podcast(ask["name"], limit=MOST_TRACKS if after else FIRST_TRACKS)
+        whose = {"podcast": {"name": page["title"]}, "podcastAuthor": page.get("author")}
+        rows = [(episode({**whose, **row}), row) for row in page["episodes"][after:]]
+        rows = [(song, row) for song, row in rows if song]
+        author = (page.get("author") or {}).get("name")
+        return {
+            "summary": {
+                "kind": "playlist",
+                "id": ask["name"],
+                "title": page["title"],
+                "detail": author or "Podcast",
+                "art": art(page) or (rows[0][0]["art"] if rows else None),
+            },
+            "tracks": [song for song, _ in rows],
+            "next": len(rows) if not after and len(rows) >= FIRST_TRACKS else None,
+            "show": {
+                "about": page.get("description") or "",
+                "notes": [
+                    {"when": row.get("date") or "", "text": row.get("description") or ""}
+                    for _, row in rows
+                ],
+            },
         }
 
     def song(self, ask):
@@ -528,6 +648,9 @@ def kind_of(error, op):
         # Without a name it says that Python is too old, and with this text that another library is.
         named = getattr(error, "name", None) and "cannot import name" not in text
         return "missing" if named else "old"
+    # `requests` cannot talk to such a proxy by itself, and names what it lacks no further.
+    if "dependencies for socks" in text:
+        return "missing"
     # Before the next two: it is also told to sign in, and to yt-dlp an answer that says no is a kind
     # of broken connection.
     if re.search(r"http (error )?(403|429|5\d\d)\b", text) or any(words in text for words in BUSY):
@@ -561,7 +684,7 @@ def answer(kind, book, ask):
         result = {"ok": getattr(book(), op)(ask)}
     except BaseException as error:
         why = kind_of(error, op)
-        words = {"missing": getattr(error, "name", None), "old": kind.LIBRARY}
+        words = {"missing": getattr(error, "name", None) or "PySocks", "old": kind.LIBRARY}
         text = words.get(why) or str(error) or type(error).__name__
         result = {"error": {"kind": why, "text": text[-500:]}}
     write({"id": ask["id"], **result})

@@ -1,5 +1,6 @@
 //! A window in which nothing happens costs nothing, whatever it shows.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use crate::rig::{FRAME, Rig, WIDE};
@@ -9,11 +10,15 @@ use crate::scenes::SCENES;
 const PARTS: usize = 4;
 
 /// What moves of itself for as long as it is seen: what says that something is awaited, the sound
-/// in a ring, and a cover that is a film. All others are still, also with a song on: its clock
-/// stands in these.
-const ALIVE: [&str; 10] = [
+/// in a ring, a landscape, a backdrop, a wave and behind the curve of the tone, and a cover that is a
+/// film. All others are still,
+/// also with a song on: its clock stands in these. So is the weather, which rests in a window that
+/// nobody uses, as this one is.
+const ALIVE: [&str; 21] = [
     "home-loading",
+    "discover-loading",
     "home-buffering",
+    "inside-waiting",
     "statistics-loading",
     "server-loading",
     "server-connecting",
@@ -22,6 +27,15 @@ const ALIVE: [&str; 10] = [
     "film",
     "film-ring",
     "film-menu",
+    "sound",
+    "sound-shaped",
+    "sound-end",
+    "sound-save",
+    "sound-large",
+    "horizon",
+    "horizon-lyrics",
+    "drift",
+    "glow",
 ];
 
 /// What a window at rest still does within half a second: why it wakes, and how often it builds
@@ -107,4 +121,28 @@ fn nothing_stirs_at_rest_2() {
 #[test]
 fn nothing_stirs_at_rest_3() {
     check(3);
+}
+
+/// A wake with the number of another takes its place, and what waited for that one stands still.
+#[test]
+fn everything_that_waits_has_a_wake_of_its_own() {
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut numbers = Vec::new();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let text = std::fs::read_to_string(path).unwrap();
+            let keys = text.split("WakeKey::new(").skip(1);
+            numbers.extend(keys.map(|rest| rest.split(')').next().unwrap().to_owned()));
+        }
+    }
+    assert!(numbers.len() > 20, "{numbers:?}");
+    let count = numbers.len();
+    numbers.sort_unstable();
+    numbers.dedup();
+    assert_eq!(numbers.len(), count, "{numbers:?}");
 }

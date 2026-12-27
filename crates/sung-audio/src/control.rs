@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::decoder::{Decoder, Progress};
+use crate::effects::{Curve, Rack, Shape};
 use crate::mixer::{Deck, Left, Mixer, Note, Order, Ramp, Render};
 use crate::output::{Output, Stream};
 use crate::spectrum::{Pen, Scope};
@@ -126,6 +127,10 @@ enum Fate {
     Over,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is about something else: the device, the stream, the person and the effects"
+)]
 pub(crate) struct Control {
     output: Box<dyn Output>,
     event: Box<dyn Fn(Event) + Send>,
@@ -154,6 +159,10 @@ pub(crate) struct Control {
     next: Option<Slot>,
     /// Empties itself: the mixer gives every deck back.
     leaving: Vec<Leaving>,
+    /// What is done to the sound.
+    shape: Shape,
+    /// The mixer has, or is about to have, what does it.
+    shapes: bool,
     last_id: u64,
 }
 
@@ -199,6 +208,8 @@ impl Control {
             seeking: None,
             next: None,
             leaving: Vec::new(),
+            shape: Shape::default(),
+            shapes: false,
             last_id: 0,
         }
     }
@@ -225,6 +236,7 @@ impl Control {
                         self.list = Some(Instant::now() + SETTLE);
                     }
                     Message::Outputs(Change::Pulled { id, system }) => self.pulled(&id, system),
+                    Message::Outputs(Change::Route(route)) => self.tell(Event::Route(route)),
                     Message::Quit => return self.quit(),
                 }
                 // Not only at the end: many commands may give back more songs than can wait.
@@ -291,6 +303,14 @@ impl Control {
             Command::Volume(heard) => self.order(Order::Volume(amplitude(heard))),
             Command::Dim(to, over) => self.order(Order::Dim(to.clamp(0.0, 1.0), frames(over))),
             Command::Gain(key, factor) => self.gain(key, factor),
+            Command::Shape(shape) => {
+                let shape = shape.bounded();
+                if shape != self.shape {
+                    self.shape = shape;
+                    self.send_shape();
+                }
+            }
+            Command::Original(on) => self.order(Order::Original(on)),
             Command::Device(id) => {
                 if id != self.device {
                     self.device = id;
@@ -303,6 +323,17 @@ impl Control {
 
     fn tell(&self, event: Event) {
         (self.event)(event);
+    }
+
+    /// Hands the mixer what is to be done to the sound, and what does it if it has none.
+    fn send_shape(&mut self) {
+        let brings = !self.shapes && !self.shape.is_none();
+        if self.shapes || brings {
+            self.shapes = true;
+            let curve = Curve::new(&self.shape.tone);
+            let rack = brings.then(|| Box::new(Rack::new()));
+            self.order(Order::Shape(self.shape, curve, rack));
+        }
     }
 
     // Songs.
@@ -632,6 +663,13 @@ impl Control {
                 }
             }
             Note::Back(deck, left) => self.back(&deck, left),
+            Note::Shaped(rack) => {
+                drop(rack);
+                self.shapes = false;
+                // It may have been on its way when another shape was asked for.
+                self.send_shape();
+            }
+            Note::Mono(mono) => self.tell(Event::Mono(mono)),
         }
     }
 

@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use rune::{El, HasPopup, IntersectionEntry, IntersectionSpec, PointerPress, Tx, col, el, row};
+use rune::{El, HasPopup, IntersectionEntry, IntersectionSpec, Tx, col, el, row};
 use sung_assets::{
     CHART, CHECK, DISC, FOLDER, Glyph, HEART, LIBRARY, LIBRARY_OUTLINE, PLUS, QUEUE, REFRESH,
     SETTINGS, SHUFFLE, TRASH,
@@ -18,15 +18,19 @@ use sung_ui::{Button, Item, Look, Row, Rows, assist_chip, blank, chip, line, mes
 
 use crate::App;
 use crate::app::{At, Naming, Overlay};
+use crate::arranging;
 use crate::asking::Asking;
 use crate::connect::Kind;
 use crate::files::{self, Purpose};
 use crate::folders;
 use crate::nav::{Destination, Page};
 use crate::overlays::Act;
-use crate::parts::{cover, failed, id_key, mark, page as frame, page_key, state_of, waiting};
+use crate::pages::rows_of;
+use crate::parts::{
+    COVER_OF, cover, failed, id_key, mark, menu_of, page as frame, page_key, state_of, waiting,
+};
 use crate::settings::{Entry, Group, entry};
-use crate::songs::{List, Style, head, songs};
+use crate::songs::{List, Style};
 use crate::words;
 
 /// The kinds of thing a source holds, side by side at the top of its page.
@@ -292,10 +296,20 @@ fn content(
                     "No songs here"
                 })
             } else {
+                let buttons = arranging::buttons(app, &list).map(|buttons| {
+                    row()
+                        .w_full()
+                        .h(metrics::ROW_DENSE)
+                        // The glyph of the last button stands on the margin.
+                        .pr(margin - space::M)
+                        .center_y()
+                        .justify_end()
+                        .child(buttons)
+                });
                 col()
                     .w_full()
-                    .children(head(app, look))
-                    .child(songs(app, &list, name, look))
+                    .children(buttons)
+                    .child(rows_of(app, &list, name, look))
             };
             (body, found.tracks.len())
         }
@@ -322,6 +336,14 @@ fn content(
         .child(body)
         .children(rest(app, request, found.more, count))
 }
+
+/// The genres of the person's own files, which the library shows too.
+pub(crate) const GENRES: PageRequest = PageRequest::Browse {
+    source: Source::Local,
+    view: View::Genres,
+};
+/// What [`layout_name`] says for them.
+pub(crate) const GENRES_LAYOUT: &str = "Local Genres";
 
 /// What the layout of a part of a source is remembered under.
 pub(crate) fn layout_name(source: Source, view: View) -> String {
@@ -410,23 +432,18 @@ fn lists(app: &App, source: Source, view: View, groups: &Arc<[Collection]>, marg
 fn group_row(app: &App, scope: &str, group: &Collection, margin: f32) -> El {
     let t = &app.theme();
     let key = format!("{scope} list {}", id_key(&group.id));
-    let asks =
-        matches!(&app.overlay, Some(Overlay::Group { id, at: At::Point(_) }) if *id == group.id);
-    let (open, menu) = (group.clone(), group.id.clone());
-    Row::new(t, key, &*group.title)
+    let asks = matches!(&app.overlay, Some(Overlay::Group { id, at: At::Point(_), .. }) if *id == group.id);
+    let open = group.clone();
+    let row = Row::new(t, &*key, &*group.title)
         .detail(&*group.detail)
-        .leading(cover(app, group.art.as_ref(), app.tall_row().cover))
+        .leading(cover(app, group.art.as_ref(), app.tall_row().cover).key(COVER_OF))
         .height(app.tall_row().high)
         .margin(margin)
         .asking(asks)
-        .build()
+        .build();
+    crate::inside::opens(row, &key, group)
         .on_press(move |app: &mut App, tx: &mut Tx| app.open_group(&open, tx))
-        .on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
-            app.overlay = Some(Overlay::Group {
-                id: menu.clone(),
-                at: At::Point([at.x, at.y]),
-            });
-        })
+        .on_secondary_press(menu_of(group, &key))
 }
 
 /// The end of a list that goes on. It asks for more before it is in sight, so that scrolling
@@ -706,9 +723,8 @@ pub(crate) fn glyph(source: Source) -> &'static Glyph {
 
 // ---- Songs and playlists of a source -------------------------------------------------------
 
-/// The lines about a song that only its source knows: where its file went, and its stars.
+/// The lines about a song whose file went away.
 pub(crate) fn song_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
-    let server = &app.now.sources.server;
     let mut lines = Vec::new();
     if app.now.is_gone(&track.id) {
         lines.push((
@@ -720,26 +736,21 @@ pub(crate) fn song_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
             Act::Send(Command::ForgetFiles(vec![track.id.clone()])),
         ));
     }
-    if server.rates && server.source == track.source && server.link == Link::Ready {
-        lines.push((
-            Item::new("menu rate", &sung_assets::STAR, "Rate").leads(),
-            Act::Rate(Arc::clone(track)),
-        ));
-    }
     lines
 }
 
 /// The stars a song can be given, with those it has marked once they are known.
 pub(crate) fn stars(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
-    let has = match app.fact(&Question::Details(track.id.clone())) {
+    let kept = app.now.library.stars.get(&track.id).copied();
+    let has = kept.or_else(|| match app.fact(&Question::Details(track.id.clone())) {
         Some(Fact::Details(known)) => Some(known.rating.unwrap_or(0)),
-        _ => None,
-    };
+        // What only the library keeps needs no answer from anywhere.
+        _ => (track.source != app.now.sources.server.source).then_some(0),
+    });
     let line = |stars: u8| {
         let words = match stars {
             0 => "No rating".to_owned(),
-            1 => "1 star".to_owned(),
-            stars => format!("{stars} stars"),
+            stars => words::stars(stars),
         };
         let on = has == Some(stars);
         let key = format!("stars {stars}");

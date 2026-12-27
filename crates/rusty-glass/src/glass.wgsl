@@ -66,11 +66,17 @@ fn decode(c: vec3<f32>) -> vec3<f32> {
 }
 
 // ---- Outline: the same distance as in shape.rs, with a smoother normal for the lens ----
+//
+// Distances are worked out again where they are needed and never kept in an array. An array that is
+// read by a changing index lies in the card's memory and not in its registers, for every pixel of
+// every piece: on an RTX 3060 that took longer than all else in a frame together.
 
-fn radius_of(s: Shape, side: vec2<f32>) -> f32 {
-    let top = select(s.radii.x, s.radii.y, side.x > 0.0);
-    let bottom = select(s.radii.w, s.radii.z, side.x > 0.0);
-    return min(select(top, bottom, side.y > 0.0), min(s.rect.z, s.rect.w));
+fn radius_of(i: u32, side: vec2<f32>) -> f32 {
+    let radii = g.shapes[i].radii;
+    let half = g.shapes[i].rect.zw;
+    let top = select(radii.x, radii.y, side.x > 0.0);
+    let bottom = select(radii.w, radii.z, side.x > 0.0);
+    return min(select(top, bottom, side.y > 0.0), min(half.x, half.y));
 }
 
 fn signs(v: vec2<f32>) -> vec2<f32> {
@@ -82,11 +88,12 @@ fn unit(v: vec2<f32>) -> vec2<f32> {
 }
 
 // Distance, then outward normal.
-fn alone(p: vec2<f32>, s: Shape) -> vec3<f32> {
-    let from = p - s.rect.xy;
+fn alone(p: vec2<f32>, i: u32) -> vec3<f32> {
+    let rect = g.shapes[i].rect;
+    let from = p - rect.xy;
     let side = signs(from);
-    let r = radius_of(s, side);
-    let q = abs(from) - s.rect.zw + r;
+    let r = radius_of(i, side);
+    let q = abs(from) - rect.zw + r;
     if (q.x > 0.0 && q.y > 0.0) {
         let l = length(q);
         return vec3(l - r, side * q / max(l, 1e-5));
@@ -96,14 +103,15 @@ fn alone(p: vec2<f32>, s: Shape) -> vec3<f32> {
 }
 
 // Corner circle on the side of v: centre, radius.
-fn corner_of(s: Shape, v: vec2<f32>) -> vec3<f32> {
+fn corner_of(i: u32, v: vec2<f32>) -> vec3<f32> {
+    let rect = g.shapes[i].rect;
     let side = signs(v);
-    let r = radius_of(s, side);
-    return vec3(s.rect.xy + side * (s.rect.zw - r), r);
+    let r = radius_of(i, side);
+    return vec3(rect.xy + side * (rect.zw - r), r);
 }
 
-fn reach_along(s: Shape, v: vec2<f32>) -> f32 {
-    let c = corner_of(s, v);
+fn reach_along(i: u32, v: vec2<f32>) -> f32 {
+    let c = corner_of(i, v);
     return dot(c.xy, v) + c.z;
 }
 
@@ -127,31 +135,31 @@ struct Field {
 // that cannot come below the nearest piece, are left out early.
 fn field(p: vec2<f32>) -> Field {
     let count = min(u32(g.count), MAX);
-    var each: array<vec3<f32>, 16>;
     var best = vec3(1e6, 0.0, 0.0);
     var lead = 0u;
     var longest = 0.0;
     for (var i = 0u; i < count; i++) {
-        each[i] = alone(p, g.shapes[i]);
+        let one = alone(p, i);
         longest = max(longest, g.shapes[i].fx.x);
-        if (each[i].x < best.x) { best = each[i]; lead = i; }
+        if (one.x < best.x) { best = one; lead = i; }
     }
     if (longest < 0.5) { return Field(best.x, best.yz, lead); }
     var sum = 0.0;
     var weight = 0.0;
     var turn = vec2(0.0);
     for (var i = 0u; i < count; i++) {
+        let a = alone(p, i);
         // This far from the nearest piece it neither joins it nor comes below it with another.
-        if (each[i].x >= best.x + longest) { continue; }
+        if (a.x >= best.x + longest) { continue; }
         for (var j = i + 1u; j < count; j++) {
             let reach = max(g.shapes[i].fx.x, g.shapes[j].fx.x);
-            let gap = abs(each[i].x - each[j].x);
-            let swap = each[j].x < each[i].x;
-            let near_d = min(each[i].x, each[j].x);
+            if (reach < 0.5) { continue; }
+            let b = alone(p, j);
             // The deepest fill is a third of the reach.
-            if (reach < 0.5 || gap >= reach || near_d - reach / 3.0 >= best.x) { continue; }
+            if (abs(a.x - b.x) >= reach || min(a.x, b.x) - reach / 3.0 >= best.x) { continue; }
+            let swap = b.x < a.x;
             let pair = join(p, select(i, j, swap), select(j, i, swap),
-                select(each[i], each[j], swap), select(each[j], each[i], swap), reach);
+                select(a, b, swap), select(b, a, swap), reach);
             let fill = best.x - pair.x;
             if (fill > 0.0) {
                 let cube = fill * fill * fill;
@@ -167,10 +175,19 @@ fn field(p: vec2<f32>) -> Field {
     return Field(best.x - sqrt(sqrt(sum)), best.yz + turn / max(weight, 1e-12), lead);
 }
 
+// How far `p` lies outside the line across `v` that has pieces `a` and `b` on one side, then `v`: or
+// what is known already, if that is farther.
+fn farther(known: vec3<f32>, p: vec2<f32>, a: u32, b: u32, v: vec2<f32>) -> vec3<f32> {
+    let far = dot(p, v) - max(reach_along(a, v), reach_along(b, v));
+    return select(known, vec3(far, v), far > known.x);
+}
+
+fn bitangent(a: u32, b: u32, v: vec2<f32>) -> vec2<f32> {
+    return tangent(corner_of(a, v), corner_of(b, v), v);
+}
+
 // Joins piece `ia`, which is the nearer one, with `ib`: distance, then gradient.
 fn join(p: vec2<f32>, ia: u32, ib: u32, da: vec3<f32>, db: vec3<f32>, reach: f32) -> vec3<f32> {
-    let a = g.shapes[ia];
-    let b = g.shapes[ib];
     let near = 1.0 - (db.x - da.x) / reach;
     // Close to the gradient of the filled field. The exact one goes with the root of `near`: it
     // turns so fast where the fill begins that the lens would fold the picture there.
@@ -181,25 +198,20 @@ fn join(p: vec2<f32>, ia: u32, ib: u32, da: vec3<f32>, db: vec3<f32>, reach: f32
     // The convex hull of the pair holds the fill back. Its distance is the largest over all lines
     // that have both on one side. On a flat side `across` does not say which corners the common
     // tangent touches, so the corners mirrored on either axis are tried as well.
-    let wide = across * vec2(-1.0, 1.0);
-    let tall = across * vec2(1.0, -1.0);
-    var lines = array<vec2<f32>, 10>(
-        da.yz, db.yz, across,
-        tangent(corner_of(a, across), corner_of(b, across), across),
-        tangent(corner_of(a, wide), corner_of(b, wide), wide),
-        tangent(corner_of(a, tall), corner_of(b, tall), tall),
-        vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0),
-    );
-    var hull = -1e6;
-    var hull_n = da.yz;
-    for (var t = 0u; t < 10u; t++) {
-        let v = lines[t];
-        let far = dot(p, v) - max(reach_along(a, v), reach_along(b, v));
-        if (far > hull) { hull = far; hull_n = v; }
-    }
+    var hull = vec3(-1e6, da.yz);
+    hull = farther(hull, p, ia, ib, da.yz);
+    hull = farther(hull, p, ia, ib, db.yz);
+    hull = farther(hull, p, ia, ib, across);
+    hull = farther(hull, p, ia, ib, bitangent(ia, ib, across));
+    hull = farther(hull, p, ia, ib, bitangent(ia, ib, across * vec2(-1.0, 1.0)));
+    hull = farther(hull, p, ia, ib, bitangent(ia, ib, across * vec2(1.0, -1.0)));
+    hull = farther(hull, p, ia, ib, vec2(1.0, 0.0));
+    hull = farther(hull, p, ia, ib, vec2(-1.0, 0.0));
+    hull = farther(hull, p, ia, ib, vec2(0.0, 1.0));
+    hull = farther(hull, p, ia, ib, vec2(0.0, -1.0));
     // Where fill and hull take over from each other the lens turns over a few points.
     let ease = 4.0 * g.scale;
-    return vec3(min(max(filled, hull), da.x), mix(slope, hull_n, smoothstep(-ease, ease, hull - filled)));
+    return vec3(min(max(filled, hull.x), da.x), mix(slope, hull.yz, smoothstep(-ease, ease, hull.x - filled)));
 }
 
 // ---- Material ----
@@ -241,25 +253,25 @@ struct Matter {
 // ramp is narrower than the neck, so at rest it is a hard edge.
 fn matter(p: vec2<f32>) -> Matter {
     let count = min(u32(g.count), MAX);
-    var each: array<f32, 16>;
     var one = 1e6;
     var two = 1e6;
     var lead = 0u;
     var next = 0u;
     for (var i = 0u; i < count; i++) {
-        let d = alone(p, g.shapes[i]).x;
-        each[i] = d;
+        let d = alone(p, i).x;
         if (d < one) { two = one; next = lead; one = d; lead = i; }
         else if (d < two) { two = d; next = i; }
     }
     var m = Matter(vec4(0.0), vec4(0.0), vec4(0.0), vec4(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0);
     for (var i = 0u; i < count; i++) {
         let s = g.shapes[i];
+        let here = alone(p, i).x;
         let rival = select(lead, next, i == lead);
+        let there = select(one, two, i == lead);
         let reach = max(s.fx.x, g.shapes[rival].fx.x);
         let ramp = max(min(reach * 0.4, 20.0 * g.scale), 0.75) * 0.5;
         // The larger of the rival's distance and 0, without the corner where they are equal.
-        let ahead = each[i] - 0.5 * (each[rival] + sqrt(each[rival] * each[rival] + ramp * ramp));
+        let ahead = here - 0.5 * (there + sqrt(there * there + ramp * ramp));
         // The lowest lies under all others. With one piece there is no rival.
         let w = select(1.0 - smoothstep(-ramp, ramp, ahead), 1.0, i == 0u);
         m.tone = mix(m.tone, s.tone, w);
@@ -279,7 +291,7 @@ fn matter(p: vec2<f32>) -> Matter {
         m.swell = mix(m.swell, s.fx.z / 0.16, w);
         // Not of the nearest alone: a drop that is only coming would take away the shadow of the
         // button it hangs on.
-        let near = clamp(1.0 - (each[i] - one) / (NEAR * g.scale), 0.0, 1.0);
+        let near = clamp(1.0 - (here - one) / (NEAR * g.scale), 0.0, 1.0);
         m.cast = max(m.cast, near * s.fx.y);
         m.high = max(m.high, near * smoothstep(40.0, 68.0, half / g.scale));
     }

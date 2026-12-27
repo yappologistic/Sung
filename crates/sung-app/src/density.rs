@@ -10,7 +10,7 @@ use sung_ui::{Item, Row, Rows, rows};
 use crate::App;
 use crate::overlays::Act;
 use crate::pages::group_row;
-use crate::parts::{cover, grid, id_key, mark};
+use crate::parts::{COVER_OF, cover, grid, id_key, mark};
 
 /// The height of a row, and the side of the cover in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +85,7 @@ pub(crate) fn groups(
     if app.has_covers(name) {
         return grid(app, scope, label, groups, width);
     }
+    app.shelves.stand(app.nav.number(), scope, groups, None);
     let margin = app.layout.get().class.margin();
     let (items, keys, names) = (Arc::clone(groups), Arc::clone(groups), Arc::clone(groups));
     let (scope, key_scope) = (scope.to_owned(), scope.to_owned());
@@ -108,12 +109,13 @@ pub(crate) fn groups(
                 };
                 let size = app.tall_row();
                 let t = &app.theme();
-                let row = Row::new(t, format!("{scope} {}", id_key(&group.id)), &*group.title)
+                let key = format!("{scope} {}", id_key(&group.id));
+                let row = Row::new(t, &*key, &*group.title)
                     .detail(&*group.detail)
                     .height(size.high)
-                    .leading(cover(app, group.art.as_ref(), size.cover))
+                    .leading(cover(app, group.art.as_ref(), size.cover).key(COVER_OF))
                     .margin(margin);
-                group_row(row, group)
+                group_row(row, &key, group)
             },
             label: move |_: &App, i: usize| {
                 names

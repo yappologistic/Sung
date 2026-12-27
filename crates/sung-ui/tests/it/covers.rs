@@ -159,6 +159,29 @@ fn no_more_than_4_large_ones_are_kept() {
     assert_eq!(covers.kept(), 24);
 }
 
+/// A page with many large covers is built again for the one of the song. If its own took the place
+/// of that one, it would be loaded and the page built for as long as the page is open.
+#[test]
+fn covers_that_show_themselves_leave_the_one_of_the_song_alone() {
+    let loaded = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&loaded);
+    let fetch = move |address: &str, _, _| {
+        count.fetch_add(usize::from(address == "song"), Ordering::SeqCst);
+        Ok(pixel())
+    };
+    let covers = Covers::new(Arc::new(|| {}), Arc::new(fetch));
+    for _ in 0..3 {
+        assert!(covers.get("song", 480.0, 1.0).wait().is_ok());
+        // The page shows the cover of the song as well.
+        covers.quiet("song", 480.0, 1.0);
+        for n in 0..20 {
+            covers.quiet(&format!("page {n}"), 320.0, 1.0);
+        }
+        assert_eq!(covers.kept(), 9, "eight of the page at most");
+    }
+    assert_eq!(loaded.load(Ordering::SeqCst), 1);
+}
+
 /// Twice the size on a screen of twice the scale is four times the pixels, and no more memory.
 #[test]
 fn what_is_kept_is_bounded_in_bytes_too() {
@@ -249,6 +272,8 @@ fn a_large_cover_does_not_wait_for_ever_for_a_card() {
 struct Window {
     covers: Rc<Covers>,
     side: Option<f32>,
+    /// Whether it shows the cover of the song that is on.
+    song: bool,
 }
 
 fn build(window: &Window, _: &mut Cx<Window>) -> El {
@@ -256,7 +281,11 @@ fn build(window: &Window, _: &mut Cx<Window>) -> El {
     let Some(side) = window.side else {
         return page;
     };
-    let image = window.covers.get("a", side, SCALE);
+    let image = if window.song {
+        window.covers.song("song", side, SCALE)
+    } else {
+        window.covers.get("a", side, SCALE)
+    };
     page.child(Cover::new(&Theme::neutral(false, false), Some(image), side).build())
 }
 
@@ -334,6 +363,7 @@ fn every_kind_of_picture_is_drawn() {
         let state = Window {
             covers,
             side: Some(480.0),
+            song: false,
         };
         let spec = AppSpec::without_init("cover", WINDOW, build).with_state(state);
         let config = HeadlessStepperConfig::default().scale(SCALE).dark(false);
@@ -365,6 +395,7 @@ fn a_cover_larger_than_a_rows_is_on_the_card_before_it_is_shown() {
     let state = Window {
         covers: Rc::clone(&covers),
         side: None,
+        song: false,
     };
     let spec = AppSpec::without_init("cover", WINDOW, build).with_state(state);
     let config = HeadlessStepperConfig::default().scale(SCALE).dark(false);
@@ -388,6 +419,134 @@ fn a_cover_larger_than_a_rows_is_on_the_card_before_it_is_shown() {
     assert!(!row.is_resident());
 }
 
+/// What is only drawn is held by the card and nowhere else, and is there at once when it is gone
+/// back to. The song's can still be read, and is whole in the first frame of another window.
+#[test]
+fn with_a_card_only_the_songs_cover_keeps_its_pixels() {
+    if rune::render::Gpu::test_headless().is_none() {
+        return;
+    }
+    let covers = Covers::new(
+        Arc::new(|| {}),
+        Arc::new(|_: &str, pixels, _| Ok(stripes(pixels))),
+    );
+    let covers = Rc::new(covers.on_card());
+    let window = |side| {
+        let state = Window {
+            covers: Rc::clone(&covers),
+            side,
+            song: false,
+        };
+        let spec = AppSpec::without_init("cover", WINDOW, build).with_state(state);
+        let config = HeadlessStepperConfig::default().scale(SCALE).dark(false);
+        spec.headless_stepper(config).unwrap()
+    };
+    let mut first = window(None);
+    has_card(&covers, &mut first, "tells");
+    first.update(|window, _| window.side = Some(200.0));
+    let begin = Instant::now();
+    let listed = covers.get("a", 200.0, SCALE);
+    while !listed.is_resident() || listed.to_rgba().is_some() {
+        assert!(begin.elapsed() < Duration::from_secs(10), "its pixels stay");
+        covers.arrived(begin);
+        first.step_frame().unwrap();
+        std::thread::park_timeout(Duration::from_millis(2));
+    }
+    covers.arrived(begin);
+    first.step_frame().unwrap();
+    let shown = first.read_rgba_buffer().unwrap().bytes;
+    // Away from it for longer than Rune keeps what nobody draws, and back.
+    first.update(|window, _| window.side = None);
+    for _ in 0..200 {
+        first.step_frame().unwrap();
+    }
+    assert!(first.read_rgba_buffer().unwrap().bytes != shown);
+    first.update(|window, _| window.side = Some(200.0));
+    first.step_frame().unwrap();
+    assert!(
+        first.read_rgba_buffer().unwrap().bytes == shown,
+        "it comes back later"
+    );
+
+    // The song's cover, in the size of the other test window.
+    let song = covers.song("song", 200.0, SCALE);
+    assert!(song.wait().is_ok());
+    while !covers.song("song", 200.0, SCALE).is_here() {
+        assert!(begin.elapsed() < Duration::from_secs(10), "it never comes");
+        covers.arrived(begin);
+        std::thread::park_timeout(Duration::from_millis(2));
+    }
+    first.update(|window, _| window.song = true);
+    for _ in 0..200 {
+        first.step_frame().unwrap();
+    }
+    assert!(song.to_rgba().is_some(), "it is read");
+    let shown = first.read_rgba_buffer().unwrap().bytes;
+    let mut second = window(Some(200.0));
+    second.update(|window, _| window.song = true);
+    second.step_frame().unwrap();
+    assert!(
+        second.read_rgba_buffer().unwrap().bytes == shown,
+        "empty at first"
+    );
+}
+
+/// Goes on until it is known that there is a card: the `first` picture that was asked for tells.
+fn has_card<S: 'static>(covers: &Covers, stepper: &mut HeadlessStepper<S>, first: &str) {
+    let begin = Instant::now();
+    let first = covers.get(first, 200.0, SCALE);
+    while !first.is_resident() {
+        assert!(begin.elapsed() < Duration::from_secs(10), "there is a card");
+        covers.arrived(begin);
+        assert!(stepper.step_frame().is_ok());
+        std::thread::park_timeout(Duration::from_millis(2));
+    }
+    covers.arrived(begin);
+}
+
+/// Several small pictures share a texture, and one that is filled again needs the pixels of all of
+/// them. Rune does that when the window goes from the processor to the card, just after it opened.
+/// Without their pixels the covers of the first page came and went for as long as it was open.
+#[test]
+fn a_cover_that_shares_a_texture_keeps_its_pixels() {
+    if rune::render::Gpu::test_headless().is_none() {
+        return;
+    }
+    let covers = Covers::new(
+        Arc::new(|| {}),
+        Arc::new(|_: &str, pixels, _| Ok(stripes(pixels))),
+    );
+    let covers = Rc::new(covers.on_card());
+    let build = |covers: &Rc<Covers>, _: &mut Cx<Rc<Covers>>| {
+        let theme = Theme::neutral(false, false);
+        let cover = |address, side| {
+            let picture = covers.quiet(address, side, SCALE);
+            Cover::new(&theme, Some(picture), side).build()
+        };
+        let page = el().w_full().h_full().child(cover("first", 200.0));
+        page.child(cover("second", 160.0)).child(cover("row", 48.0))
+    };
+    let spec = AppSpec::without_init("shelf", WINDOW, build).with_state(Rc::clone(&covers));
+    let config = HeadlessStepperConfig::default().scale(SCALE).dark(false);
+    let mut stepper = spec.headless_stepper(config).unwrap();
+    // The first page asks before anybody knows of a card, and goes on asking after that.
+    stepper.step_frame().unwrap();
+    let page = [("first", 200.0), ("second", 160.0), ("row", 48.0)];
+    for (address, side) in page {
+        assert!(covers.quiet(address, side, SCALE).wait().is_ok());
+    }
+    has_card(&covers, &mut stepper, "first");
+    let begin = Instant::now();
+    for _ in 0..60 {
+        covers.arrived(begin);
+        stepper.step_frame().unwrap();
+    }
+    for (address, side) in page {
+        let picture = covers.quiet(address, side, SCALE);
+        assert!(picture.to_rgba().is_some(), "{address} has no pixels");
+    }
+}
+
 /// Neither empty nor soft for a moment, whether it is uploaded within the frame or, being larger
 /// than 512 pixels, beside it.
 #[test]
@@ -404,6 +563,7 @@ fn a_cover_that_is_here_is_whole_and_sharp_in_its_first_frame() {
         let state = Window {
             covers: Rc::clone(&covers),
             side: None,
+            song: false,
         };
         let spec = AppSpec::without_init("cover", WINDOW, build).with_state(state);
         let config = HeadlessStepperConfig::default().scale(SCALE).dark(false);

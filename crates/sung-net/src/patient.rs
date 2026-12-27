@@ -20,7 +20,7 @@ use ureq::http::Uri;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{
     Buffers, ConnectProxyConnector, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout,
-    RustlsConnector, Transport,
+    RustlsConnector, SocksConnector, Transport,
 };
 use ureq::{Agent, Error};
 
@@ -60,7 +60,8 @@ fn stopped() -> Error {
 /// An agent whose waits end with the call they belong to.
 pub(crate) fn agent(config: Config, resolver: impl Resolver + Clone) -> Agent {
     let connector =
-        ().chain(ConnectProxyConnector::default())
+        ().chain(SocksConnector::default())
+            .chain(ConnectProxyConnector::default())
             .chain(Dial)
             .chain(RustlsConnector::default());
     Agent::with_parts(config, connector, Lookup(resolver))

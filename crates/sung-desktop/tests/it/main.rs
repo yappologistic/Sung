@@ -6,3 +6,6 @@
 )]
 
 mod mpris;
+mod power;
+mod remote;
+mod tray;

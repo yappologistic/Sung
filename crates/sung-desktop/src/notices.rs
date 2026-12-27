@@ -105,7 +105,7 @@ pub fn tell(who: Identity, address: Option<&str>, title: &str, body: &str) -> bo
 /// Asks the program that shows notifications for one.
 async fn notify(
     bus: &Connection,
-    what: &(impl zbus::export::serde::Serialize + zbus::DynamicType),
+    what: &(impl serde::Serialize + zbus::DynamicType),
 ) -> zbus::Result<zbus::Message> {
     bus.call_method(Some(NAME), PATH, Some(NAME), "Notify", what)
         .await

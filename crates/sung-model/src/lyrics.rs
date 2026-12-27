@@ -6,6 +6,10 @@ use std::time::Duration;
 /// Who the words come from, shown under them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LyricsSource {
+    /// Nobody: the person wants no words for this song. There are no lines.
+    Nobody,
+    /// lrclib.net, where the person chose these among others.
+    Chosen,
     /// A file the person chose or keeps beside the music.
     File,
     /// The music server.
@@ -17,13 +21,62 @@ pub enum LyricsSource {
 }
 
 /// One line. Lines are sorted by start, and a line ends where the next begins at the latest.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LyricLine {
     /// When it starts, unless the lyrics carry no times.
     pub start: Option<Duration>,
     /// When it ends.
     pub end: Option<Duration>,
     /// The words. Empty is a pause in the singing.
+    pub text: Arc<str>,
+    /// When each word is sung, in order, if the source says so. Empty where only the line has a
+    /// time: none is ever made up.
+    pub beats: Arc<[Beat]>,
+    /// The line in Latin letters, if the person wants them and it is in others that can be read by
+    /// rules.
+    pub latin: Option<Arc<str>>,
+}
+
+/// A word or a syllable of a line that has a time of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Beat {
+    /// When it is sung.
+    pub start: Duration,
+    /// Where it ends in [`LyricLine::text`], in bytes. It begins where the one before it ends.
+    pub end: usize,
+}
+
+impl LyricLine {
+    /// How many beats have been sung at `at`.
+    pub fn beats_at(&self, at: Duration) -> usize {
+        self.beats.partition_point(|beat| beat.start <= at)
+    }
+
+    /// The part of the text that `count` beats have, in bytes. All of it once they were all sung,
+    /// and in a line without beats.
+    pub fn sung(&self, count: usize) -> usize {
+        if count >= self.beats.len() {
+            return self.text.len();
+        }
+        let last = count.checked_sub(1).and_then(|last| self.beats.get(last));
+        last.map_or(0, |beat| beat.end)
+    }
+}
+
+/// Other words that there are for a song, to be looked at before they are taken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OtherWords {
+    /// What the song is called there.
+    pub title: Arc<str>,
+    /// Who sings it.
+    pub artist: Arc<str>,
+    /// What it is on.
+    pub album: Arc<str>,
+    /// How long that recording is.
+    pub length: Duration,
+    /// The words themselves.
+    pub lines: Arc<[LyricLine]>,
+    /// The text they were read from, for [`Command::TakeLyrics`](crate::Command::TakeLyrics).
     pub text: Arc<str>,
 }
 
@@ -96,6 +149,7 @@ mod tests {
             start: Some(Duration::from_secs(*start)),
             end: Some(Duration::from_secs(*end)),
             text: (*text).into(),
+            ..LyricLine::default()
         };
         Lyrics {
             lines: lines.iter().map(line).collect(),
@@ -124,6 +178,26 @@ mod tests {
         assert_eq!(gap(30), Some(10));
         assert_eq!(gap(39), Some(1));
         assert_eq!(gap(60), None, "nothing comes any more");
+    }
+
+    #[test]
+    fn a_line_is_lit_word_by_word_and_whole_without_times() {
+        let beat = |start, end| Beat {
+            start: Duration::from_secs(start),
+            end,
+        };
+        let line = LyricLine {
+            text: "one two three".into(),
+            beats: [beat(1, 4), beat(2, 8), beat(4, 13)].into(),
+            ..LyricLine::default()
+        };
+        let lit = |at| line.sung(line.beats_at(Duration::from_secs(at)));
+        assert_eq!([0, 1, 2, 3, 4, 9].map(lit), [0, 4, 8, 8, 13, 13]);
+        let bare = LyricLine {
+            text: "one".into(),
+            ..LyricLine::default()
+        };
+        assert_eq!(bare.sung(bare.beats_at(Duration::ZERO)), 3);
     }
 
     #[test]

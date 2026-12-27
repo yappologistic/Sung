@@ -5,7 +5,7 @@ use std::cell::Cell;
 
 use rune::{El, Tx, col, el, icon, row};
 use sung_assets::{
-    Glyph, HARD_DRIVE, HOME_OUTLINE, LIBRARY_OUTLINE, LYRICS, PALETTE, SOURCES, VOLUME,
+    DESKTOP, Glyph, HARD_DRIVE, HOME_OUTLINE, LIBRARY_OUTLINE, LYRICS, PALETTE, SOURCES, VOLUME,
 };
 use sung_theme::{metrics, motion, shape, space, state, type_scale};
 use sung_ui::{line, ring, side_marker};
@@ -15,13 +15,14 @@ use crate::parts::{bottom, page_key};
 use crate::tops;
 
 /// The sections in the order of the page.
-pub(crate) const ALL: [(&str, &Glyph); 7] = [
+pub(crate) const ALL: [(&str, &Glyph); 8] = [
     ("Appearance", &PALETTE),
     ("Home", &HOME_OUTLINE),
     ("Playback", &VOLUME),
     ("Lyrics", &LYRICS),
     ("Sources", &SOURCES),
     ("Library", &LIBRARY_OUTLINE),
+    ("Desktop", &DESKTOP),
     ("Storage", &HARD_DRIVE),
 ];
 

@@ -8,9 +8,9 @@ use sung_model::{
 };
 use sung_net::Cancel;
 
-use crate::Part;
-use crate::answers::{self, Songs, Watch, more};
+use crate::answers::{self, Kind, Songs, Watch, more};
 use crate::site::{Site, Trouble};
+use crate::{Part, Video};
 
 /// Home is asked for until it has this many shelves.
 const SHELVES: usize = 8;
@@ -133,6 +133,7 @@ fn listed(id: &str, head: Head, tracks: Vec<Arc<Track>>, next: Option<Arc<str>>)
             editable: false,
             more: more(next.as_ref()),
             tracks: tracks.into(),
+            show: None,
         },
         next,
         is_last: true,
@@ -245,6 +246,12 @@ pub(crate) fn song(site: &Site, video: &str, cancel: &Cancel) -> Result<Arc<Trac
     // A music video may be answered with the song it is of.
     let same = found.iter().find(|song| *song.id.0 == *video);
     same.or(found.first()).cloned().ok_or(Trouble::Unavailable)
+}
+
+/// Videos that some words find.
+pub(crate) fn videos(site: &Site, words: &str, cancel: &Cancel) -> Result<Vec<Video>, Trouble> {
+    let body = json!({"query": words, "params": Kind::Videos.params()});
+    answers::videos(&site.ask("search", body, cancel)?)
 }
 
 /// Songs like this one, without it.

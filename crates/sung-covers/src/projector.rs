@@ -18,7 +18,7 @@ const STACK: usize = 256 * 1024;
 /// has, and the next.
 const SPARE: usize = 3;
 /// The most memory `ffmpeg` may ask for in one piece. A picture of 4096 by 4096 needs 67 MB.
-const PIECE: &str = "268435456";
+pub(crate) const PIECE: &str = "268435456";
 
 /// One picture of a film.
 #[derive(Clone, Debug)]
@@ -262,13 +262,13 @@ impl Room {
             });
             *shown = shown.saturating_add(1);
             MutexGuard::unlock_fair(state);
-            keep(spare, pixels);
+            keep(spare, pixels, SPARE);
         }
     }
 }
 
 /// Memory for a picture: that of one nobody has any more, or new.
-fn blank(spare: &mut Vec<Arc<[u8]>>, size: usize) -> Arc<[u8]> {
+pub(crate) fn blank(spare: &mut Vec<Arc<[u8]>>, size: usize) -> Arc<[u8]> {
     spare.retain(|pixels| pixels.len() == size);
     let free = spare
         .iter()
@@ -276,8 +276,9 @@ fn blank(spare: &mut Vec<Arc<[u8]>>, size: usize) -> Arc<[u8]> {
     free.map_or_else(|| vec![0; size].into(), |free| spare.swap_remove(free))
 }
 
-fn keep(spare: &mut Vec<Arc<[u8]>>, pixels: Arc<[u8]>) {
-    if spare.len() == SPARE {
+/// Puts the memory of a picture where [`blank`] finds it, `most` of them at a time.
+pub(crate) fn keep(spare: &mut Vec<Arc<[u8]>>, pixels: Arc<[u8]>, most: usize) {
+    if spare.len() >= most {
         spare.remove(0);
     }
     spare.push(pixels);
@@ -292,6 +293,8 @@ fn start(film: &Film, at: Duration) -> Result<Running, sung_process::Error> {
             "-v",
             "error",
             "-threads",
+            "1",
+            "-filter_threads",
             "1",
             "-max_alloc",
             PIECE,
@@ -310,6 +313,8 @@ fn start(film: &Film, at: Duration) -> Result<Running, sung_process::Error> {
         .arg("-i")
         .arg(name(&film.path))
         .args(["-map", "0:v:0", "-vf", &shape])
-        .args(["-f", "rawvideo", "pipe:1"])
+        // One for what is handed over too. Left alone, it begins one for each core at each of the
+        // three places, and they wake each other for a picture this small.
+        .args(["-threads", "1", "-f", "rawvideo", "pipe:1"])
         .spawn()
 }

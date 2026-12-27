@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::{FileDialogFilesResult, FileDialogOptions, FileDialogResult, Tx};
-use sung_model::{CollectionId, Command, MovingChoice, Track, TrackId};
+use sung_model::{CollectionId, Command, MovingChoice, Setting, Staged, Track, TrackId};
 use sung_ui::{Button, Look};
 
 use crate::App;
@@ -34,6 +34,8 @@ pub(crate) enum Purpose {
     Cookies,
     /// Take the words of a song from it.
     Words(Arc<Track>),
+    /// Lay it behind the now playing page.
+    Backdrop,
 }
 
 impl Purpose {
@@ -49,6 +51,10 @@ impl Purpose {
             Self::Film(track) => Command::MoveCover(track, MovingChoice::File(file)),
             Self::Cookies => Command::UseCookies(file),
             Self::Words(track) => Command::UseLyrics { track, file },
+            Self::Backdrop => {
+                let file = file.to_string_lossy().into_owned();
+                Command::Set(Setting::Stage(Staged::Picture(Some(file.into()))))
+            }
         }
     }
 
@@ -79,6 +85,7 @@ impl Purpose {
             Self::Film(_) => ("Choose a cover that moves", None),
             Self::Cookies => ("Choose a cookies.txt", None),
             Self::Words(_) => ("Choose lyrics", None),
+            Self::Backdrop => ("Choose a picture", None),
         };
         let options = FileDialogOptions {
             title: title.to_owned(),
@@ -94,6 +101,7 @@ impl Purpose {
             Self::Film(_) => options.filter("Film", &FILM),
             Self::Cookies => options.filter("Cookies", &["txt"]),
             Self::Words(_) => options.filter("Lyrics", &["lrc"]),
+            Self::Backdrop => options.filter("Picture", &PICTURE),
             Self::Songs | Self::Locate(_) => options.filter("Music", &MUSIC),
         }
     }
@@ -115,6 +123,9 @@ fn plain(title: &str) -> String {
 const MUSIC: [&str; 11] = [
     "mp3", "flac", "ogg", "opus", "m4a", "aac", "wav", "aiff", "aif", "wma", "oga",
 ];
+
+/// Those of pictures that can be shown.
+const PICTURE: [&str; 5] = ["jpg", "jpeg", "png", "webp", "avif"];
 
 /// And of those that can move a cover.
 const FILM: [&str; 4] = ["mp4", "webm", "gif", "webp"];
@@ -150,7 +161,8 @@ pub(crate) fn choose(purpose: Purpose, tx: &mut Tx) {
         | Purpose::Locate(_)
         | Purpose::Film(_)
         | Purpose::Cookies
-        | Purpose::Words(_) => {
+        | Purpose::Words(_)
+        | Purpose::Backdrop => {
             tx.open_file(options, move |app: &mut App, answer, _: &mut Tx| {
                 then(app, purpose, one(answer));
             });
@@ -174,11 +186,16 @@ pub(crate) fn rows(app: &App) -> Vec<Entry> {
             .build()
             .on_press(move |_: &mut App, tx: &mut Tx| choose(purpose.clone(), tx))
     };
+    let what = if app.now.settings.desk.bare_export {
+        "Likes, playlists and pins in one file"
+    } else {
+        "Likes, playlists, pins and settings in one file"
+    };
     vec![
         entry(
             t,
             "Export library",
-            Some("Likes, playlists, pins and settings in one file"),
+            Some(what),
             button("export library", "Export", Purpose::Export),
         ),
         entry(

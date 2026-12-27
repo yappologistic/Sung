@@ -115,8 +115,10 @@ impl App {
     }
 
     /// A row in the main pane that runs off its edge. While the pane moves the row is as wide as
-    /// that will be or was, and it is the pane that cuts it.
+    /// that will be or was, and it is the pane that cuts it. It is pulled along with the mouse as
+    /// with a finger and runs on by itself; a press that goes nowhere is still a press.
     pub(crate) fn off_edge(&self, row: El) -> El {
+        let row = row.scroll_mouse_drag(true);
         let Layout { width, height, .. } = self.layout.get();
         let glides = |room: &Room| {
             let same = room.window.map(f32::to_bits) == [width, height].map(f32::to_bits);

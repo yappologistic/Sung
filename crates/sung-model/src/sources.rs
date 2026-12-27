@@ -112,6 +112,8 @@ pub struct Files {
     pub folders: Arc<[MusicFolder]>,
     /// How many songs are known, those added one by one included.
     pub songs: usize,
+    /// Whether any of them says what kind of music it is.
+    pub genres: bool,
     /// Whether somebody is looking for more.
     pub scan: Scan,
     /// Songs whose file was not there when it was looked for last. Draw them pale, and offer

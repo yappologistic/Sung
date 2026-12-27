@@ -1,8 +1,14 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 
-use sung_model::{Appearance, Colour, Layout, Setting, Settings, Sort, SortBy};
+use sung_model::{
+    Appearance, Colour, DeskChoice, Layout, Setting, Settings, Shortcut, Sort, SortBy,
+};
+use sung_store::{Event, Store, Way, proxy};
 
-use crate::open;
+use crate::{next, open};
 
 #[test]
 fn a_choice_survives_and_leaves_the_rest_of_the_file_alone() {
@@ -48,7 +54,10 @@ fn a_file_with_a_mistake_is_kept_aside() {
     fs::write(config.join("settings.toml"), "appearance = purple\n").unwrap();
     let (store, saved, _inbox) = open(home.path());
     assert_eq!(saved.settings, Settings::default());
-    assert_eq!(saved.trouble.len(), 1);
+    // A notice has two lines: where the file went comes before why.
+    let said = &saved.trouble[0];
+    let start = "Unreadable settings are kept as settings.toml.broken. (";
+    assert!(said.starts_with(start), "{said}");
     store.set(saved.settings);
     drop(store);
     let aside = fs::read_to_string(config.join("settings.toml.broken")).unwrap();
@@ -104,7 +113,10 @@ fn how_things_look_is_kept() {
         by: SortBy::Album,
         down: true,
     };
-    let sorted = Layout { grid: None, sort };
+    let sorted = Layout {
+        sort,
+        ..Layout::default()
+    };
     settings.apply(Setting::Layout("Liked".into(), sorted));
     settings.apply(Setting::Layout("odd \"name\" = [x]".into(), grid(true)));
     store.set(settings.clone());
@@ -135,5 +147,202 @@ fn the_switch_for_the_colour_of_the_cover_became_a_choice() {
         let text = fs::read_to_string(&path).unwrap();
         assert!(!text.contains("cover_colour"), "{text}");
         assert_eq!(open(home.path()).1.settings.colour, after);
+    }
+}
+
+/// They are a table of their own in the file, and what is as it was at first is not written there.
+#[test]
+fn the_choices_about_the_desktop_are_kept_and_taken_back() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("config/settings.toml");
+    let mut choices = [
+        DeskChoice::Background(true),
+        DeskChoice::Keys(Shortcut::Next, vec!["Ctrl+N".parse().unwrap()]),
+        DeskChoice::Background(false),
+        DeskChoice::UsualKeys(None),
+    ]
+    .into_iter();
+    for said in [Some("Ctrl+N"), None] {
+        let (store, saved, _inbox) = open(home.path());
+        assert_eq!(saved.trouble, Vec::<String>::new());
+        let mut settings = saved.settings;
+        for choice in choices.by_ref().take(2) {
+            settings.apply(Setting::Desk(choice));
+        }
+        store.set(settings.clone());
+        drop(store);
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.contains("Ctrl+N"), said.is_some(), "{text}");
+        let (_store, saved, _inbox) = open(home.path());
+        assert_eq!(saved.settings, settings);
+    }
+}
+
+/// The times that settings were kept at, once this asked for it.
+fn kept(store: &Store, inbox: &Receiver<Event>, settings: &Settings) -> Arc<[u64]> {
+    store.keep_settings(Arc::new(settings.clone()));
+    loop {
+        match next(inbox) {
+            Event::KeptSettings(all) => return all,
+            Event::Failed(why) => panic!("{why}"),
+            _ => {}
+        }
+    }
+}
+
+/// The last seven that differ from the ones before them, whatever is chosen when.
+#[test]
+fn settings_of_earlier_can_be_gone_back_to() {
+    let home = tempfile::tempdir().unwrap();
+    let (mut store, saved, mut inbox) = open(home.path());
+    let mut wanted: Vec<Settings> = Vec::new();
+    let mut settings = saved.settings;
+    let mut seed = 5_u64;
+    for round in 0..60 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        match (seed >> 33) % 4 {
+            0 => settings.apply(Setting::Colour(Colour::Cover)),
+            1 => settings.apply(Setting::Colour(Colour::Desktop)),
+            2 => settings.desk.awake = !settings.desk.awake,
+            // Another start.
+            _ => {
+                drop(store);
+                (store, _, inbox) = open(home.path());
+            }
+        }
+        let all = kept(&store, &inbox, &settings);
+        if wanted.first() != Some(&settings) {
+            wanted.insert(0, settings.clone());
+            wanted.truncate(7);
+        }
+        assert!(all.is_sorted_by(|a, b| a > b), "{all:?}");
+        let there: Vec<_> = all
+            .iter()
+            .map(|at| store.settings_of(*at).unwrap())
+            .collect();
+        assert_eq!(there, wanted, "round {round}");
+    }
+    assert!(store.settings_of(1).is_err());
+    // What else is in the folder is none of its business.
+    let folder = home.path().join("config/settings-earlier");
+    fs::write(folder.join("mine.toml"), "mine").unwrap();
+    settings.desk.stars = !settings.desk.stars;
+    assert_eq!(kept(&store, &inbox, &settings).len(), 7);
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 8);
+}
+
+/// They may hold the password of a proxy.
+#[test]
+fn nobody_else_can_read_the_settings() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("config/settings.toml");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, "glass = 10\n").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    let (store, saved, inbox) = open(home.path());
+    let mut settings = saved.settings;
+    settings.apply(Setting::Desk(DeskChoice::Stars(true)));
+    let at = kept(&store, &inbox, &settings)[0];
+    store.set(settings);
+    drop(store);
+    let earlier = home
+        .path()
+        .join(format!("config/settings-earlier/{at}.toml"));
+    for file in [path, earlier] {
+        let mode = fs::metadata(&file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "{}", file.display());
+    }
+}
+
+#[test]
+fn the_way_out_is_known_before_anything_is_opened() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config");
+    assert_eq!(proxy(&config), Way::Straight);
+    let (store, mut saved, _inbox) = open(home.path());
+    assert_eq!(proxy(&config), Way::Straight);
+    let way = DeskChoice::Proxy(Some("socks5://10.0.0.2".into()));
+    saved.settings.apply(Setting::Desk(way));
+    store.set(saved.settings);
+    drop(store);
+    assert_eq!(
+        proxy(&config),
+        Way::Through("socks5://10.0.0.2:1080".into())
+    );
+}
+
+/// What was meant to be a proxy never turns into none: not at the start, not once the settings are
+/// open, and not at the start after that, which finds what this one has written.
+#[test]
+fn a_proxy_that_cannot_be_read_closes_the_way() {
+    let through = |it: &str| Way::Through(it.into());
+    let cases = [
+        // One that is no address.
+        ("desk = { proxy = \"a b\" }", Way::Blocked),
+        ("[desk]\nproxy = \"ftp://10.0.0.2\"", Way::Blocked),
+        ("[desk]\nproxy = \"\"", Way::Straight),
+        // A file that makes no sense, which still names one.
+        ("[desk]\nproxy = [5]", Way::Blocked),
+        (
+            "[desk]\nproxy = \"10.0.0.2:80",
+            through("http://10.0.0.2:80"),
+        ),
+        (
+            "x\ndesk = { proxy = '10.0.0.2:80' }",
+            through("http://10.0.0.2:80"),
+        ),
+        (
+            "x\ndesk.proxy = 10.0.0.2:80 # mine",
+            through("http://10.0.0.2:80"),
+        ),
+        ("x\nproxy = \"\"", Way::Straight),
+        // And one that names none.
+        ("x\n# proxy = \"10.0.0.2:80\"", Way::Straight),
+        ("desk = 3", Way::Straight),
+    ];
+    for (text, way) in cases {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("settings.toml"), text).unwrap();
+        assert_eq!(proxy(&config), way, "{text}");
+        let (store, saved, _inbox) = open(home.path());
+        assert_eq!(proxy(&config), way, "{text}");
+        let said = saved.trouble.iter().any(|it| it.contains("no address"));
+        assert_eq!(said, way == Way::Blocked, "{text}: {:?}", saved.trouble);
+        // Another choice does not take the line away.
+        store.set(Settings {
+            appearance: Appearance::Dark,
+            ..saved.settings
+        });
+        drop(store);
+        assert_eq!(proxy(&config), way, "{text}");
+    }
+}
+
+/// With nothing left of the file, the last settings that were kept say it.
+#[test]
+fn a_proxy_of_earlier_counts_if_the_file_is_gone_to_pieces() {
+    for broken in [&b"\0\0\0"[..], b"[desk", b"\xff\xfe = 1"] {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config");
+        let (store, mut saved, _inbox) = open(home.path());
+        for address in ["10.0.0.2:80", "10.0.0.3:80"] {
+            let way = DeskChoice::Proxy(Some(address.into()));
+            saved.settings.apply(Setting::Desk(way));
+            store.keep_settings(Arc::new(saved.settings.clone()));
+        }
+        drop(store);
+        fs::write(config.join("settings.toml"), broken).unwrap();
+        let way = Way::Through("http://10.0.0.3:80".into());
+        assert_eq!(proxy(&config), way);
+        let (_store, saved, _inbox) = open(home.path());
+        assert_eq!(
+            saved.settings.desk.proxy.as_deref(),
+            Some("http://10.0.0.3:80")
+        );
+        assert_eq!(saved.trouble.len(), 1);
+        assert!(saved.trouble[0].contains("The proxy stays. ("));
+        assert_eq!(proxy(&config), way);
     }
 }

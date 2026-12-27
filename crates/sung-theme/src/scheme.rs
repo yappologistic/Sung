@@ -84,6 +84,9 @@ macro_rules! roles {
             pub dark: bool,
             /// Whether differences that are only a shade are to be made plain.
             pub high_contrast: bool,
+            /// Whether the ring around what has the focus is drawn however the focus came there. By
+            /// itself it is for the keyboard alone.
+            pub shows_focus: bool,
             /// The fill of play and the played part of a seek bar. `primary`, unless the person
             /// asked for colour from the cover.
             pub accent: Color,
@@ -98,6 +101,7 @@ macro_rules! roles {
                 Self {
                     dark,
                     high_contrast: false,
+                    shows_focus: false,
                     accent: colour(scheme.primary),
                     on_accent: colour(scheme.on_primary),
                     $($name: colour(scheme.$name)),+

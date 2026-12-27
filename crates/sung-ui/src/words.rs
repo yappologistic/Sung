@@ -4,6 +4,8 @@ use rune::{Align, Color, El, TextStyle, col, el, icon, text};
 use sung_assets::Glyph;
 use sung_theme::{Theme, metrics, shape, space, type_scale};
 
+use crate::weight::weighed;
+
 /// One line, cut with an ellipsis where it runs out of room.
 ///
 /// It begins where the interface begins, whatever is written in it, so that a name is found beside
@@ -11,7 +13,11 @@ use sung_theme::{Theme, metrics, shape, space, type_scale};
 /// text items in a list"). Words that run to the left still do so within it.
 pub fn line(words: impl AsRef<str>, style: TextStyle, ink: Color) -> El {
     let words = words.as_ref();
-    let line = text(words).font(style).color(ink).truncate().max_w_full();
+    let line = text(words)
+        .font(weighed(style))
+        .color(ink)
+        .truncate()
+        .max_w_full();
     if runs_left(words) {
         // Where such a line ends is on the left.
         line.align(Align::End)
@@ -38,7 +44,7 @@ fn runs_left(words: &str) -> bool {
 
 /// Text that wraps.
 pub fn paragraph(words: impl AsRef<str>, style: TextStyle, ink: Color) -> El {
-    text(words.as_ref()).font(style).color(ink).wrap()
+    text(words.as_ref()).font(weighed(style)).color(ink).wrap()
 }
 
 /// A heading of a page or a section, announced as one.

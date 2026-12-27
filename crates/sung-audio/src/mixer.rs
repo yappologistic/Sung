@@ -14,8 +14,10 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use rtrb::{Consumer, Producer};
 
+use crate::blend::{Blend, Swap};
 use crate::control::Work;
 use crate::decoder::{PREBUFFER, Samples};
+use crate::effects::{Curve, Rack, Shape};
 use crate::spectrum::Pen;
 use crate::{CHANNELS, RATE, Song, frames, time};
 
@@ -26,7 +28,7 @@ const SIDE: usize = 1024;
 /// Where the guard against distortion begins: -1 dB below full scale.
 const KNEE: f32 = 0.891;
 /// Notes there is always room for, so that every song in here can go back: the four it may hold and
-/// one that an order brings.
+/// one that an order brings. An order may bring effects instead.
 const ROOM: usize = 8;
 /// How much must be there to go on after running dry: 1 s, so that a slow line does not stutter.
 const REFILL: usize = RATE as usize * CHANNELS;
@@ -43,6 +45,8 @@ pub(crate) struct Deck {
     pace: f64,
     /// Frames for which it sounds together with the one before it.
     overlap: u64,
+    /// How the two change places then.
+    blend: Blend,
     /// Begins where the song it replaces is by then, not at `start`.
     pub(crate) joins: bool,
     /// The song's own factor.
@@ -64,6 +68,7 @@ impl Deck {
             played: 0,
             pace: f64::from(song.pace.speed),
             overlap: frames(song.overlap),
+            blend: song.blend,
             joins: false,
             gain: Ramp::at(song.gain),
             samples,
@@ -161,6 +166,11 @@ impl Deck {
 }
 
 /// What the control thread asks for.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a box for the curve would have to be freed in the output's callback, and 64 of these \
+              are 30 KB"
+)]
 #[derive(Debug)]
 pub(crate) enum Order {
     /// Make this the current song.
@@ -182,6 +192,11 @@ pub(crate) enum Order {
     Dim(f32, u64),
     /// The factor for the samples of one song.
     Gain(u64, f32),
+    /// What is done to the sound, with the filters for its tone and the memory for all of it if the
+    /// mixer has none.
+    Shape(Shape, Curve, Option<Box<Rack>>),
+    /// The sound as it was, to compare, or not any more.
+    Original(bool),
 }
 
 /// Why a song left the mixer.
@@ -208,6 +223,10 @@ pub(crate) enum Note {
     Paused(Option<(u64, u64)>),
     /// Here is a song back.
     Back(Box<Deck>, Left),
+    /// Here are the effects back. Nothing is heard of them any more.
+    Shaped(Box<Rack>),
+    /// The song that sounds has turned out to be one in mono, or not to be.
+    Mono(bool),
 }
 
 /// A value that moves in a straight line, a step per frame.
@@ -233,7 +252,7 @@ impl Ramp {
         self.go_in(to, (FADE / CHANNELS) as u64);
     }
 
-    fn go_in(&mut self, to: f32, frames: u64) {
+    pub(crate) fn go_in(&mut self, to: f32, frames: u64) {
         *self = Self {
             from: self.now(),
             to,
@@ -254,14 +273,20 @@ impl Ramp {
         }
     }
 
-    fn next(&mut self) -> f32 {
+    /// Where it will stay.
+    pub(crate) fn goal(self) -> f32 {
+        self.to
+    }
+
+    #[inline]
+    pub(crate) fn next(&mut self) -> f32 {
         let now = self.now();
         self.done = (self.done + 1).min(self.frames);
         now
     }
 
     /// Exactly silent and staying so.
-    fn is_silent(self) -> bool {
+    pub(crate) fn is_silent(self) -> bool {
         self.now() <= 0.0 && self.to <= 0.0
     }
 }
@@ -274,20 +299,17 @@ struct Fading {
     at: u64,
     /// Its length in frames.
     frames: u64,
+    blend: Blend,
 }
 
 impl Fading {
-    /// The factors for the song that goes and the one that comes. The squares of a sine and a
-    /// cosine add up to one, so the power stays the same, which is what the ear hears as equally
-    /// loud when two songs have nothing to do with each other.
+    /// How far the overlap is, so many frames ahead.
     #[expect(
         clippy::cast_precision_loss,
         reason = "the part of a fade does not need every digit"
     )]
-    fn factors(&self, ahead: u64) -> (f32, f32) {
-        let part = (self.at + ahead) as f32 / self.frames as f32;
-        let (comes, goes) = (part.min(1.0) * std::f32::consts::FRAC_PI_2).sin_cos();
-        (goes, comes)
+    fn part(&self, ahead: u64) -> f32 {
+        ((self.at + ahead) as f32 / self.frames as f32).min(1.0)
     }
 }
 
@@ -300,6 +322,14 @@ fn guard(sample: f32) -> f32 {
     }
     let room = 1.0 - KNEE;
     (KNEE + room * (over / room).tanh()).copysign(sample)
+}
+
+/// The same for a part of the way, while the limiter of the effects takes over or gives back.
+fn guard_by(sample: f32, part: f32) -> f32 {
+    if part >= 1.0 {
+        return guard(sample);
+    }
+    sample + (guard(sample) - sample) * part
 }
 
 /// Two songs, the volume and the fades.
@@ -317,6 +347,8 @@ pub(crate) struct Mixer {
     awaits: bool,
     /// The song before the current one, while its end still sounds.
     fading: Option<Fading>,
+    /// Hands the bass over.
+    swap: Swap,
     /// The samples of that song, for a moment.
     side: Box<[f32]>,
     playing: bool,
@@ -333,6 +365,12 @@ pub(crate) struct Mixer {
     tail_from: usize,
     /// The next sound is a new beginning and is told.
     announce: bool,
+    /// What is done to the sound, if anything is.
+    rack: Option<Box<Rack>>,
+    /// How much of the guard there is: none while the effects have a better one.
+    guards: Ramp,
+    /// The song that sounded last.
+    sounded: u64,
     /// Writes down what is played, for whoever looks at it.
     pen: Pen,
     orders: Consumer<Order>,
@@ -353,6 +391,7 @@ impl Mixer {
             joining: None,
             awaits: false,
             fading: None,
+            swap: Swap::new(),
             side: vec![0.0; SIDE].into(),
             playing: false,
             quiet: true,
@@ -362,6 +401,9 @@ impl Mixer {
             tail: vec![0.0; FADE].into(),
             tail_from: FADE,
             announce: true,
+            rack: None,
+            guards: Ramp::at(1.0),
+            sounded: 0,
             pen,
             orders,
             notes,
@@ -415,6 +457,7 @@ impl Mixer {
         }
         out.fill(0.0);
         let mut done = 0;
+        let rings = self.tail_from < self.tail.len();
         while done < out.len() {
             let room = out.get_mut(done..).unwrap_or_default();
             let offset = time((done / CHANNELS) as u64);
@@ -431,7 +474,29 @@ impl Mixer {
             }
             self.tail_from += out.len().min(tail.len());
         }
+        if let Some(rack) = &mut self.rack {
+            rack.work(out, done > 0 || rings);
+            if let Some(mono) = rack.mono() {
+                self.tell(Note::Mono(mono));
+            }
+            self.give_back();
+        }
         self.tell_quiet();
+    }
+
+    /// Sends the effects back once nothing is heard of them.
+    fn give_back(&mut self) {
+        let leaves = self.rack.as_ref().is_none_or(|rack| rack.is_leaving());
+        if leaves != (self.guards.goal() > 0.0) {
+            self.guards.go(if leaves { 1.0 } else { 0.0 });
+        }
+        // Without room it goes next time.
+        if self.notes.slots() > ROOM
+            && let Some(rack) = self.rack.take_if(|rack| rack.is_over())
+        {
+            self.guards = Ramp::at(1.0);
+            self.tell(Note::Shaped(rack));
+        }
     }
 
     /// Plays from the current song into the start of `room` and returns how many samples. 0 when
@@ -479,6 +544,11 @@ impl Mixer {
             if self.announce {
                 self.announce = false;
                 let note = Note::Sounding(deck.id, deck.frame(), heard);
+                if std::mem::replace(&mut self.sounded, deck.id) != deck.id
+                    && let Some(rack) = &mut self.rack
+                {
+                    rack.begin();
+                }
                 self.tell(note);
                 continue;
             }
@@ -517,10 +587,11 @@ impl Mixer {
                         // Before the volume, so that quiet music does not look like none.
                         self.pen.write(*frame, own * gate);
                         let all = self.volume.next() * self.dim.next() * gate;
+                        let guards = self.guards.next();
                         for sample in frame {
                             *sample *= own * all;
                             if own > 1.0 {
-                                *sample = guard(*sample);
+                                *sample = guard_by(*sample, guards);
                             }
                         }
                     }
@@ -529,19 +600,22 @@ impl Mixer {
                     let side = self.side.get_mut(..taken).unwrap_or_default();
                     side.fill(0.0);
                     let left = fading.deck.take(side);
-                    let side = side.as_chunks::<CHANNELS>().0;
+                    let side = side.as_chunks_mut::<CHANNELS>().0;
                     for (ahead, (frame, old)) in (0..).zip(frames.iter_mut().zip(side)) {
-                        let (goes, comes) = fading.factors(ahead);
+                        let part = fading.part(ahead);
+                        self.swap.work(&fading.blend, part, old, frame);
+                        let (goes, comes) = fading.blend.factors(part);
                         let goes = goes * fading.deck.gain.next();
                         let comes = comes * deck.gain.next();
                         let gate = self.gate.next();
                         for (sample, old) in frame.iter_mut().zip(old) {
-                            *sample = *sample * comes + old * goes;
+                            *sample = *sample * comes + *old * goes;
                         }
                         self.pen.write(*frame, gate);
                         let all = self.volume.next() * self.dim.next() * gate;
+                        let guards = self.guards.next();
                         for sample in frame {
-                            *sample = guard(*sample * all);
+                            *sample = guard_by(*sample * all, guards);
                         }
                     }
                     fading.at += (taken / CHANNELS) as u64;
@@ -573,10 +647,12 @@ impl Mixer {
             return false;
         };
         self.tell(Note::Overlapping(old.id, new.id));
+        self.swap.clear();
         self.fading = Some(Fading {
             deck: old,
             at: 0,
             frames: left,
+            blend: new.blend,
         });
         self.current = Some(new);
         self.announce = true;
@@ -690,6 +766,26 @@ impl Mixer {
             // The next sound begins with it.
             Order::Volume(volume) => self.volume = Ramp::at(volume),
             Order::Dim(to, frames) => self.dim.go_in(to, frames),
+            Order::Shape(shape, curve, rack) => {
+                let heard = self.is_heard();
+                if let Some(rack) = rack {
+                    match &self.rack {
+                        Some(_) => self.tell(Note::Shaped(rack)),
+                        None => self.rack = Some(rack),
+                    }
+                }
+                if let Some(rack) = &mut self.rack {
+                    rack.set(&shape, &curve, heard);
+                }
+                if !heard {
+                    self.give_back();
+                }
+            }
+            Order::Original(on) => {
+                if let Some(rack) = &mut self.rack {
+                    rack.original(on);
+                }
+            }
             Order::Gain(id, factor) => {
                 let decks = [&mut self.current, &mut self.next];
                 let fading = self.fading.as_mut().map(|fading| &mut fading.deck);
@@ -731,7 +827,7 @@ impl Mixer {
         let (goes, comes) = self
             .fading
             .as_ref()
-            .map_or((0.0, 1.0), |fading| fading.factors(0));
+            .map_or((0.0, 1.0), |fading| fading.blend.factors(fading.part(0)));
         if let Some(fading) = &mut self.fading
             && heard
         {
@@ -765,7 +861,8 @@ impl Mixer {
         // for seconds a note is lost, which is better than waiting here. A song is not: it would
         // be freed here, and never be over.
         let (thread, work) = &self.owner;
-        let fits = matches!(note, Note::Back(..)) || self.notes.slots() > ROOM;
+        let whole = matches!(note, Note::Back(..) | Note::Shaped(_));
+        let fits = whole || self.notes.slots() > ROOM;
         if fits && self.notes.push(note).is_ok() {
             work.add();
         }
@@ -822,6 +919,9 @@ impl Render {
             mixer.gate = Ramp::at(0.0);
         }
         mixer.tail_from = mixer.tail.len();
+        if let Some(rack) = &mut mixer.rack {
+            rack.clear();
+        }
         mixer.tell_quiet();
     }
 }

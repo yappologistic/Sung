@@ -1,7 +1,7 @@
 //! Where covers come from and how many are kept.
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Deref;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use rune::{Image, ImageCache, ImageError, Live, Waker};
+use rune::{Image, ImageCache, ImageError, ImageLimits, Live, Waker};
 
 use crate::early::{Early, Wanted};
 
@@ -32,6 +32,12 @@ const FAILURES: usize = 3;
 /// How many of [`RECENT`] may be larger than any in a list. Each is up to 5 MiB at twice the scale,
 /// and only the song that is on and the ones beside it are gone back to.
 const RECENT_LARGE: usize = 4;
+
+/// The same for those that show themselves, which a page with covers of several sizes has. They are
+/// counted by themselves: a page that is built asks for its own after the one of the song, and one
+/// that pushed that out would have it loaded again, the page built again when it came, and so on
+/// for as long as the page is open.
+const QUIET_LARGE: usize = 8;
 
 /// The most all of them may hold, decoded. At twice the scale the two counts above stay under it
 /// by themselves. An interface drawn twice as large on such a screen has four times the pixels.
@@ -63,10 +69,14 @@ const PATIENCE: Duration = Duration::from_millis(500);
 /// Everything else is let go, however far a list is scrolled.
 pub struct Covers {
     cache: ImageCache,
+    /// How a picture is kept that is only drawn, and by one window.
+    drawn: ImageLimits,
     fetch: Fetch,
     recent: RefCell<VecDeque<Kept>>,
     coming: RefCell<Vec<Coming>>,
     card: RefCell<Card>,
+    /// Those that were asked for before there was a card, by their key and their pixels.
+    begun: RefCell<HashSet<([u8; 32], u32)>>,
     early: Early,
     errand: RefCell<Errand>,
 }
@@ -204,6 +214,8 @@ struct Kept {
     image: Image,
     /// Whether it is larger than any in a list.
     large: bool,
+    /// Whether it shows itself, see [`Covers::quiet`].
+    quiet: bool,
     /// What it holds once it is decoded, if its file is as large as the place asks.
     bytes: usize,
 }
@@ -225,19 +237,45 @@ impl Covers {
     pub fn new(waker: Waker, fetch: Fetch) -> Self {
         Self {
             cache: ImageCache::new(waker),
+            drawn: ImageLimits::new(),
             fetch,
             recent: RefCell::new(VecDeque::with_capacity(RECENT)),
             coming: RefCell::default(),
             card: RefCell::new(Card::Unknown),
+            begun: RefCell::default(),
             early: Early::default(),
             errand: RefCell::default(),
         }
     }
 
+    /// Tells that there is a graphics card. Once that has a picture its pixels are let go here, and
+    /// of what is kept only the file stays, a tenth of them. Rune leaves such a texture where it is
+    /// for as long as the picture is kept, seen or not. Should the card lose it, it is made from the
+    /// file again, which takes a few frames.
+    ///
+    /// That is for pictures with a texture to themselves. Those that share one keep their pixels:
+    /// see `limits`.
+    ///
+    /// Without a card the window may be painted from the pixels at any time.
+    #[must_use]
+    pub fn on_card(mut self) -> Self {
+        self.drawn = self.drawn.with_gpu_only(true);
+        self
+    }
+
     /// The picture at `address` for a square of `points` on a screen of `scale`.
     pub fn get(&self, address: &str, points: f32, scale: f32) -> Picture {
         let picture = self.once(address, points, scale);
-        self.keep(&picture, points, scale);
+        self.keep(&picture, points, scale, false);
+        picture
+    }
+
+    /// The same for the song that is on, and for whatever else is not only drawn. Its pixels stay
+    /// here: the colours of the window are read from them, and the small window shows it as well and
+    /// would have to decode it again first.
+    pub fn song(&self, address: &str, points: f32, scale: f32) -> Picture {
+        let picture = self.ask(address, points, scale, false, true);
+        self.keep(&picture, points, scale, false);
         picture
     }
 
@@ -245,8 +283,8 @@ impl Covers {
     /// shows itself, so nothing is built again when the picture arrives: down a long list hundreds
     /// do, and each time would cost more than the frame it falls in.
     pub fn quiet(&self, address: &str, points: f32, scale: f32) -> Picture {
-        let picture = self.ask(address, points, scale, false);
-        self.keep(&picture, points, scale);
+        let picture = self.ask(address, points, scale, true, false);
+        self.keep(&picture, points, scale, true);
         picture
     }
 
@@ -258,7 +296,8 @@ impl Covers {
         let first: Vec<&str> = addresses.into_iter().take(AHEAD).collect();
         // Rune loads the newest first, so that a list that is scrolled fast shows what it stops at.
         for address in first.into_iter().rev() {
-            self.keep(&self.request(address, points, scale), points, scale);
+            let image = self.request(address, points, scale, true);
+            self.keep(&image, points, scale, true);
         }
     }
 
@@ -295,15 +334,18 @@ impl Covers {
             });
     }
 
-    fn keep(&self, image: &Image, points: f32, scale: f32) {
+    fn keep(&self, image: &Image, points: f32, scale: f32, quiet: bool) {
         let mut recent = self.recent.borrow_mut();
-        if let Some(at) = recent.iter().position(|kept| kept.image.id() == image.id()) {
-            recent.remove(at);
-        }
+        let known = recent.iter().position(|kept| kept.image.id() == image.id());
+        let known = known.and_then(|at| recent.remove(at));
+        // Somebody who asked for it by name still does.
+        let quiet = quiet && known.is_none_or(|known| known.quiet);
         if image.error().is_none() {
             let large = points > LISTED;
-            if large && recent.iter().filter(|kept| kept.large).count() == RECENT_LARGE {
-                let oldest = recent.iter().position(|kept| kept.large);
+            let alike = |kept: &Kept| kept.large && kept.quiet == quiet;
+            let most = if quiet { QUIET_LARGE } else { RECENT_LARGE };
+            if large && recent.iter().filter(|kept| alike(kept)).count() >= most {
+                let oldest = recent.iter().position(alike);
                 oldest.and_then(|at| recent.remove(at));
             }
             let bytes = 4 * (side(bucket(points), scale) as usize).pow(2);
@@ -317,6 +359,7 @@ impl Covers {
             recent.push_back(Kept {
                 image: image.clone(),
                 large,
+                quiet,
                 bytes,
             });
         }
@@ -324,29 +367,82 @@ impl Covers {
 
     /// The same without keeping it any longer than it is drawn, for one as large as the window.
     pub fn once(&self, address: &str, points: f32, scale: f32) -> Picture {
-        self.ask(address, points, scale, true)
+        self.ask(address, points, scale, true, true)
     }
 
-    fn ask(&self, address: &str, points: f32, scale: f32, told: bool) -> Picture {
-        let image = self.request(address, points, scale);
+    /// What reads the picture at `address`, for a thread that makes something else of it: its width
+    /// and height, at most `side` pixels either way, and its pixels as RGBA. It blocks, and nothing
+    /// is kept or shown. `None` if there is no such picture.
+    pub fn reader(
+        &self,
+        address: &str,
+        side: u16,
+    ) -> impl FnOnce() -> Option<(u32, u32, Vec<u8>)> + Send + use<> {
+        let (fetch, address) = (Arc::clone(&self.fetch), address.to_owned());
+        let most = usize::try_from(self.cache.default_limits().max_encoded_bytes());
+        move || {
+            let file = fetch(&address, side.into(), most.unwrap_or(usize::MAX)).ok()?;
+            let cache = ImageCache::new(Arc::new(|| {}));
+            let image = cache.load_scaled(file, side.into(), 1.0);
+            image.wait().ok()?;
+            image.to_rgba()
+        }
+    }
+
+    fn ask(&self, address: &str, points: f32, scale: f32, drawn: bool, told: bool) -> Picture {
+        let image = self.request(address, points, scale, drawn);
         let (here, seen) = self.look(&image, bucket(points), told);
         Picture { image, here, seen }
     }
 
-    fn request(&self, address: &str, points: f32, scale: f32) -> Image {
+    /// How a picture that is only drawn is kept, and whether it is sent to the card by itself.
+    ///
+    /// Rune puts small pictures on textures that several share. When it has to fill one of those
+    /// again, as it does when the window goes from the processor to the card shortly after it opened,
+    /// it needs the pixels of all that are on it. Those it let go it reads again one after the other,
+    /// and lets each go as soon as it is there, so they are never there together: the covers of the
+    /// page blink, and four cores are busy with it, until somebody leaves the page.
+    ///
+    /// So a picture lets its pixels go only if it never shares a texture: it is too large for that,
+    /// or it is sent ahead of its first frame. What was asked for before there was a card keeps them
+    /// for good, or the same picture would be loaded twice and be gone from the page in between.
+    fn limits(&self, key: [u8; 32], points: f32, pixels: u32) -> (ImageLimits, bool) {
+        if !self.drawn.gpu_only() || pixels > SHARED {
+            return (self.drawn, false);
+        }
+        let mut begun = self.begun.borrow_mut();
+        let one = (key, pixels);
+        if points > IN_FRAME && !begun.contains(&one) {
+            if matches!(*self.card.borrow(), Card::Found) {
+                return (self.drawn, true);
+            }
+            begun.insert(one);
+        }
+        (ImageLimits::new(), false)
+    }
+
+    fn request(&self, address: &str, points: f32, scale: f32, drawn: bool) -> Image {
         let points = bucket(points);
         let pixels = side(points, scale);
-        let most = usize::try_from(self.cache.default_limits().max_encoded_bytes());
-        let most = most.unwrap_or(usize::MAX);
+        let key = key(address);
+        let (limits, alone) = if drawn {
+            self.limits(key, points, pixels)
+        } else {
+            (ImageLimits::new(), false)
+        };
+        let most = usize::try_from(limits.max_encoded_bytes()).unwrap_or(usize::MAX);
         let file = Arc::new(Wanted::new(address, pixels, most, &self.fetch));
         // A picture that was asked for before lets go of this at once.
         let wanted = Arc::downgrade(&file);
-        let image = self
-            .cache
-            .fetch_keyed_scaled(key(address), points, scale, move |_| {
-                file.file().map_err(ImageError)
-            });
+        let image =
+            self.cache
+                .fetch_keyed_scaled_with_limits(key, points, scale, limits, move |_| {
+                    file.file().map_err(ImageError)
+                });
         self.early.begin(&wanted);
+        if alone && !image.is_resident() {
+            image.warm();
+        }
         image
     }
 

@@ -171,7 +171,10 @@ impl Selection {
         let line = || rune::row().size(total, thickness);
         let place = |cell: &Cell| {
             let room = rune::row().size(cell.length, thickness);
-            room.items_center().justify_center()
+            // One less goes with the bar, or it would fade outside the shorter one.
+            room.items_center()
+                .justify_center()
+                .transition(rune::Transition::none())
         };
         let short = self
             .cells

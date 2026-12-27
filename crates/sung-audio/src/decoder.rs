@@ -29,6 +29,13 @@ pub(crate) const PREBUFFER: usize = RATE as usize / 5 * CHANNELS;
 const LONGEST_TAIL: Duration = Duration::from_secs(12);
 /// Bytes in a frame of 32-bit floats.
 const FRAME: usize = 4 * CHANNELS;
+/// How much of it is taken at once while a song plays: 0.7 s. The decoder writes 8 KiB at a time,
+/// and who waits for each piece is woken with it, as is the decoder: 90 times for a second of sound.
+const PIECE: usize = 256 * 1024;
+/// How long the decoder gets to fill that. It needs a fifth of it.
+const COLLECT: Duration = Duration::from_millis(20);
+/// With fewer samples than this in the ring no time is lost: 2 s.
+const URGENT: usize = AHEAD / 4;
 /// The threads here only copy.
 const STACK: usize = 256 * 1024;
 /// How long a decoder that closed its output may take to end. Then it is stopped.
@@ -271,7 +278,7 @@ impl Job {
                     .as_chunks::<4>()
                     .0
                     .iter()
-                    .map(|sample| f32::from_le_bytes(*sample)),
+                    .map(|sample| sane(f32::from_le_bytes(*sample))),
             );
             bytes.copy_within(usable..have, 0);
             kept = have - usable;
@@ -291,14 +298,31 @@ impl Job {
                 told = true;
                 self.tell(Progress::Ready);
             }
+            // Nothing more was there, and nobody is in need of it.
+            if have < bytes.len() && ring.buffer().capacity() - ring.slots() >= URGENT {
+                thread::park_timeout(COLLECT);
+            }
         }
+    }
+}
+
+/// So many times full scale is the most a sample may be. A song that is louder than that is noise.
+const LOUDEST: f32 = 64.0;
+
+/// A sample as it was, or silence for what is no number: a file may hold that, and a filter that has
+/// seen one gives nothing else from then on.
+fn sane(sample: f32) -> f32 {
+    if sample.is_finite() {
+        sample.clamp(-LOUDEST, LOUDEST)
+    } else {
+        0.0
     }
 }
 
 /// The decoder of a whole file, or of one that is fed to it if there is no path. The same words make
 /// the same samples each time.
 pub(crate) fn program(path: Option<&Path>, start: Duration, pace: Pace) -> Program {
-    let mut program = Program::new(PROGRAM).args([
+    let mut program = Program::new(PROGRAM).with_room(PIECE).args([
         "-nostdin",
         "-v",
         "error",
@@ -384,7 +408,74 @@ fn feed_pipe(feed: &Feed, mut pipe: ChildStdin, stop: &AtomicBool) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
+
+    #[test]
+    fn sound_is_taken_in_large_pieces_once_there_is_enough() {
+        // Six seconds, in pieces as small as the decoder's, one each millisecond. The program does
+        // not wait for the reader, so what was written since the last read lies there.
+        const WRITES: usize = 6 * RATE as usize * FRAME / Slow::PIECE;
+        let (inbox, _messages) = std::sync::mpsc::channel();
+        let job = Job {
+            id: 1,
+            input: Input::File("song".into()),
+            start: Duration::ZERO,
+            pace: Pace::default(),
+            whole: Arc::default(),
+            stop: Arc::default(),
+            post: Post::new(inbox, thread::current(), Arc::default()),
+            held: 0,
+        };
+        let (mut producer, ring) = RingBuffer::new(AHEAD);
+        let mut slow = Slow {
+            begin: Instant::now(),
+            left: WRITES,
+            taken: 0,
+            reads: 0,
+        };
+        let made = job.pump(&mut slow, &mut producer).unwrap();
+        assert_eq!(usize::try_from(made).unwrap(), WRITES * Slow::PIECE / FRAME);
+        assert_eq!(ring.slots(), WRITES * Slow::PIECE / 4);
+        // The first two seconds may take one for each piece. The other four come twenty at a time,
+        // which is four times what is read at once.
+        let most = WRITES / 3 + WRITES * 2 / 3 / 20 * 4 + 10;
+        assert!(slow.reads <= most, "{} reads, {most} at most", slow.reads);
+    }
+
+    /// Has one piece more to read each millisecond, until there are none left.
+    struct Slow {
+        begin: Instant,
+        left: usize,
+        taken: usize,
+        reads: usize,
+    }
+
+    impl Slow {
+        const PIECE: usize = 8192;
+    }
+
+    impl Read for Slow {
+        fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+            self.reads += 1;
+            if self.left == 0 {
+                return Ok(0);
+            }
+            let written = loop {
+                let written = usize::try_from(self.begin.elapsed().as_millis()).unwrap();
+                if written > self.taken {
+                    break written - self.taken;
+                }
+                thread::park_timeout(Duration::from_millis(1));
+            };
+            let pieces = written.min(self.left).min(into.len() / Self::PIECE);
+            self.left -= pieces;
+            self.taken += pieces;
+            into[..pieces * Self::PIECE].fill(0);
+            Ok(pieces * Self::PIECE)
+        }
+    }
 
     #[test]
     fn a_decoder_that_is_slow_to_go_did_nothing_wrong() {

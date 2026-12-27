@@ -16,21 +16,26 @@ use sung_model::{
     AlbumRef, Art, ArtistRef, Collection, CollectionId, CollectionKind, Source, Track, TrackId,
 };
 
+use crate::Video;
 use crate::lean::{at, list, text, whole};
 use crate::site::Trouble;
 
 /// A row of a list, with columns.
-const WIDE: &str = "musicResponsiveListItemRenderer";
+pub(crate) const WIDE: &str = "musicResponsiveListItemRenderer";
 /// A picture with words under it.
 const TILE: &str = "musicTwoRowItemRenderer";
 const COLUMN: &str = "musicResponsiveListItemFlexColumnRenderer/text/runs";
 /// The button that plays a row, over its picture.
 const PLAYS: &str = "overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/\
                      playNavigationEndpoint/watchEndpoint/videoId";
-const LEADS: &str = "navigationEndpoint/browseEndpoint/browseId";
-const PICTURES: &str = "thumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
+/// What kind of film it plays, beside that.
+const FILM: &str = "overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/\
+                    playNavigationEndpoint/watchEndpoint/watchEndpointMusicSupportedConfigs/\
+                    watchEndpointMusicConfig/musicVideoType";
+pub(crate) const LEADS: &str = "navigationEndpoint/browseEndpoint/browseId";
+pub(crate) const PICTURES: &str = "thumbnail/musicThumbnailRenderer/thumbnail/thumbnails";
 /// What stands between two things in a line of words.
-const DOT: &str = " \u{2022} ";
+pub(crate) const DOT: &str = " \u{2022} ";
 
 /// What becomes of the rows of a list. One that makes no sense is left out. If there are some and
 /// none does, it is this program that does not know the site any more, and "nothing found" would
@@ -148,7 +153,7 @@ fn is_explicit(row: &Value, badges: &str) -> bool {
 }
 
 /// The words in a column of a wide row.
-fn column(row: &Value, number: usize) -> &[Value] {
+pub(crate) fn column(row: &Value, number: usize) -> &[Value] {
     let column = list(row, "flexColumns").get(number);
     column.map_or(&[], |column| list(column, COLUMN))
 }
@@ -190,6 +195,17 @@ pub(crate) fn found_song(item: &Value, is_mixed: bool) -> Option<Track> {
         duration: line.duration,
         art: art(row, PICTURES),
         explicit: is_explicit(row, "badges"),
+    })
+}
+
+/// A video in a list of them, and whether it is the one that was made for its song. Others are of
+/// a concert, or somebody's own with a picture that stands still.
+pub(crate) fn found_video(item: &Value) -> Option<Video> {
+    let track = found_song(item, false)?;
+    let kind = item.get(WIDE).and_then(|row| text(row, FILM));
+    Some(Video {
+        track,
+        is_official: kind == Some("MUSIC_VIDEO_TYPE_OMV"),
     })
 }
 
@@ -237,6 +253,16 @@ pub(crate) fn listed_song(item: &Value, album: Option<&AlbumRow<'_>>) -> Option<
         art: picture,
         explicit: is_explicit(row, "badges"),
     })
+}
+
+/// The song of such a row, and how often it was played if the row says so.
+pub(crate) fn plays(item: &Value) -> Option<(TrackId, Arc<str>)> {
+    let row = item.get(WIDE)?;
+    let id = text(row, PLAYS)?;
+    let columns = (1..list(row, "flexColumns").len()).flat_map(|number| column(row, number));
+    let mut said = columns.filter_map(|run| text(run, "text"));
+    let count = said.find(|text| is_count(text) && text.contains("play"))?;
+    Some((TrackId(id.into()), count.into()))
 }
 
 /// What an album says about all of its songs.

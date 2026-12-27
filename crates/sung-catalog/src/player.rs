@@ -1,4 +1,4 @@
-//! Where a song's sound is, asked of the site itself.
+//! Where a song's sound is, and the pictures of a video, asked of the site itself.
 //!
 //! Two requests, the same that `yt-dlp` sends on its quick way: the page of the song, and then what
 //! the site tells one of its own players about it, the one that is given plain addresses. The page
@@ -18,6 +18,7 @@
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
@@ -26,7 +27,7 @@ use serde_json::{Value, json};
 use sung_net::{Arriving, Cancel, Client, Limits, Method, Question};
 
 use crate::threads::Threads;
-use crate::{Sound, Want, wire};
+use crate::{Pictures, Sound, Want, wire};
 
 /// Where the site is.
 pub const SITE: &str = "https://www.youtube.com";
@@ -158,11 +159,32 @@ impl Site {
 
     /// Finds the sound of a song. Blocks for as long as the site takes, or until `cancel`.
     pub(crate) fn find(&self, video: &str, want: Want, cancel: &Cancel) -> Result<Sound, Miss> {
+        let _lane = self.lane(cancel)?;
+        let (answer, how) = self.look_up(video, cancel)?;
+        let mut sound = read(&answer, video, want)?;
+        sound.how = how;
+        Ok(sound)
+    }
+
+    /// Finds the pictures of a video, `None` if it has none that are of use. It takes no place among
+    /// those who look for songs: nobody should wait for one because of a video.
+    pub(crate) fn pictures(
+        &self,
+        video: &str,
+        tall: u32,
+        cancel: &Cancel,
+    ) -> Result<Option<Pictures>, Miss> {
+        let (answer, _) = self.look_up(video, cancel)?;
+        let (length, offers) = offers(&answer, video)?;
+        Ok(choose_pictures(&offers, tall).and_then(|offer| offer.pictures(length)))
+    }
+
+    /// Asks the site about a video. Returns what it told the player, and how that went.
+    fn look_up(&self, video: &str, cancel: &Cancel) -> Result<(Vec<u8>, String), Miss> {
         let is_name = |byte: u8| byte.is_ascii_alphanumeric() || b"-_".contains(&byte);
         if video.is_empty() || !video.bytes().all(is_name) {
             return Err(Miss::Strange);
         }
-        let _lane = self.lane(cancel)?;
         let begun = Instant::now();
         let page = format!(
             "{}/watch?v={video}&bpctr=9999999999&has_verified=1",
@@ -197,8 +219,7 @@ impl Site {
         let question = Method::Post(question.as_bytes());
         let (_, mut answer) = self.ask(&url, &headers, question, cancel)?;
         while answer.goes_on(cancel)? {}
-        let mut sound = read(&answer.reply.body, video, want)?;
-        sound.how = format!(
+        let how = format!(
             "page by {:.2} s, found by {:.2} s",
             paged.as_secs_f32(),
             begun.elapsed().as_secs_f32()
@@ -210,7 +231,7 @@ impl Site {
                 *now = Session::new(session + 1);
             }
         }
-        Ok(sound)
+        Ok((answer.reply.body, how))
     }
 
     /// The next song is asked for as somebody the site has not seen.
@@ -373,6 +394,25 @@ struct Offer {
     kind: Option<String>,
     drm_families: Option<Value>,
     loudness_db: Option<f32>,
+    width: u32,
+    height: u32,
+    fps: u32,
+    init_range: Option<Bytes>,
+    index_range: Option<Bytes>,
+}
+
+/// From a byte of a file to another one, as the site writes it.
+#[derive(Debug, Deserialize)]
+struct Bytes {
+    start: String,
+    end: String,
+}
+
+impl Bytes {
+    fn range(&self) -> Option<RangeInclusive<u64>> {
+        let (start, end) = (self.start.parse().ok()?, self.end.parse().ok()?);
+        (start <= end).then_some(start..=end)
+    }
 }
 
 /// The language of an offer, where there are several.
@@ -384,15 +424,14 @@ struct Voice {
 }
 
 impl Offer {
-    /// Whether it is sound that can be fetched from its address as one file. An address with the
-    /// parameter `n` holds a riddle and is slow until that is solved, which is for `yt-dlp`.
+    /// Whether it can be fetched from its address as one file. An address with the parameter `n`
+    /// holds a riddle and is slow until that is solved, which is for `yt-dlp`.
     fn is_plain(&self) -> bool {
         let is_open = |url: &String| {
             let mut parameters = url.split(['?', '&']).skip(1);
             url.starts_with("http") && parameters.all(|one| !one.starts_with("n="))
         };
-        self.mime_type.starts_with("audio/")
-            && self.url.as_ref().is_some_and(is_open)
+        self.url.as_ref().is_some_and(is_open)
             && self.target_duration_sec.is_none()
             && self.kind.as_deref() != Some("FORMAT_STREAM_TYPE_OTF")
             && self.drm_families.is_none()
@@ -401,6 +440,24 @@ impl Offer {
     fn is(&self, container: &str) -> bool {
         let kind = self.mime_type.split(';').next().unwrap_or_default();
         kind.trim_end().strip_prefix("audio/") == Some(container)
+    }
+
+    fn is_sound(&self) -> bool {
+        self.mime_type.starts_with("audio/")
+    }
+
+    /// It as pictures of a video that is so long.
+    fn pictures(&self, length: Option<Duration>) -> Option<Pictures> {
+        Some(Pictures {
+            url: self.url.clone()?,
+            headers: headers(),
+            duration: length,
+            head: self.init_range.as_ref()?.range()?,
+            index: self.index_range.as_ref()?.range()?,
+            width: self.width,
+            height: self.height,
+            rate: self.fps,
+        })
     }
 
     /// Bits per second.
@@ -461,7 +518,7 @@ fn choose(offers: &[Offer], want: Want, length: Option<Duration>) -> Option<&Off
     const SAVING: f64 = 80_000.0;
     offers
         .iter()
-        .filter(|offer| offer.is_plain())
+        .filter(|offer| offer.is_sound() && offer.is_plain())
         .min_by_key(|offer| {
             let is_too_large = want.saver && offer.rate() > SAVING;
             let place = match (offer.is("webm"), offer.is("mp4")) {
@@ -475,8 +532,33 @@ fn choose(offers: &[Offer], want: Want, length: Option<Duration>) -> Option<&Off
         })
 }
 
-/// Reads what the site told the player about a song.
-fn read(answer: &[u8], video: &str, want: Want) -> Result<Sound, Miss> {
+/// The best of the pictures with at most `tall` lines: the largest, no more a second than are
+/// shown, and in the older of two forms, which has twice the bytes and is read with half the work.
+/// Only an MP4 has an index that is read here. A film that stands on its end is as large as one that
+/// lies.
+fn choose_pictures(offers: &[Offer], tall: u32) -> Option<&Offer> {
+    let lines = |offer: &Offer| offer.width.min(offer.height);
+    let is_film = |offer: &&Offer| {
+        offer.mime_type.starts_with("video/mp4")
+            && offer.is_plain()
+            && (1..=tall).contains(&lines(offer))
+    };
+    offers.iter().filter(is_film).max_by_key(|offer| {
+        let is_calm = offer.fps <= 30;
+        (lines(offer), is_calm, offer.mime_type.contains("avc1"))
+    })
+}
+
+/// What a file is asked for with.
+fn headers() -> Vec<(String, String)> {
+    let mut headers = vec![("User-Agent", BROWSER)];
+    headers.extend(MANNERS);
+    let own = |(name, value): (&str, &str)| (name.to_owned(), value.to_owned());
+    headers.into_iter().map(own).collect()
+}
+
+/// Reads what the site told the player about a video: how long it is, and all of its forms.
+fn offers(answer: &[u8], video: &str) -> Result<(Option<Duration>, Vec<Offer>), Miss> {
     let answer: Answer = serde_json::from_slice(answer).map_err(|_| Miss::Strange)?;
     if answer.playability_status.status != "OK" {
         return Err(Miss::Refused);
@@ -488,23 +570,24 @@ fn read(answer: &[u8], video: &str, want: Want) -> Result<Sound, Miss> {
     }
     let length = about.length_seconds;
     let length = length.and_then(|seconds| wire::length(seconds.parse().ok()));
-    let offers: Vec<Offer> = answer
+    let offers = answer
         .streaming_data
         .into_iter()
         .flat_map(|streams| streams.adaptive_formats)
         // One of another shape costs only itself.
         .filter_map(|offer| serde_json::from_value(offer).ok())
         .collect();
+    Ok((length, offers))
+}
+
+/// The sound of a song, of what the site told the player about it.
+fn read(answer: &[u8], video: &str, want: Want) -> Result<Sound, Miss> {
+    let (length, offers) = offers(answer, video)?;
     let chosen = choose(&offers, want, length).ok_or(Miss::Strange)?;
-    let mut headers = vec![("User-Agent", BROWSER)];
-    headers.extend(MANNERS);
-    let headers = headers.into_iter();
     let above_zero = offers.iter().find_map(|offer| offer.loudness_db);
     Ok(Sound {
         url: chosen.url.clone().unwrap_or_default(),
-        headers: headers
-            .map(|(name, value)| (name.to_owned(), value.to_owned()))
-            .collect(),
+        headers: headers(),
         duration: length,
         loudness: above_zero
             .map(|above| above + LOUDNESS_OF_ZERO)

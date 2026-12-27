@@ -6,6 +6,7 @@ use rune::TextEdit;
 use sung_model::{
     Loadable, More, PageBody, PageRequest, SearchFilter, SearchResults, Snapshot, Source, Target,
 };
+use sung_theme::metrics;
 
 /// How long typing has to stop before a search starts, in seconds. A search for everything online
 /// has no use for it: it shows what the letters are likely to become, and knows by itself when to
@@ -13,13 +14,14 @@ use sung_model::{
 pub(crate) const PAUSE: f64 = 0.25;
 
 /// The kinds of result of a search.
-const FILTERS: [(SearchFilter, &str); 6] = [
+const FILTERS: [(SearchFilter, &str); 7] = [
     (SearchFilter::All, "All"),
     (SearchFilter::Songs, "Songs"),
     (SearchFilter::Albums, "Albums"),
     (SearchFilter::Artists, "Artists"),
     (SearchFilter::Playlists, "Playlists"),
     (SearchFilter::Videos, "Videos"),
+    (SearchFilter::Podcasts, "Podcasts"),
 ];
 
 /// The state of the search page.
@@ -79,12 +81,28 @@ impl Search {
         true
     }
 
-    /// The kinds of result there are where it looks. Only the online catalogue has videos.
+    /// The kinds of result there are where it looks. Only the online catalogue has the last two.
     pub(crate) fn filters(&self) -> &'static [(SearchFilter, &'static str)] {
-        let has_videos = self.source == Source::YouTube;
-        FILTERS
-            .get(..FILTERS.len() - usize::from(!has_videos))
-            .unwrap_or(&FILTERS)
+        let missing = if self.source == Source::YouTube { 0 } else { 2 };
+        FILTERS.get(..FILTERS.len() - missing).unwrap_or(&FILTERS)
+    }
+
+    /// Those that can be hit where there is so much room for them. In the narrowest window that is
+    /// one less: podcasts, or videos while podcasts are shown.
+    pub(crate) fn filters_in(&self, room: f32) -> Vec<(SearchFilter, &'static str)> {
+        let mut filters = self.filters().to_vec();
+        #[expect(clippy::cast_precision_loss, reason = "a handful")]
+        let needed = filters.len() as f32 * metrics::TARGET;
+        if needed > room {
+            let last = filters.len() - 1;
+            let away = if self.filter == SearchFilter::Podcasts {
+                last.saturating_sub(1)
+            } else {
+                last
+            };
+            filters.remove(away);
+        }
+        filters
     }
 
     /// Looks in another place for the same words.
@@ -158,6 +176,7 @@ impl Search {
         let shown = self.shown.as_ref().and_then(|shown| now.page(shown));
         let waiting = match (arrived, shown) {
             (None | Some(Loadable::Loading), _) => true,
+            (Some(Loadable::Ready(PageBody::Search(new))), _) if new.is_awaited() => true,
             (
                 Some(Loadable::Ready(PageBody::Search(new))),
                 Some(Loadable::Ready(PageBody::Search(old))),
@@ -176,6 +195,17 @@ impl Search {
     /// The results to show.
     pub(crate) fn shown(&self) -> Option<&PageRequest> {
         self.shown.as_ref()
+    }
+
+    /// What the letters are likely to become. Until that is known of the last one, those of the
+    /// letters before it stay.
+    pub(crate) fn words(&self, now: &Snapshot) -> Arc<[Arc<str>]> {
+        let requests = [&self.asked, &self.shown].into_iter().flatten();
+        let found = requests.filter_map(|request| match now.page(request) {
+            Some(Loadable::Ready(PageBody::Search(found))) => Some(Arc::clone(&found.words)),
+            _ => None,
+        });
+        found.take(1).next().unwrap_or_default()
     }
 
     /// How many results are on screen, once they are those of what was typed.

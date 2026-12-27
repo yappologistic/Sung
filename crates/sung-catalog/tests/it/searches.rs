@@ -315,6 +315,70 @@ fn connections_are_kept_and_a_closed_one_costs_no_answer() {
     look(10);
 }
 
+/// What the site thinks is meant, what was typed among it.
+const MEANT: [&str; 10] = [
+    "words",
+    "Words",
+    "words of love",
+    "words fail",
+    "words on a wire",
+    "wordsmith",
+    "words and wine",
+    "words for snow",
+    "words for rain",
+    "words for wind",
+];
+
+/// What may be meant is there with the letters, also where the site knows no best match, and says
+/// nothing that is typed already.
+#[test]
+fn likely_words_are_there_before_anything_is_found() {
+    let odd = |ask: &Ask| match &*ask.name {
+        "hint words" => Reply::Json(hint(&MEANT, None)),
+        _ => miles(ask),
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let site = Site::new(odd);
+    let catalog = open_at(&site, dir.path(), None);
+    let parts = type_in(&catalog, "words");
+    let first = next(&parts).what;
+    assert!(first.is_awaited());
+    let offered: Vec<&str> = first.words.iter().map(|words| &**words).collect();
+    assert_eq!(
+        offered,
+        MEANT[2..8],
+        "not what was typed, and no more than six"
+    );
+    let mut last = first.clone();
+    while last.more == More::Coming {
+        last = next(&parts).what;
+    }
+    assert!(!last.is_awaited());
+    assert_eq!(last.words, first.words, "they stay");
+}
+
+/// The first letter finds the way open, and asks for no more of it.
+#[test]
+fn the_connections_are_open_before_the_first_letter() {
+    let dir = tempfile::tempdir().unwrap();
+    let site = Site::new(miles);
+    let catalog = open_at(&site, dir.path(), None);
+    // A connection whose greeting is answered already is there for the next one to use.
+    site.hold("greet");
+    catalog.expect_search();
+    catalog.expect_search();
+    let begun = Instant::now();
+    while site.connections() < 6 {
+        assert!(begun.elapsed() < PATIENCE, "{} came", site.connections());
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+    site.let_go("greet");
+    assert_eq!(site.take(), [""; 0], "nothing is asked yet");
+    let parts = type_in(&catalog, "miles");
+    while next(&parts).what.more == More::Coming {}
+    assert!(site.connections() <= 8, "{}", site.connections());
+}
+
 #[test]
 fn an_answer_that_is_not_understood_is_asked_of_the_helper() {
     let odd = |ask: &Ask| match &*ask.name {

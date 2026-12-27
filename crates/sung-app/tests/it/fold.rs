@@ -8,11 +8,7 @@ fn widths() -> impl Iterator<Item = f32> {
 }
 
 fn seek_width(seek: f32) -> f32 {
-    if seek > 0.0 {
-        SEEK_GAP + seek + 2.0 * 40.0
-    } else {
-        0.0
-    }
+    if seek > 0.0 { SEEK_GAP + seek } else { 0.0 }
 }
 
 #[test]

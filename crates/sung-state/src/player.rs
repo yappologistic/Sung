@@ -13,17 +13,24 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant, SystemTime};
 
-use sung_audio::{Audio, Beginning, Error as AudioError, Event, Input, Opening, Pace, Song};
+use sung_audio::{
+    Audio, Beginning, Error as AudioError, Event, Input, Opening, Pace, Route, Shape, Song,
+};
 use sung_catalog::Sound;
 use sung_cider::{Event as Afar, Remote};
-use sung_model::{Clock, Device, Origin, Problem, QueueItem, Source, Status, Track, TrackId};
-use sung_store::Play;
+use sung_model::{
+    Clock, Device, Loudness, Origin, Outlet, Problem, QueueItem, Settings, Source, Status, Track,
+    TrackId,
+};
+use sung_store::{Edges, Play};
 
+use crate::blending::{self, Blends, Join, LONGEST};
 use crate::core::Message;
 use crate::fetch::{Another, Fetch, Songs};
 use crate::levels::{Level, Levels, same_album};
 use crate::queue::Renewed;
 use crate::reporting::Telling;
+use crate::shaping;
 use crate::stages::stage;
 
 /// The next song is decoded when only this much time is left until it begins. A decoder is a
@@ -79,6 +86,8 @@ pub(crate) struct Manner {
     pub(crate) pace: Pace,
     /// For how long two songs overlap that are not of one album. Zero is never.
     pub(crate) overlap: Duration,
+    /// They are joined as they end and begin instead.
+    pub(crate) by_ear: bool,
 }
 
 /// The first moments of a song.
@@ -187,16 +196,17 @@ impl Take {
 }
 
 impl Manner {
-    fn song(self, take: &Take, input: Input, gain: f32, overlap: Duration) -> Song {
+    fn song(self, take: &Take, input: Input, gain: f32, join: Join) -> Song {
         Song {
             key: take.key,
             input,
             start: take.start,
             gain,
             pace: self.pace,
-            overlap,
+            overlap: join.overlap,
+            blend: join.blend,
             // Whatever follows, and whether that may overlap, is not known yet.
-            tail: self.overlap,
+            tail: if self.by_ear { LONGEST } else { self.overlap },
             beginning: match &take.beginning {
                 Start::Held(beginning) => Some(beginning.clone()),
                 Start::Unknown | Start::Unheld => None,
@@ -205,6 +215,10 @@ impl Manner {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is something of its own that is so or not"
+)]
 #[derive(Debug)]
 pub(crate) struct Player {
     /// First, so that dropping the player ends the downloads before `songs` waits for them.
@@ -223,6 +237,7 @@ pub(crate) struct Player {
     remote_busy: bool,
     songs: Songs,
     levels: Levels,
+    blends: Blends,
     /// What follows, as the queue says.
     following: Option<Following>,
     /// Where somebody may go instead, the likeliest first.
@@ -235,6 +250,14 @@ pub(crate) struct Player {
     status: Status,
     clock: Clock,
     devices: Arc<[Device]>,
+    /// Where sound goes when nothing is chosen, and which outputs are at somebody's ears.
+    route: Route,
+    /// The one in use.
+    outlet: Arc<Outlet>,
+    /// What is done to the sound.
+    shape: Shape,
+    /// The current song has the same on both sides, as far as that was looked for.
+    mono: bool,
     last_key: u64,
     /// Songs the sound engine has not said to be over: at most a few, because it says so for each.
     heard: HashMap<u64, (Arc<Track>, SystemTime)>,
@@ -244,7 +267,13 @@ pub(crate) struct Player {
 }
 
 impl Player {
-    pub(crate) fn new(audio: Audio, songs: Songs, levels: Levels, inbox: Sender<Message>) -> Self {
+    pub(crate) fn new(
+        audio: Audio,
+        songs: Songs,
+        levels: Levels,
+        blends: Blends,
+        inbox: Sender<Message>,
+    ) -> Self {
         audio.list_devices();
         Self {
             audio,
@@ -252,6 +281,7 @@ impl Player {
             remote_busy: false,
             songs,
             levels,
+            blends,
             now: None,
             next: None,
             stock: Vec::new(),
@@ -264,6 +294,10 @@ impl Player {
             status: Status::Idle,
             clock: stopped(Duration::ZERO),
             devices: Arc::default(),
+            route: Route::default(),
+            outlet: Arc::new(shaping::outlet(None, &[], &Route::default())),
+            shape: Shape::default(),
+            mono: false,
             last_key: 0,
             heard: HashMap::new(),
             outcomes: VecDeque::new(),
@@ -345,6 +379,29 @@ impl Player {
 
     pub(crate) fn devices(&self) -> &Arc<[Device]> {
         &self.devices
+    }
+
+    pub(crate) fn outlet(&self) -> &Arc<Outlet> {
+        &self.outlet
+    }
+
+    /// Whether the current song is known to have nothing in its middle alone.
+    pub(crate) fn is_mono(&self) -> bool {
+        self.mono && !self.is_afar()
+    }
+
+    /// Finds out which output is in use and makes the sound as it was chosen for that one.
+    pub(crate) fn suit(&mut self, settings: &Settings) {
+        let outlet = shaping::outlet(settings.output.as_deref(), &self.devices, &self.route);
+        if *self.outlet != outlet {
+            self.outlet = Arc::new(outlet);
+        }
+        let shape = shaping::shape(settings, settings.sound.fitted(&self.outlet.key));
+        if self.shape != shape {
+            self.shape = shape;
+            self.mono &= shape.singer > 0.0;
+            self.audio.shape(shape);
+        }
     }
 
     /// The current song, with its length if that was found out since.
@@ -605,6 +662,9 @@ impl Player {
             self.audio.pace(manner.pace, self.position());
         }
         self.unprepare();
+        if self.blends.set_wanted(manner.by_ear) {
+            self.measure_all();
+        }
         if before.pace != manner.pace {
             self.opening = None;
             for take in self.takes_mut() {
@@ -811,7 +871,7 @@ impl Player {
         };
         let gain = self.levels.factor(&mut take.level);
         self.audio
-            .load(self.manner.song(take, input, gain, Duration::ZERO));
+            .load(self.manner.song(take, input, gain, Join::default()));
         let key = take.key;
         self.let_go();
         self.measure(key);
@@ -830,23 +890,38 @@ impl Player {
         };
         let id = take.track.id.clone();
         if let Some(path) = path {
-            self.levels.measure(&id, path);
+            self.levels.measure(&id, path.clone());
+            self.blends.measure(&id, path);
         }
     }
 
-    /// Plays every song equally loud from now on, or as it is. Asked for, this is heard at once.
-    pub(crate) fn set_even(&mut self, even: bool) {
-        if !self.levels.set_even(even) {
+    /// It was found out how a song begins and ends, or could not be. The next one is told its join
+    /// anew if it is not heard yet.
+    pub(crate) fn looked(&mut self, id: &TrackId, answer: &Result<sung_audio::Edges, AudioError>) {
+        self.blends.measured(id, answer);
+        let first = self.now.iter().chain(&self.next);
+        if first.into_iter().any(|take| take.track.id == *id) {
+            self.unprepare();
+        }
+    }
+
+    /// Plays every song as loud as this from now on, or as it is. Asked for, this is heard at once.
+    pub(crate) fn set_aim(&mut self, aim: Option<Loudness>) {
+        if !self.levels.set_aim(aim) {
             return;
         }
-        let mut keys = Vec::new();
         for take in self.now.iter_mut().chain(&mut self.next) {
             if take.loaded && !take.is_afar() {
                 let factor = self.levels.factor_again(&mut take.level);
                 self.audio.gain(take.key, factor);
             }
         }
-        keys.extend(self.takes_mut().map(|take| take.key));
+        self.measure_all();
+    }
+
+    /// Measures the songs that are here, as far as that was not done.
+    fn measure_all(&mut self) {
+        let keys: Vec<_> = self.takes_mut().map(|take| take.key).collect();
         for key in keys {
             self.measure(key);
         }
@@ -1118,6 +1193,8 @@ impl Player {
                     })
                     .collect();
             }
+            Event::Route(route) => self.route = route,
+            Event::Mono(mono) => self.mono = mono,
             Event::NoOutput(error) => {
                 self.pause();
                 self.outcomes
@@ -1338,7 +1415,7 @@ impl Player {
             None if is_here && self.following.is_some() => now.since,
             // Cider does not end a song to the sample, so nothing is to follow it that closely.
             Some(next) if !now.is_afar() && !next.loaded && next.fetch.input().is_some() => {
-                let ahead = DECODE_AHEAD + self.overlap(now, next);
+                let ahead = DECODE_AHEAD + self.join(now, next).overlap;
                 Some(left(ahead).unwrap_or(self.clock.taken))
             }
             _ => None,
@@ -1348,19 +1425,41 @@ impl Player {
 
     /// For how long the end of `now` sounds with the beginning of `next`. An album is one piece,
     /// and a song that follows by itself has a beginning that was not chosen to be missed.
-    fn overlap(&self, now: &Take, next: &Take) -> Duration {
-        let overlap = self.manner.overlap;
-        // Half of a song at least is heard alone.
-        let is_long = |take: &Take| {
-            let length = take.track.duration.unwrap_or_default();
-            self.takes(length.saturating_sub(take.start)) >= overlap * 2
-        };
-        let joins = next.origin == Origin::Autoplay || same_album(&now.track, &next.track);
+    ///
+    /// By ear nothing is missed of a beginning, so that is for all songs but those of an album.
+    fn join(&self, now: &Take, next: &Take) -> Join {
+        let by_ear = self.manner.by_ear;
         let is_afar = now.is_afar() || next.is_afar();
-        if joins || is_afar || !is_long(now) || !is_long(next) {
-            Duration::ZERO
-        } else {
-            overlap
+        let is_chosen = by_ear || next.origin != Origin::Autoplay;
+        if is_afar || !is_chosen || same_album(&now.track, &next.track) {
+            return Join::default();
+        }
+        // Half of a song at least is heard alone.
+        let half = |take: &Take| {
+            let length = take.track.duration.unwrap_or_default();
+            self.takes(length.saturating_sub(take.start)) / 2
+        };
+        let most = half(now).min(half(next));
+        if by_ear {
+            let edges = |take: &Take| {
+                let edges = self.blends.edges(&take.track.id);
+                Edges {
+                    before: self.takes(edges.before),
+                    rises: self.takes(edges.rises),
+                    fades: self.takes(edges.fades),
+                    after: self.takes(edges.after),
+                }
+            };
+            return blending::join(edges(now), edges(next), most);
+        }
+        let overlap = self.manner.overlap;
+        Join {
+            overlap: if most >= overlap {
+                overlap
+            } else {
+                Duration::ZERO
+            },
+            ..Join::default()
         }
     }
 
@@ -1379,18 +1478,18 @@ impl Player {
                     self.measure(key);
                 }
             } else if let Some(mut next) = self.next.take() {
-                let overlap = self.now.as_ref().map(|now| self.overlap(now, &next));
+                let join = self.now.as_ref().map(|now| self.join(now, &next));
                 // One that was ready while the current song was still on its way was put behind it
                 // before it was known how loud that is.
                 self.place(&mut next);
                 let input = next.fetch.input();
                 let next = self.next.insert(next);
-                let (Some(overlap), Some(input)) = (overlap, input) else {
+                let (Some(join), Some(input)) = (join, input) else {
                     return;
                 };
                 next.loaded = true;
                 let gain = self.levels.factor(&mut next.level);
-                let song = self.manner.song(next, input, gain, overlap);
+                let song = self.manner.song(next, input, gain, join);
                 self.audio.prepare(Some(song));
             } else if let Some(row) = self.following.clone() {
                 // If this fails it is said when it is its turn.

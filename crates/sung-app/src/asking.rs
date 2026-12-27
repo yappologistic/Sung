@@ -124,6 +124,18 @@ impl Asking {
         }
     }
 
+    /// Before every option goes back to the usual.
+    pub(crate) fn usual_settings() -> Self {
+        Self {
+            title: "Set everything back?".to_owned(),
+            words: "Every option and every key goes back to the usual. Your library, playlists, \
+                    likes, history, own curves, kept songs, folders, accounts, tokens and proxy \
+                    stay as they are.",
+            yes: "Set back",
+            then: Command::UsualSettings,
+        }
+    }
+
     /// Before everything that was counted is forgotten.
     pub(crate) fn statistics() -> Self {
         Self {

@@ -2,12 +2,13 @@
 
 use std::sync::{Arc, OnceLock};
 
-use rune::{AppSpec, KeyEvent, PrewarmEffects, Tx, Waker};
+use rune::{AppHandle, AppSpec, KeyEvent, PrewarmEffects, Tx, Waker};
 use rusty_glass::GlassCompositor;
 use sung_assets::{FONT, FONT_FAMILY};
+use sung_desktop::Wish;
 use sung_theme::metrics;
 
-use crate::{App, Engine, keys, mini, view};
+use crate::{App, Engine, keeping, keys, mini, view};
 
 /// The window's title.
 pub const TITLE: &str = "Sung";
@@ -18,12 +19,16 @@ pub const ID: &str = "io.github.yappologistic.sung-next";
 /// Wakes the window from another thread. The engine starts before the window does, so it is
 /// given this, which does nothing until there is a window to wake.
 #[derive(Clone, Default)]
-pub struct Bell(Arc<OnceLock<Waker>>);
+pub struct Bell {
+    waker: Arc<OnceLock<Waker>>,
+    /// The window itself, once there is one.
+    window: Arc<OnceLock<AppHandle<App>>>,
+}
 
 impl std::fmt::Debug for Bell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_tuple("Bell")
-            .field(&self.0.get().is_some())
+            .field(&self.waker.get().is_some())
             .finish()
     }
 }
@@ -31,7 +36,7 @@ impl std::fmt::Debug for Bell {
 impl Bell {
     /// Asks the window for a frame.
     pub fn ring(&self) {
-        if let Some(waker) = self.0.get() {
+        if let Some(waker) = self.waker.get() {
             waker();
         }
     }
@@ -44,7 +49,18 @@ impl Bell {
 
     fn hang(&self, waker: Waker) {
         // A window is set up once. A second time would be the same window's own waker again.
-        let _ = self.0.set(waker);
+        let _ = self.waker.set(waker);
+    }
+
+    /// Does what is asked for outside the window, which may be closed.
+    pub(crate) fn wish(&self, wish: Wish) {
+        let Some(window) = self.window.get() else {
+            return;
+        };
+        match wish {
+            Wish::Open(token) => window.update(move |app, _| app.come_back(token)),
+            Wish::Quit => window.quit(),
+        }
     }
 }
 
@@ -56,18 +72,26 @@ pub fn run(engine: Box<dyn Engine>, bell: Bell) {
 
 /// The window over a state, not opened yet: for [`run`], and for drawing it without a screen.
 pub fn window(app: App) -> rune::App<App> {
-    let desk = app.mini.desk.clone();
+    let (desk, bell) = (app.mini.desk.clone(), app.bell().clone());
     // For every window there is, or the mini player would be a stranger to the desktop.
     rune::set_app_id(ID);
     let window = spec()
         .with_state(app)
         .on_open_url(|app: &mut App, link: &str, tx: &mut Tx| app.visit(link, tx))
+        .on_key_capture(crate::rebinding::capture)
+        // Closing it may leave the music on. `closed` ends the application where it does not.
+        .keep_running()
+        .release_gpu_when_closed()
+        .on_close_request(keeping::closing)
+        .on_close(keeping::closed)
+        .on_rest(|app: &mut App, _| app.rested())
         // What a dialog grows and fades with. Made when the first one opens, it holds that frame
         // for 75 ms or more, so it is made on a thread of its own once the window rests.
         .prewarm_effects(PrewarmEffects::ISOLATION | PrewarmEffects::AFFINE)
         .prewarm_shaders([sung_ui::cut_shader()])
         .compositor(GlassCompositor::new(App::glass));
     desk.hang(window.handle());
+    let _ = bell.window.set(window.handle());
     window
 }
 

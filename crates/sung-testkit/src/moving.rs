@@ -1,13 +1,17 @@
-//! Sound for the visualiser and a cover that moves, both made up.
+//! Sound for the visualiser, a cover that moves and the video of a song, all made up.
 
 use std::time::Duration;
 
-use sung_model::{BANDS, Bands, Frame};
+use sung_model::{BANDS, Bands, Frame, Showing};
 
 /// How large the frames are, in pixels.
 const SIDE: u16 = 160;
 /// How many frames there are before they repeat.
 const FRAMES: u16 = 48;
+/// How large the pictures of the video are, in pixels.
+const SCREEN: [u16; 2] = [480, 270];
+/// How long each of them is on.
+const ON: Duration = Duration::from_millis(40);
 
 /// How strong each band is at a moment of a made up song: a beat twice a second in the low ones
 /// and slow waves in the others. The same moment is always the same.
@@ -52,5 +56,56 @@ pub fn frame(number: u64) -> Frame {
         width: SIDE.into(),
         height: SIDE.into(),
         pixels: pixels.into(),
+    }
+}
+
+/// What the video of a made up song shows at a moment: hills that go by under an evening sky, 25
+/// pictures a second.
+pub fn showing(at: Duration) -> Showing {
+    let number = u64::try_from(at.as_nanos() / ON.as_nanos()).unwrap_or_default();
+    let starts = ON * u32::try_from(number).unwrap_or(u32::MAX);
+    let gone = starts.as_secs_f32();
+    let [width, height] = SCREEN;
+    let mut pixels = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
+    let hill = |x: f32, far: f32| {
+        let along = x * 5.0 * far + gone * 0.4 * far;
+        0.86 - 0.24 / far + 0.06 * along.sin() + 0.035 * (along * 2.3 + far).sin()
+    };
+    for y in 0..height {
+        let down = f32::from(y) / f32::from(height);
+        for x in 0..width {
+            let x = f32::from(x) / f32::from(width);
+            let sun = ((x - 0.68) * 16.0 / 9.0).hypot(down - 0.42);
+            let colour = if down > hill(x, 2.4) {
+                [22.0, 26.0, 48.0]
+            } else if down > hill(x, 1.5) {
+                [52.0, 44.0, 82.0]
+            } else if down > hill(x, 1.0) {
+                [104.0, 66.0, 108.0]
+            } else if sun < 0.1 {
+                [255.0, 226.0, 168.0]
+            } else {
+                let glow = (1.0 - sun).clamp(0.0, 1.0);
+                [70.0 + 165.0 * glow, 70.0 + 70.0 * glow, 130.0 - 10.0 * glow]
+            };
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "colours are from 0 to 255"
+            )]
+            pixels.extend(colour.map(|part: f32| part as u8));
+            pixels.push(255);
+        }
+    }
+    Showing {
+        frame: Frame {
+            number,
+            width: width.into(),
+            height: height.into(),
+            pixels: pixels.into(),
+        },
+        at: starts,
+        is_right: true,
+        next: Some(starts + ON),
     }
 }

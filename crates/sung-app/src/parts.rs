@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rune::{DragAutoScroll, El, HasPopup, ScrollFade, ScrollPos, Tx, col, el, row};
 use rusty_glass::Glass;
-use sung_assets::{CHEVRON, GRIP, MORE, PLAY};
+use sung_assets::{CHEVRON, GRIP, LOOK, MORE, PLAY};
 use sung_model::{
     Art, Collection, CollectionId, CollectionKind, Command, Loadable, PageBody, PageRequest,
     Problem, Shelf,
@@ -18,7 +18,7 @@ use sung_ui::{
 };
 
 use crate::App;
-use crate::app::{At, Flight, Home, Overlay};
+use crate::app::{At, Flight, Home, Overlay, Tab};
 use crate::moving::Again;
 use crate::nav::{Destination, Origin, Page, Visit, Way};
 use crate::sinking::{fades, sinks, watched};
@@ -72,10 +72,10 @@ pub(crate) fn song_cover(app: &App, art: Option<&Art>, size: f32, slot: Slot) ->
     let large = crate::playing::cover_size(&app.layout.get());
     let get = |art: &Art| {
         // Asked for in the bar too, so it is there when the page opens.
-        let large = app.covers.get(&art.0, large, app.scale.get());
+        let large = app.covers.song(&art.0, large, app.scale.get());
         let small = app
             .covers
-            .get(&art.0, metrics::PLAYER_COVER, app.scale.get());
+            .song(&art.0, metrics::PLAYER_COVER, app.scale.get());
         match slot {
             _ if app.travels() => [large, small],
             Slot::Bar => [small.clone(), small],
@@ -101,6 +101,9 @@ pub(crate) fn song_cover(app: &App, art: Option<&Art>, size: f32, slot: Slot) ->
     };
     Cover::new(&app.theme(), shown, size).clipped()
 }
+
+/// The key of the cover in the tile, card or row of a group.
+pub(crate) const COVER_OF: &str = "cover";
 
 /// The name the cover flies under between the player bar and the now playing page.
 pub(crate) const COVER: &str = "song cover";
@@ -250,12 +253,13 @@ impl App {
         let by_keys = tx.by_keys();
         self.guard(Again::Nothing, tx);
         self.overlay = None;
+        let focus = self.leave_inside();
         self.full = None;
         self.flight = way.cover.as_ref().map(|_| Flight::default());
         self.nav.open(
             page,
             Way {
-                focus: tx.focused().map(str::to_owned),
+                focus: focus.or_else(|| tx.focused().map(str::to_owned)),
                 ..way
             },
         );
@@ -321,14 +325,19 @@ impl App {
             Page::Root(Destination::Home) => {
                 self.home_shelves().iter().any(|shelf| among(&shelf.items))
             }
-            Page::Root(Destination::Library) => {
-                [&library.playlists, &library.albums, &library.artists]
-                    .into_iter()
-                    .any(|groups| among(groups))
-            }
+            Page::Root(Destination::Library) => match self.tab {
+                Tab::Playlists => among(&library.playlists),
+                Tab::Songs => false,
+                Tab::Albums => among(&library.albums),
+                Tab::Artists => among(&library.artists),
+                Tab::Genres => on(&crate::sources::GENRES),
+            },
             Page::Root(Destination::Search) => {
                 let own = self.search.own();
                 self.search.shown().into_iter().chain(&own).any(on)
+            }
+            Page::Root(Destination::Discover) => {
+                on(&crate::discover::FRONT) || on(&crate::discover::charts_request(self))
             }
             _ => page.request().as_ref().is_some_and(on),
         };
@@ -337,7 +346,7 @@ impl App {
         there
             && same.into_iter().all(|(a, b)| a.to_bits() == b.to_bits())
             && cover.foot <= layout.height - layout.floating()
-            && cover.foot - cover.size >= layout.gutter + tops::reaches(page, &layout)
+            && cover.foot - cover.size >= layout.gutter + tops::reaches(self, page, &layout)
     }
 
     /// Puts a page back to how it was when it was left.
@@ -388,7 +397,9 @@ fn holds(body: &PageBody, among: &impl Fn(&[Collection]) -> bool) -> bool {
                     .into_iter()
                     .any(|groups| among(groups))
         }
-        PageBody::Album(_) | PageBody::Playlist(_) => false,
+        PageBody::Explored(page) => page.groups().any(among),
+        PageBody::Album(album) => among(&album.extra.versions),
+        PageBody::Playlist(_) => false,
     }
 }
 
@@ -459,7 +470,7 @@ fn tile_key(id: &CollectionId) -> String {
 /// The name the cover of the tile or card `key` flies under. It is another in a pane of another
 /// width, because a tile may stand in another arrangement there, and its cover is not to fly from
 /// the one to the other.
-fn cover_name(app: &App, key: &str) -> String {
+pub(crate) fn cover_name(app: &App, key: &str) -> String {
     if let Some(home) = home_of(app, key) {
         return home.name.clone();
     }
@@ -511,8 +522,15 @@ pub(crate) fn tile_cover(app: &App, group: &Collection, size: f32, radius: f32, 
         let shade = photo_shade().radius(radius).opacity(0.0);
         flies(app, shade, &shade_of(&name))
     });
-    el().size(size, size)
-        .child(flies(app, picture.build(), &name))
+    // While it is looked into, the picture that flies is the one in the panel.
+    let picture = if app.stands_open(key) {
+        app.lively(picture.build())
+    } else {
+        flies(app, picture.build(), &name)
+    };
+    el().key(COVER_OF)
+        .size(size, size)
+        .child(picture)
         .children(shade)
 }
 
@@ -568,7 +586,7 @@ pub(crate) fn captions_of(app: &App, strip: &str, below: f32) -> El {
 }
 
 /// What the captions along a shelf sink by, all together.
-fn captions(strip: &str) -> String {
+pub(crate) fn captions(strip: &str) -> String {
     format!("{strip} captions")
 }
 
@@ -580,6 +598,19 @@ pub(crate) fn card(
     group: &Collection,
     size: f32,
     strip: Option<&str>,
+) -> El {
+    card_in(app, scope, group, size, strip, strip)
+}
+
+/// The same where captions of one strip stand in several lines: `line` is the key of that of this
+/// card, for [`captions_of`].
+pub(crate) fn card_in(
+    app: &App,
+    scope: &str,
+    group: &Collection,
+    size: f32,
+    strip: Option<&str>,
+    line_of: Option<&str>,
 ) -> El {
     let t = &app.theme();
     let key = format!("{scope} {}", id_key(&group.id));
@@ -598,9 +629,10 @@ pub(crate) fn card(
         .press_fill(state::press(t.on_surface))
         .a11y_hidden()
         .child(ring_on(t, &key, radius));
-    let square = el().size(size, size).child(picture).child(layer).children(
+    let square = el().size(size, size).child(picture).child(layer);
+    let square = crate::lifting::lifts(app, square, size).children(
         (!person && app.hovered.iter().flatten().any(|hovered| *hovered == key))
-            .then(|| play_over(app, &key, group)),
+            .then(|| buttons_over(app, &key, group)),
     );
     let align = if person {
         rune::Align::Center
@@ -620,15 +652,16 @@ pub(crate) fn card(
                 .w_full()
                 .align(align),
         );
-    let caption = match strip {
-        Some(strip) => fades(app, &captions(strip), caption),
+    let caption = match line_of {
+        Some(line) => fades(app, &captions(line), caption),
         None => sinks(app, &key, caption),
     };
     let open = group.clone();
     let strip = strip.map(str::to_owned);
     let (hovered, from) = (key.clone(), key.clone());
-    col()
-        .key(key)
+    let card = crate::inside::opens(crate::lifting::lifting(app, col()), &key, group);
+    let menu = menu_of(group, &key);
+    card.key(key)
         .w(size)
         .role("listitem")
         .label(words::group(group))
@@ -641,22 +674,28 @@ pub(crate) fn card(
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_cover(&open, &from, size, strip.as_deref(), tx);
         })
-        .on_secondary_press(menu_of(group))
+        .on_secondary_press(menu)
 }
 
-/// Opens the menu of a collection where the pointer is.
-fn menu_of(group: &Collection) -> impl Fn(&mut App, rune::PointerPress, &mut Tx) + use<> {
-    let id = group.id.clone();
+/// Opens the menu of a collection where the pointer is. `key` is that of its tile, card or row.
+pub(crate) fn menu_of(
+    group: &Collection,
+    key: &str,
+) -> impl Fn(&mut App, rune::PointerPress, &mut Tx) + use<> {
+    let (id, key) = (group.id.clone(), key.to_owned());
     move |app: &mut App, at: rune::PointerPress, _: &mut Tx| {
         app.overlay = Some(Overlay::Group {
             id: id.clone(),
             at: At::Point([at.x, at.y]),
+            key: Some(key.clone()),
         });
     }
 }
 
-/// Play over a cover: glass, because it stands on a picture, and gone with the pointer.
-fn play_over(app: &App, key: &str, group: &Collection) -> El {
+/// Look inside and play over a cover: glass, because they stand on a picture, and gone with the
+/// pointer. Each has a corner of its own, so that on the smallest cover its middle still leads to
+/// the page.
+fn buttons_over(app: &App, key: &str, group: &Collection) -> El {
     let [now, _] = &app.hovered;
     let mut pieces = app.glass.group(&format!("over {key}"));
     let name = format!("{key} play");
@@ -674,9 +713,23 @@ fn play_over(app: &App, key: &str, group: &Collection) -> El {
         .el()
         // The keyboard has Enter to open and the page's own button to play.
         .focusable(false);
+    let (from, group) = (key.to_owned(), group.clone());
+    let look = pieces
+        .piece(&format!("{key} look"), Glass::clear())
+        .size(metrics::TARGET, metrics::TARGET)
+        .pill()
+        .shown(now.as_deref() == Some(key))
+        .label(format!("Look inside {}", group.title))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.look_inside(&group, Some(&from), tx);
+        })
+        .inked(rune::icon(LOOK.at(metrics::GLYPH), metrics::GLYPH))
+        .el()
+        // It has Space for that.
+        .focusable(false);
     pieces
-        .el(row().child(play))
-        .pin(None, None, Some(space::S), Some(space::S))
+        .el(row().justify_between().child(look).child(play))
+        .pin(Some(space::S), None, Some(space::S), Some(space::S))
 }
 
 /// A tile on Home: a small cover and a name, for what was played lately.
@@ -708,7 +761,8 @@ pub(crate) fn tile(app: &App, group: &Collection) -> El {
             .min_w(0.0),
         )
         .child(ring_on(t, &key, shape::SMALL));
-    row()
+    let menu = menu_of(group, &key);
+    crate::inside::opens(row(), &key, group)
         .key(key)
         .grow(1.0)
         .min_w(0.0)
@@ -722,7 +776,7 @@ pub(crate) fn tile(app: &App, group: &Collection) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_cover(&open, &from, metrics::TILE, None, tx);
         })
-        .on_secondary_press(menu_of(group))
+        .on_secondary_press(menu)
 }
 
 /// The key of each cover on the shelf or in the grid `scope`.
@@ -821,6 +875,8 @@ pub(crate) fn shelf(app: &App, scope: &str, shelf: &Shelf, from: &PageRequest) -
     let version = mark(shelf.items.iter().map(|group| &group.id));
     let scope = scope.to_owned();
     let strip_key = format!("{scope} strip");
+    app.shelves
+        .stand(app.nav.number(), &scope, &shelf.items, Some(&strip_key));
     let of_strip = strip_key.clone();
     let strip = app
         .off_edge(row().key(strip_key.clone()))
@@ -886,6 +942,7 @@ pub(crate) fn grid(
     let size = ((room + gap) / columns - gap).floor();
     let (items, keys) = (Arc::clone(groups), keys_of(scope, groups));
     let labels = Arc::clone(groups);
+    app.shelves.stand(app.nav.number(), scope, groups, None);
     let version = mark(groups.iter().map(|group| &group.id));
     let scope = scope.to_owned();
     #[expect(

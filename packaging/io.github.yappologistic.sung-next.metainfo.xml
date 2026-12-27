@@ -46,10 +46,23 @@
   <screenshots>
     <screenshot type="default">
       <caption>An artist, the queue and the player</caption>
-      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.0.0/packaging/pictures/artist.png</image>
+      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.0.1/packaging/pictures/artist.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.0.1" date="2026-12-27">
+      <description>
+        <p>More to find, to look at and to hear, and nothing of it in the way.</p>
+        <ul>
+          <li>Discover: charts, moods, new albums, podcasts and what is new from the artists you follow</li>
+          <li>The library as a table with columns you choose, playlist folders and genres</li>
+          <li>Six stages and five backdrops for the playing page, which can fill the screen</li>
+          <li>A page for the sound: a tone for each output, rooms, and songs that blend</li>
+          <li>Keys of your own, a sign in the tray, and words for bars and scripts</li>
+        </ul>
+      </description>
+      <url>https://github.com/yappologistic/Sung/releases/tag/v1.0.1</url>
+    </release>
     <release version="1.0.0" date="2026-12-25">
       <description>
         <p>Written anew in Rust, with another interface and without Qt.</p>

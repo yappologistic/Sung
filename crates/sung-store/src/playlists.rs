@@ -7,10 +7,13 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
-use sung_model::{CollectionId, Edit, Smart, Track, TrackId, Version};
+use sung_model::{
+    CollectionId, Edit, Folder, FolderEdit, Smart, Track, TrackId, Unwanted, Version,
+};
 
 use crate::own::{self, all_smart, ours};
-use crate::{Edited, StoreError, What, millis, tracks};
+use crate::writer::set_note;
+use crate::{Edited, StoreError, What, library, millis, tracks};
 
 /// The most songs of one playlist. Moving a row writes all of them, in about 30 ms.
 const ROWS: usize = 10_000;
@@ -131,8 +134,24 @@ pub(crate) fn apply(connection: &Connection, edit: &Edit) -> Result<Done, StoreE
             pin(connection, group, *pinned)?;
             Ok(Done::default())
         }
-        // These are kept by the server.
-        Edit::Rate(..) | Edit::CreateServerPlaylist { .. } => Ok(Done::default()),
+        Edit::Folder(edit) => {
+            sort_into_folders(connection, edit)?;
+            Ok(Done::default())
+        }
+        Edit::Rail(group, kept) => {
+            keep_in_rail(connection, group, *kept)?;
+            Ok(Done::default())
+        }
+        Edit::Avoid(what, avoided) => {
+            avoid(connection, what, *avoided)?;
+            Ok(Done::default())
+        }
+        Edit::Rate(song, stars) => {
+            rate(connection, song, *stars)?;
+            Ok(Done::default())
+        }
+        // This is kept by the server.
+        Edit::CreateServerPlaylist { .. } => Ok(Done::default()),
     }
 }
 
@@ -187,6 +206,7 @@ fn like(
         match (liked, before) {
             (true, None) => {
                 tracks::put(connection, song)?;
+                tracks::arrive_beside(connection, &song.id)?;
                 connection
                     .prepare_cached(
                         // Later than every other like, even within one millisecond or after the
@@ -288,6 +308,7 @@ fn add(
 ) -> Result<Done, StoreError> {
     for song in songs {
         tracks::put(connection, song)?;
+        tracks::arrive_beside(connection, &song.id)?;
     }
     change(connection, id, |list| {
         let mut known: HashSet<String> = if again {
@@ -567,6 +588,95 @@ fn pin(
     Ok(())
 }
 
+pub(crate) fn sort_into_folders(
+    connection: &Connection,
+    edit: &FolderEdit,
+) -> Result<(), StoreError> {
+    let before = library::folders(connection)?;
+    let mut now = before.clone();
+    if !Folder::apply(&mut now, edit) {
+        return Err(StoreError::Full(if matches!(edit, FolderEdit::New(..)) {
+            "There can be at most 100 folders."
+        } else {
+            "A folder holds at most 1,000 playlists."
+        }));
+    }
+    // One that is only marked as deleted can still come back.
+    let there = connection
+        .prepare_cached("SELECT id FROM playlist UNION SELECT id FROM smart")?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<HashSet<String>, _>>()?;
+    for folder in &mut now {
+        folder.lists.retain(|list| there.contains(&**list));
+    }
+    if now != before {
+        set_note(connection, library::FOLDERS, &now)?;
+    }
+    Ok(())
+}
+
+/// Leaves something out of what plays by itself, or lets it back in.
+fn avoid(connection: &Connection, what: &Unwanted, avoided: bool) -> Result<(), StoreError> {
+    let Some(key) = what.key() else { return Ok(()) };
+    if !avoided {
+        connection.execute("DELETE FROM avoided WHERE id = ?1", [key])?;
+        return Ok(());
+    }
+    let count: u32 = connection.query_row(
+        "SELECT count(*) FROM avoided WHERE id != ?1",
+        [&key],
+        |row| row.get(0),
+    )?;
+    if usize::try_from(count).unwrap_or(usize::MAX) >= Unwanted::MOST {
+        return Err(StoreError::Full(
+            "5,000 songs and artists are left out, which is all there is room for.",
+        ));
+    }
+    connection.execute(
+        // Later than every other, even within one millisecond, because that is their order.
+        "INSERT OR IGNORE INTO avoided (id, at, body)
+         SELECT ?1, max(?2, coalesce(max(at) + 1, 0)), ?3 FROM avoided",
+        params![key, millis(SystemTime::now()), serde_json::to_string(what)?],
+    )?;
+    Ok(())
+}
+
+/// Gives a song stars, 0 for none.
+fn rate(connection: &Connection, song: &Track, stars: u8) -> Result<(), StoreError> {
+    if stars == 0 {
+        connection.execute("DELETE FROM stars WHERE track_id = ?1", [&*song.id.0])?;
+        return Ok(());
+    }
+    tracks::put(connection, song)?;
+    connection.execute(
+        "INSERT OR REPLACE INTO stars (track_id, stars) VALUES (?1, ?2)",
+        params![&*song.id.0, stars.min(5)],
+    )?;
+    Ok(())
+}
+
+fn keep_in_rail(
+    connection: &Connection,
+    group: &sung_model::Collection,
+    kept: bool,
+) -> Result<(), StoreError> {
+    let mut all: Vec<sung_model::Collection> =
+        library::note(connection, library::RAIL)?.unwrap_or_default();
+    let before = all.len();
+    if !kept {
+        all.retain(|one| one.id != group.id);
+    } else if !all.iter().any(|one| one.id == group.id) {
+        if before >= PINS {
+            return Err(StoreError::Full("At most 24 can be kept in the rail."));
+        }
+        all.push(group.clone());
+    }
+    if all.len() != before {
+        set_note(connection, library::RAIL, &all)?;
+    }
+    Ok(())
+}
+
 /// Puts songs at the end.
 pub(crate) fn append(
     connection: &Connection,
@@ -580,6 +690,7 @@ pub(crate) fn append(
     )?;
     for track in songs {
         tracks::put(connection, track)?;
+        tracks::arrive_beside(connection, &track.id)?;
     }
     insert(
         connection,

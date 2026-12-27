@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::{
-    Collection, CollectionId, MovingChoice, Origin, Question, Repeat, Rules, Secret, Setting,
-    Source, Track, TrackId,
+    Collection, CollectionId, Explore, FolderEdit, MovingChoice, Origin, Question, Repeat, Rules,
+    Secret, Setting, Source, Track, TrackId, Unwanted,
 };
 
 /// Which results a search shows.
@@ -26,6 +26,8 @@ pub enum SearchFilter {
     Playlists,
     /// The songs in music videos and recordings of concerts. The online catalogue only.
     Videos,
+    /// Podcasts: shows as playlists and their episodes as songs. The online catalogue only.
+    Podcasts,
 }
 
 /// A page whose content has to be fetched or gathered.
@@ -65,6 +67,8 @@ pub enum PageRequest {
         /// What was typed, trimmed. Never empty.
         query: Arc<str>,
     },
+    /// What the online catalogue has for everybody.
+    Explore(Explore),
 }
 
 /// A part of what a source holds.
@@ -98,6 +102,8 @@ pub enum SleepAfter {
     Off,
     /// After so many minutes, at most a day.
     Minutes(u16),
+    /// The next time the clock on the wall shows so many minutes past midnight.
+    Clock(u16),
     /// At the end of the current song.
     Song,
     /// At the end of the queue. Songs are not added by themselves then, and it does nothing while
@@ -224,7 +230,11 @@ pub enum Edit {
         /// What its songs have to be like.
         rules: Rules,
     },
-    /// Rate a song on the server it is from, 1 to 5, or 0 to take that back. Subsonic only; see
+    /// Leave a song or an artist out of what plays by itself, or let it back in. At most
+    /// [`Unwanted::MOST`].
+    Avoid(Unwanted, bool),
+    /// Rate a song, 1 to 5, or 0 to take that back. On the server it is from as well, if that is
+    /// Subsonic; see
     /// [`Server::rates`](crate::Server::rates).
     Rate(Arc<Track>, u8),
     /// Make a playlist on the server. It takes songs of that server only, as every playlist there
@@ -238,6 +248,10 @@ pub enum Edit {
     },
     /// Pin a group, or take the pin away.
     Pin(Collection, bool),
+    /// Change the folders of the playlists.
+    Folder(FolderEdit),
+    /// Keep a group in the rail, or no longer.
+    Rail(Collection, bool),
     /// Remove the song at a place in a playlist.
     RemoveFromPlaylist {
         /// Which.
@@ -283,6 +297,14 @@ pub enum Command {
     PlayNext(Vec<Arc<Track>>),
     /// Put songs at the end of the queue.
     Enqueue(Vec<Arc<Track>>),
+    /// Put songs straight after a queue row, or after the current one if that comes later: nothing
+    /// is put among what was played.
+    PutAfter {
+        /// The row's key.
+        row: u64,
+        /// The songs.
+        tracks: Vec<Arc<Track>>,
+    },
     /// Play the queue row with this key.
     PlayItem(u64),
     /// Play a song now and leave the rest of the queue as it is: it goes after the current song,
@@ -311,12 +333,16 @@ pub enum Command {
     Spread,
     /// Empty the queue after the current song.
     ClearUpcoming,
-    /// Play if paused, pause if playing.
+    /// Play if paused, pause if playing. With an empty queue it goes on with what was heard last, or
+    /// else with the liked songs, or else with what is in the library.
     Toggle,
     /// Play if paused. Unlike [`Command::Toggle`] it can be asked twice.
     Resume,
     /// Pause.
     Pause,
+    /// Hear the sound without [`Settings::sound`](crate::Settings::sound) while this is on, to
+    /// compare.
+    Original(bool),
     /// Go to the next song.
     Next,
     /// Go back: to the start of the song after three seconds, else to the song before.
@@ -333,6 +359,8 @@ pub enum Command {
     Repeat(Repeat),
     /// Stop by itself later.
     Sleep(SleepAfter),
+    /// Follows an artist or a podcast, or does so no more. See [`Follows`](crate::Follows).
+    Follow(Collection, bool),
     /// Play one song louder or quieter than it is, now and whenever it plays: decibels from -12
     /// to 12, rounded to a half. 0 forgets it.
     Trim(TrackId, f32),
@@ -428,6 +456,9 @@ pub enum Command {
         /// The file.
         file: PathBuf,
     },
+    /// Use these words for a song, out of [`Fact::Words`](crate::Fact::Words). An empty text is no
+    /// words at all.
+    TakeLyrics(Arc<Track>, Arc<str>),
     /// Forget such words, and the shift, so that the song has those of its source again.
     ForgetLyrics(TrackId),
     /// Move the words of a song in time, by so many milliseconds in all: at most
@@ -437,10 +468,14 @@ pub enum Command {
     RetryLyrics,
     /// Say what moves the cover of a song.
     MoveCover(Arc<Track>, MovingChoice),
+    /// The computer runs on its battery, or no longer. The desktop says so where that is wanted.
+    OnBattery(bool),
     /// Undo the last change to the queue or the library.
     Undo,
     /// Dismiss a notice.
     Dismiss(u64),
+    /// Somebody is about to search the online catalogue. Nothing is asked of it yet.
+    ExpectSearch,
     /// Forget what was searched for.
     ClearSearches,
     /// Forget one search.
@@ -453,6 +488,14 @@ pub enum Command {
     Unask(Question),
     /// Play the song with this id, as [`Target::Song`](crate::Target::Song) names it.
     PlayLink(Arc<str>),
+    /// Play what an address leads to, or the first song that has the words: one of the library, or
+    /// else one that is found online.
+    PlayFound {
+        /// The words, or the address.
+        words: Arc<str>,
+        /// Put it at the end of the queue instead.
+        queue: bool,
+    },
     /// Put the queue away under a name, with its place, speed, order, repeat and autoplay.
     SaveSession(Arc<str>),
     /// Save the queue in place of a session that is there.
@@ -468,6 +511,15 @@ pub enum Command {
     Export(PathBuf),
     /// Add what such a file holds to what is here. Nothing here is lost or changed.
     Import(PathBuf),
+    /// Go back to the settings that were kept then, one of [`Snapshot::kept_settings`]. Those of
+    /// now are kept as well.
+    ///
+    /// [`Snapshot::kept_settings`]: crate::Snapshot::kept_settings
+    SettingsOf(u64),
+    /// Every option as in [`Settings::usual`]. Those of now are kept as well, and it can be undone.
+    ///
+    /// [`Settings::usual`]: crate::Settings::usual
+    UsualSettings,
     /// Write a playlist as M3U, for other players. It only holds the person's own files, and a
     /// notice says how many songs were left out.
     ExportPlaylist {

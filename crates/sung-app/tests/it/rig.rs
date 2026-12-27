@@ -8,7 +8,7 @@ use sung_model::{Command, Question, Settings};
 use sung_testkit::State;
 
 use crate::fake::Fake;
-use crate::scenes::{SCENES, Scene, act, named, open};
+use crate::scenes::{SCENES, Scene, Step, act, named, open};
 
 /// The time between two frames.
 pub(crate) const FRAME: f64 = 1.0 / 60.0;
@@ -38,6 +38,8 @@ impl Screen {
 }
 
 pub(crate) const WIDE: Screen = Screen::new(1200.0, 800.0);
+/// High enough that every row of Settings is in sight.
+pub(crate) const TALL: Screen = Screen::new(1200.0, 8000.0);
 /// The mini player's own size.
 pub(crate) const MINI: (f32, f32) = (440.0, 220.0);
 pub(crate) const NARROW: Screen = Screen::new(420.0, 760.0);
@@ -45,6 +47,8 @@ pub(crate) const NARROW: Screen = Screen::new(420.0, 760.0);
 pub(crate) struct Rig {
     runtime: Runtime<App>,
     pub(crate) engine: Fake,
+    /// Where the pointer holds what was pulled.
+    held: (f32, f32),
 }
 
 impl Rig {
@@ -111,7 +115,11 @@ impl Rig {
             steps: &[],
         });
         let runtime = sung_app::mini_window(app).headless_runtime(size, Env::new(dark, 1.0));
-        Self { runtime, engine }
+        Self {
+            runtime,
+            engine,
+            held: (0.0, 0.0),
+        }
     }
 
     /// A window with nothing done in it yet, at a size of the interface that was chosen.
@@ -144,7 +152,11 @@ impl Rig {
         // As in a real window: what nobody asked for is there at once. A test without this sees
         // movements that a person never does.
         runtime.core_mut().enable_motion_needs_cause();
-        Self { runtime, engine }
+        Self {
+            runtime,
+            engine,
+            held: (0.0, 0.0),
+        }
     }
 
     pub(crate) fn runtime(&mut self) -> &mut Runtime<App> {
@@ -190,6 +202,44 @@ impl Rig {
         self.click(name);
         let none = PhysicalInput::Modifiers(Mods::default());
         self.runtime.physical_input(none);
+    }
+
+    /// Takes hold of one thing and moves it over another, `down` that one as a share of its height.
+    pub(crate) fn pull(&mut self, from: &str, to: &str, down: f32) {
+        let mut on = |name: &str, down: f32| {
+            let [x, y, w, h] = self.find(name).rect;
+            (x + w * 0.4, y + h * down)
+        };
+        let (at, to) = (on(from, 0.5), on(to, down));
+        self.runtime.pointer_move(at.0, at.1);
+        self.runtime.pointer_down(at.0, at.1);
+        self.wait(FRAME);
+        for step in 1..=10_u8 {
+            let part = f32::from(step) / 10.0;
+            let along = |a: f32, b: f32| a + (b - a) * part;
+            self.runtime
+                .pointer_move(along(at.0, to.0), along(at.1, to.1));
+            self.wait(FRAME);
+        }
+        self.held = to;
+    }
+
+    /// Lets go of what was pulled.
+    pub(crate) fn drop(&mut self) {
+        self.runtime.pointer_up(self.held.0, self.held.1);
+        self.wait(FRAME);
+    }
+
+    /// Drags one thing onto another.
+    pub(crate) fn drag(&mut self, from: &str, to: &str) {
+        self.pull(from, to, 0.5);
+        self.drop();
+    }
+
+    /// Turns the wheel until a control stands in the middle of what it is in.
+    pub(crate) fn reach(&mut self, name: &'static str) {
+        act(&mut self.runtime, Step::Reach(name)).unwrap();
+        self.wait(0.6);
     }
 
     /// The middle of a control.
@@ -325,6 +375,7 @@ impl Rig {
                 command,
                 Command::Open(_)
                     | Command::Close(_)
+                    | Command::ExpectSearch
                     | Command::Ask(Question::Storage | Question::Needs)
                     | Command::Unask(Question::Storage | Question::Needs)
             )

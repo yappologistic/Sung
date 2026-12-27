@@ -1,7 +1,8 @@
-//! The handle between two panes, by which one is made wider and the other narrower.
+//! The handles between two panes and between two columns, by which one is made wider and the other
+//! narrower.
 
-use rune::{Cursor, El, Orientation, col, el};
-use sung_theme::{Theme, metrics, motion, shape};
+use rune::{Color, Cursor, El, Orientation, col, el};
+use sung_theme::{Theme, metrics, motion, shape, space};
 
 use crate::focus::ring_on;
 
@@ -50,5 +51,39 @@ pub fn pane_handle(t: &Theme, key: &str, label: &str, held: bool) -> El {
         .hover_group()
         .cursor(Cursor::ResizeEw)
         .wheel_passes_below()
+        .child(ring)
+}
+
+/// The edge between two columns of a list, over its rows: a line of Material's divider
+/// (T `DividerTokens`), which is only seen where the pointer or the keyboard is, or a list would
+/// have lines for something that is rarely done. Chain what the other handle has to it.
+pub fn column_handle(t: &Theme, key: &str, label: &str, held: bool) -> El {
+    let ink = if held {
+        t.on_surface
+    } else {
+        Color::TRANSPARENT
+    };
+    let bar = el()
+        .size(metrics::HAIRLINE, metrics::GLYPH_SMALL)
+        .fill(ink)
+        .motion(motion::FAST_EFFECTS)
+        .group_fill(if held { t.on_surface } else { t.outline });
+    let ring = col()
+        .size(space::S, metrics::GLYPH)
+        .center()
+        .child(bar)
+        .child(ring_on(t, key, shape::EXTRA_SMALL));
+    col()
+        .key(key)
+        .w(space::L)
+        .h_full()
+        .center()
+        .role("separator")
+        .orientation(Orientation::Vertical)
+        .label(label)
+        .focusable(true)
+        .no_focus_ring()
+        .hover_group()
+        .cursor(Cursor::ResizeEw)
         .child(ring)
 }

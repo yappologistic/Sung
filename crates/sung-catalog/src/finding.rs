@@ -11,7 +11,7 @@ use sung_net::Cancel;
 use crate::helper::{Helper, Ticket};
 use crate::player::{Miss, Site};
 use crate::threads::Threads;
-use crate::{Error, PAGE, RESOLVE, Sound, Want, named, read, wire};
+use crate::{Error, PAGE, Pictures, RESOLVE, Sound, Want, named, read, wire};
 
 /// Stands for a song that is looked for. Dropping it withdraws the question: its closure is dropped
 /// without being called, unless it is running at that moment.
@@ -139,6 +139,40 @@ impl Sounds {
         {
             question.ask_helper(true, done);
         }
+        finding
+    }
+
+    /// Asks where the pictures of a video are.
+    pub(crate) fn pictures(
+        &self,
+        video: &str,
+        tall: u32,
+        done: impl FnOnce(Result<Option<Pictures>, Error>) + Send + 'static,
+    ) -> Finding {
+        let finding = Finding {
+            cancel: Cancel::new(),
+            asked: Asked::default(),
+        };
+        let Some(site) = self.site.clone() else {
+            done(Ok(None));
+            return finding;
+        };
+        let (cancel, video) = (finding.cancel.clone(), video.to_owned());
+        self.threads.running();
+        // Without a thread for it nobody hears of it, and the cover stays.
+        let _ = self
+            .threads
+            .start("video", finding.cancel.clone(), move || {
+                let answer = site.pictures(&video, tall, &cancel);
+                if !cancel.is_cancelled() {
+                    match answer {
+                        Err(Miss::Withdrawn) => {}
+                        Err(Miss::Offline) => done(Err(Error::Offline)),
+                        Err(Miss::Refused | Miss::Strange) => done(Ok(None)),
+                        Ok(pictures) => done(Ok(pictures)),
+                    }
+                }
+            });
         finding
     }
 }

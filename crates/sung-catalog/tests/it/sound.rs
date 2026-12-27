@@ -779,3 +779,134 @@ fn real_songs_are_the_ones_that_yt_dlp_finds() {
     println!("{late:?}");
     assert!(late[late.len() / 2] < Duration::from_secs(1), "{late:?}");
 }
+
+/// A form of a video with so many lines.
+fn film(name: &str, lines: u32) -> Value {
+    json!({
+        "url": format!("https://films.test/{name}?expire=1"),
+        "mimeType": "video/mp4; codecs=\"avc1.4d401f\"",
+        "width": lines * 16 / 9,
+        "height": lines,
+        "fps": 25,
+        "bitrate": 1_000_000,
+        "initRange": {"start": "0", "end": "738"},
+        "indexRange": {"start": "739", "end": "1230"},
+    })
+}
+
+#[test]
+fn the_pictures_of_a_video_are_chosen_and_never_its_sound() {
+    let good = film("good", 720);
+    let bad = |change: Value| but(&film("bad", 720), change);
+    let cases: Vec<(&str, Vec<Value>, Option<&str>)> = vec![
+        (
+            "the largest",
+            vec![film("bad", 360), good.clone(), film("bad", 480)],
+            Some("good"),
+        ),
+        (
+            "not a larger one",
+            vec![film("bad", 1080), good.clone()],
+            Some("good"),
+        ),
+        (
+            "a smaller one if there is no other",
+            vec![film("small", 240)],
+            Some("small"),
+        ),
+        (
+            "no more pictures than are seen",
+            vec![good.clone(), bad(json!({"fps": 60}))],
+            Some("good"),
+        ),
+        (
+            "the form that is read with less work",
+            vec![
+                bad(json!({"mimeType": "video/mp4; codecs=\"av01.0.05M.08\""})),
+                good.clone(),
+            ],
+            Some("good"),
+        ),
+        (
+            "one that stands on its end",
+            vec![
+                film("bad", 480),
+                but(&good, json!({"width": 720, "height": 1280})),
+            ],
+            Some("good"),
+        ),
+        (
+            "another kind of file",
+            vec![bad(json!({"mimeType": "video/webm; codecs=\"vp9\""}))],
+            None,
+        ),
+        (
+            "without an index",
+            vec![bad(json!({"indexRange": null}))],
+            None,
+        ),
+        (
+            "an index that is none",
+            vec![bad(json!({"indexRange": {"start": "9", "end": "1"}}))],
+            None,
+        ),
+        (
+            "a riddle",
+            vec![bad(json!({"url": "https://films.test/bad?n=riddle"}))],
+            None,
+        ),
+        ("only sound", vec![offer("bad", 160)], None),
+        ("nothing", Vec::new(), None),
+    ];
+    let (dir, site) = (tempfile::tempdir().unwrap(), Site::open());
+    let catalog = open(dir.path(), &site, false);
+    for (what, offers, wanted) in cases {
+        site.say("film", song("film", &offers).to_string());
+        let found = wait(|done| catalog.pictures("film", 720, done)).unwrap();
+        let name = found.as_ref().map(|found| {
+            let (_, name) = found.url.split_once("test/").unwrap();
+            name.split_once('?').unwrap().0
+        });
+        assert_eq!(name, wanted, "{what}");
+        if let Some(found) = &found {
+            assert_eq!(found.duration, Some(Duration::from_secs(212)), "{what}");
+            assert_eq!(
+                (&found.head, &found.index),
+                (&(0..=738), &(739..=1230)),
+                "{what}"
+            );
+            assert!(
+                found.headers.iter().any(|(name, _)| name == "User-Agent"),
+                "{what}"
+            );
+            assert_eq!(found.rate, 25, "{what}");
+        }
+    }
+    // The sound of the same is what it was, whatever pictures there are.
+    site.say(
+        "film",
+        song("film", &[good, offer("good", 160)]).to_string(),
+    );
+    let sound = find(&catalog, "film", Want::default()).unwrap();
+    assert!(sound.url.starts_with("https://sound.test/"));
+}
+
+#[test]
+fn a_video_that_is_refused_has_no_pictures() {
+    let (dir, site) = (tempfile::tempdir().unwrap(), Site::open());
+    // There is a helper, and it is not started for that.
+    let catalog = open(dir.path(), &site, true);
+    let refused = json!({"playabilityStatus": {"status": "LOGIN_REQUIRED"}}).to_string();
+    for answer in [refused, "no answer at all".into(), String::new()] {
+        site.say("film", answer.clone());
+        let found = wait(|done| catalog.pictures("film", 720, done));
+        assert_eq!(found, Ok(None), "{answer}");
+    }
+    assert_eq!(wait(|done| catalog.pictures("../x", 720, done)), Ok(None));
+    // One that nobody waits for any more is not heard of.
+    site.set(Mood::Slow);
+    let (finding, inbox) = begin(|done| catalog.pictures("film", 720, done));
+    drop(finding);
+    assert!(inbox.recv_timeout(Duration::from_millis(500)).is_err());
+    site.set(Mood::Good);
+}

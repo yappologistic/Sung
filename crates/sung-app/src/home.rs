@@ -21,6 +21,9 @@ use crate::sinking::sinks;
 const PINNED: &str = "Pinned";
 /// The shelf of the mixes out of their own library.
 const MIXES: &str = "Your mixes";
+/// The shelves of what is new from podcasts and artists that are followed.
+const EPISODES: &str = "New episodes";
+const RELEASES: &str = "New from your artists";
 
 /// Feelings, and the words that find songs for them.
 const MOODS: [(&str, &str); 4] = [
@@ -97,8 +100,11 @@ impl App {
             })
         };
         let found = found(&self.now).cloned().unwrap_or_default();
+        let follows = &self.now.follows;
         own(PINNED, &library.pins)
             .into_iter()
+            .chain(own(EPISODES, &follows.episodes))
+            .chain(own(RELEASES, &follows.releases))
             .chain(found.iter().cloned())
             .chain(own(MIXES, &library.mixes))
             .collect()
@@ -143,7 +149,7 @@ fn beneath(standing: &[Shelf], mut shown: Vec<Shelf>) -> Vec<Shelf> {
     for one in standing {
         let at = shown.iter().position(|other| other.title == one.title);
         let now = at.map(|at| shown.remove(at));
-        if matches!(&*one.title, PINNED | MIXES) {
+        if matches!(&*one.title, PINNED | MIXES | EPISODES | RELEASES) {
             all.extend(now);
         } else {
             all.push(one.clone());
@@ -171,6 +177,8 @@ pub(crate) fn home(app: &App, width: f32) -> El {
         let across = columns as f32;
         let least = ((width - 2.0 * margin - (across - 1.0) * space::S) / across).floor();
         let empty = shown.len().next_multiple_of(columns) - shown.len();
+        app.shelves
+            .stand_first(app.nav.number(), "tile", recent, shown.len(), None);
         let tiles = row()
             .flex_wrap()
             .w_full()

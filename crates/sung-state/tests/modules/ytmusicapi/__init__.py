@@ -34,6 +34,8 @@ class YTMusic:
     def search(self, query, filter=None, limit=20):
         if query.startswith("slow"):
             time.sleep(20)
+        if query.startswith("late"):
+            time.sleep(0.6)
         if filter is None:
             return []
         if query == "many":
@@ -58,6 +60,21 @@ class YTMusic:
         # One shelf for each line.
         return [{"title": line, "contents": [album("MPREb_1")]} for line in title.split("\n")]
 
+    def get_explore(self):
+        place = os.environ["PYTHONPATH"]
+        CALLS["explore"] = CALLS.get("explore", 0) + 1
+        with open(os.path.join(place, "explored"), "a") as file:
+            file.write("!")
+        while os.path.exists(os.path.join(place, "hold-explore")):
+            time.sleep(0.01)
+        moods = [{"title": f"Mood {CALLS['explore']}", "params": "quiet"}]
+        return {"new_releases": [album("MPREb_1")], "moods_and_genres": moods}
+
+    def get_charts(self, country):
+        while os.path.exists(os.path.join(os.environ["PYTHONPATH"], "hold-explore")):
+            time.sleep(0.01)
+        return {"videos": [{"title": country, "playlistId": "PLtop"}], "artists": []}
+
     def get_album(self, name):
         CALLS[name] = CALLS.get(name, 0) + 1
         if name == "MPREb_second" and CALLS[name] == 1:
@@ -69,6 +86,20 @@ class YTMusic:
         time.sleep(1 if limit > 100 else 0)
         author = {"name": "Someone"}
         return {"title": "Long", "author": author, "tracks": songs, "trackCount": 250}
+
+    def get_podcast(self, name, limit):
+        CALLS[name] = CALLS.get(name, 0) + 1
+        with open(os.path.join(os.environ["PYTHONPATH"], "looked"), "a") as file:
+            file.write(name + "\n")
+        rows = [("tone-new", "5h ago"), ("tone-old", "Dec 12")]
+        page = {"title": "Talk", "author": {"name": "Tester", "id": "UCtester"}}
+        return {
+            **page,
+            "episodes": [
+                {**song(name), "date": when, "duration": "30 min", "description": "Said"}
+                for name, when in rows
+            ],
+        }
 
     def get_watch_playlist(self, videoId=None, playlistId=None, radio=False, limit=25):
         if videoId and videoId.startswith("gone"):

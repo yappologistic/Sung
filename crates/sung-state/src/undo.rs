@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sung_model::{CollectionId, Smart, Track, TrackId};
+use sung_model::{CollectionId, OwnTone, Settings, Smart, Track, TrackId, Unwanted};
 
 use crate::queue::{Before, Renewed};
 
@@ -29,8 +29,14 @@ pub(crate) enum Change {
     Smart(Smart),
     /// These songs were liked, each since a time that the library knows how to read.
     Unliked(Vec<(Arc<Track>, i64)>),
+    /// This was left out of what plays by itself.
+    Avoided(Unwanted),
     /// These were taken out of the person's files.
     Files(Vec<TrackId>),
+    /// A tone lost its name.
+    Tone(OwnTone),
+    /// Every option went back to the usual, and these were the settings.
+    Settings(Arc<Settings>),
 }
 
 /// The latest changes, each with the notice that offers to take it back, if one does.

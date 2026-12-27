@@ -5,29 +5,28 @@
 //! in the list itself, so what is done with a row means the same song however it is arranged.
 
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use rune::{El, HasPopup, Key, KeyEvent, TextEdit, Tx, el, row};
 use sung_assets::{CHECK, CLOSE, SEARCH, SORT};
 use sung_model::{
-    CollectionKind, Command, Layout, Loadable, More, PageBody, PageRequest, Setting, Sort, Track,
-    fold, has_words,
+    CollectionKind, Command, Layout, Loadable, More, PageBody, PageRequest, Setting, Sort, Source,
+    Table, Track, View, fold, has_words,
 };
 use sung_theme::{metrics, motion, space};
 use sung_ui::{Field, IconButton, Item, message};
 
 use crate::App;
 use crate::app::{At, Overlay};
+use crate::columns;
 use crate::overlays::Act;
 use crate::parts::id_key;
 use crate::search::put;
-use crate::songs::{List, Style, head_with};
+use crate::songs::List;
+use crate::sources;
 
 /// What a list is sorted by.
 pub(crate) use sung_model::SortBy as By;
-
-/// What the columns of a wide list are.
-const COLUMNS: [By; 3] = [By::Title, By::Artist, By::Album];
 
 /// How one list is shown.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -70,12 +69,15 @@ impl Orders {
 }
 
 /// The name a list has among the layouts that are remembered.
-fn name(list: &List) -> Option<String> {
+pub(crate) fn name(list: &List) -> Option<String> {
     match list {
         List::Liked => Some("Liked".to_owned()),
         List::Played => Some("Played".to_owned()),
         List::Page(PageRequest::Collection(id)) => Some(id_key(id)),
-        List::Page(_) => None,
+        List::Page(PageRequest::Browse { source, view }) => {
+            Some(sources::layout_name(*source, *view))
+        }
+        List::Page(_) | List::Videos(_) => None,
     }
 }
 
@@ -150,7 +152,7 @@ const KEPT: usize = 3;
 /// What was worked out for the lists drawn last.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
-    lists: Vec<(Order, Arranged)>,
+    lists: Vec<(Order, Arranged, Weak<Table>)>,
     /// What can be found in the songs of the list that is narrowed, folded once and not for every
     /// letter that is typed.
     said: Option<Said>,
@@ -160,20 +162,35 @@ pub(crate) struct Kept {
 type Said = (Arc<[Arc<Track>]>, Rc<[String]>);
 
 impl Kept {
-    fn of(&mut self, tracks: Arc<[Arc<Track>]>, order: &Order) -> Arranged {
-        let same = |(known, kept): &&(Order, Arranged)| {
+    /// `table` is what is known about the songs, if that is there.
+    fn of(
+        &mut self,
+        tracks: Arc<[Arc<Track>]>,
+        order: &Order,
+        table: Option<&Arc<Table>>,
+    ) -> Arranged {
+        let table = table.filter(|_| order.by.needs_table());
+        // It keeps the address of the one it was sorted with from being that of another, and not
+        // what was in it.
+        let by = table.map_or_else(Weak::new, Arc::downgrade);
+        self.lists
+            .retain(|(known, _, with)| *known != *order || Weak::ptr_eq(with, &by));
+        let same = |(known, kept, _): &&(Order, Arranged, _)| {
             known == order && Arc::ptr_eq(&kept.tracks, &tracks)
         };
-        if let Some((_, kept)) = self.lists.iter().find(same) {
+        if let Some((_, kept, _)) = self.lists.iter().find(same) {
             return kept.clone();
         }
-        let rows = match self.wider(&tracks, order) {
+        let table = table.map(|table| &**table);
+        let rows = match self.wider(&tracks, order, &by) {
             // One letter more: the songs that have it are among those that had the others.
             Some(rows) => self.narrow(&tracks, rows.iter().copied(), &order.words),
-            None if order.words.is_empty() => sorted(&tracks, (0..tracks.len()).collect(), order),
+            None if order.words.is_empty() => {
+                sorted(&tracks, (0..tracks.len()).collect(), order, table)
+            }
             None => {
                 let has = self.narrow(&tracks, 0..tracks.len(), &order.words);
-                sorted(&tracks, has, order)
+                sorted(&tracks, has, order, table)
             }
         };
         if self.lists.len() == KEPT {
@@ -183,18 +200,24 @@ impl Kept {
             rows: Some(rows.into()),
             tracks,
         };
-        self.lists.push((order.clone(), arranged.clone()));
+        self.lists.push((order.clone(), arranged.clone(), by));
         arranged
     }
 
     /// The rows of the same list, sorted the same, with fewer words to look for.
-    fn wider(&self, tracks: &Arc<[Arc<Track>]>, order: &Order) -> Option<Rc<[usize]>> {
-        let known = self.lists.iter().rev().find(|(known, kept)| {
+    fn wider(
+        &self,
+        tracks: &Arc<[Arc<Track>]>,
+        order: &Order,
+        by: &Weak<Table>,
+    ) -> Option<Rc<[usize]>> {
+        let known = self.lists.iter().rev().find(|(known, kept, with)| {
             Arc::ptr_eq(&kept.tracks, tracks)
+                && Weak::ptr_eq(with, by)
                 && (known.by, known.down) == (order.by, order.down)
                 && order.words.starts_with(&known.words)
         });
-        known.and_then(|(_, kept)| kept.rows.clone())
+        known.and_then(|(_, kept, _)| kept.rows.clone())
     }
 
     /// Those of some places that have songs with all of the words.
@@ -224,7 +247,12 @@ impl Kept {
 
 /// Places in a list, sorted. Songs that are equal in what is sorted by keep their own order, the
 /// other way round too, and those that say nothing about it come last.
-fn sorted(tracks: &[Arc<Track>], mut places: Vec<usize>, order: &Order) -> Vec<usize> {
+fn sorted(
+    tracks: &[Arc<Track>],
+    mut places: Vec<usize>,
+    order: &Order,
+    table: Option<&Table>,
+) -> Vec<usize> {
     if order.by == By::Own {
         if order.down {
             places.reverse();
@@ -233,6 +261,7 @@ fn sorted(tracks: &[Arc<Track>], mut places: Vec<usize>, order: &Order) -> Vec<u
     }
     let key = |track: &Track| {
         let mut key = Vec::new();
+        let known = table.and_then(|table| table.of(&track.id));
         match order.by {
             By::Own => {}
             By::Title => spell(&track.title, &mut key),
@@ -249,6 +278,48 @@ fn sorted(tracks: &[Arc<Track>], mut places: Vec<usize>, order: &Order) -> Vec<u
                     key.extend(length.as_millis().to_be_bytes());
                 }
             }
+            By::Year => key.extend(
+                known
+                    .and_then(|known| known.year)
+                    .map(u16::to_be_bytes)
+                    .iter()
+                    .flatten(),
+            ),
+            By::Genre => spell(
+                known
+                    .and_then(|known| known.genre.as_deref())
+                    .unwrap_or_default(),
+                &mut key,
+            ),
+            By::Added => key.extend(
+                known
+                    .and_then(|known| known.added)
+                    .map(u64::to_be_bytes)
+                    .iter()
+                    .flatten(),
+            ),
+            By::Heard => key.extend(
+                known
+                    .and_then(|known| known.heard)
+                    .map(u64::to_be_bytes)
+                    .iter()
+                    .flatten(),
+            ),
+            // No play is a number of plays too.
+            By::Plays => {
+                if table.is_some() {
+                    key.extend(known.map_or(0, |known| known.plays).to_be_bytes());
+                }
+            }
+            By::Stars => {
+                key.extend(known.map(|known| known.stars).filter(|stars| *stars > 0));
+            }
+            By::Source => key.push(match track.source {
+                Source::AppleMusic => 0,
+                Source::Subsonic | Source::Jellyfin => 1,
+                Source::YouTube => 2,
+                Source::Local => 3,
+            }),
         }
         key
     };
@@ -305,15 +376,18 @@ fn spell(text: &str, key: &mut Vec<u8>) {
     }
 }
 
-/// Whether a list can be arranged. An album has one order, and an artist's page and the results of
-/// a search say what is best first.
+/// Whether a list can be arranged. An album has one order, an artist's page and the results of a
+/// search say what is best first, and of a server's songs only the first are here.
 pub(crate) fn can(list: &List) -> bool {
     match list {
         List::Liked | List::Played => true,
         List::Page(PageRequest::Collection(id)) => {
             matches!(id.kind, CollectionKind::Playlist | CollectionKind::Liked)
         }
-        List::Page(_) => false,
+        List::Page(PageRequest::Browse { source, view }) => {
+            (*source, *view) == (Source::Local, View::Songs)
+        }
+        List::Page(_) | List::Videos(_) => false,
     }
 }
 
@@ -340,7 +414,23 @@ impl App {
             let own = Arranged { tracks, rows: None };
             self.put(list).cloned().unwrap_or(own)
         } else {
-            self.kept.borrow_mut().of(tracks, &order)
+            self.kept.borrow_mut().of(tracks, &order, self.table())
+        }
+    }
+
+    /// What a list is sorted by, and whether from the end.
+    pub(crate) fn sorting(&self, list: &List) -> (By, bool) {
+        let order = self.order_of(list);
+        (order.by, order.down)
+    }
+
+    /// How a list with this name is shown now, which the engine may not have yet.
+    pub(crate) fn layout_shown(&self, list: &List, name: &str) -> Layout {
+        let (by, down) = self.sorting(list);
+        Layout {
+            sort: Sort { by, down },
+            columns: self.columns_of(list),
+            ..self.now.settings.layout(name)
         }
     }
 
@@ -349,12 +439,17 @@ impl App {
         self.order_of(list).is_own()
     }
 
-    /// Sorts a list, or turns it round if it is sorted by that already. The page stays where it is
+    /// Sorts a list, or turns it round if it is sorted by that already. What was played most or came
+    /// last is on top at first, because that is what is looked for. The page stays where it is
     /// and does not follow a row.
     pub(crate) fn sort(&mut self, list: &List, by: By, tx: &mut Tx) {
         tx.keep_on_screen("sort list");
         let mut order = self.order_of(list);
-        order.down = order.by == by && !order.down;
+        order.down = if order.by == by {
+            !order.down
+        } else {
+            by.falls()
+        };
         order.by = by;
         let sort = Sort {
             by,
@@ -364,7 +459,7 @@ impl App {
         if let Some(name) = name(list) {
             let layout = Layout {
                 sort,
-                ..self.now.settings.layout(&name)
+                ..self.layout_shown(list, &name)
             };
             self.send(Command::Set(Setting::Layout(name.into(), layout)));
         }
@@ -490,7 +585,8 @@ pub(crate) fn buttons(app: &App, list: &List) -> Option<El> {
                         let at = At::Control("sort list".to_owned());
                         app.overlay = Some(Overlay::Sort(sort.clone(), at));
                     }),
-            ),
+            )
+            .children(columns::button(app, list)),
     )
 }
 
@@ -528,23 +624,6 @@ pub(crate) fn field(app: &App, list: &List, margin: f32) -> Option<El> {
     )
 }
 
-/// The names over the columns, which sort the list.
-pub(crate) fn head(app: &App, list: &List, look: Style) -> Option<El> {
-    if look.numbered || !can(list) {
-        return head_with(app, look, None, |_, cell| cell).filter(|_| !look.numbered);
-    }
-    let order = app.order_of(list);
-    let sorted = COLUMNS.iter().position(|by| *by == order.by);
-    head_with(app, look, sorted.map(|at| (at, order.down)), |at, cell| {
-        let Some(by) = COLUMNS.get(at).copied() else {
-            return cell;
-        };
-        let list = list.clone();
-        cell.key(format!("column {at}"))
-            .on_press(move |app: &mut App, tx: &mut Tx| app.sort(&list, by, tx))
-    })
-}
-
 /// What stands in place of the rows if no song has the words.
 pub(crate) fn nothing(app: &App, list: &List) -> Option<El> {
     let arranged = app.arranged(list);
@@ -558,7 +637,7 @@ pub(crate) fn lines(app: &App, list: &List) -> Vec<(Item, Act)> {
     let own = match list {
         List::Liked => "Recently liked",
         List::Played => "Recently played",
-        List::Page(_) => "Own order",
+        List::Page(_) | List::Videos(_) => "Own order",
     };
     let line = |by: By, key: &str, label: &str| {
         let on = order.by == by;
@@ -567,18 +646,21 @@ pub(crate) fn lines(app: &App, list: &List) -> Vec<(Item, Act)> {
             item = Item::bare(format!("menu sort {key}"), label);
         }
         item.checked = on;
-        if on && order.down {
+        if on && order.down != by.falls() {
             item = item.now("Reversed");
         }
         (item, Act::Sort(list.clone(), by))
     };
-    vec![
+    let mut lines = vec![
         line(By::Own, "own", own),
         line(By::Title, "title", "Title"),
         line(By::Artist, "artist", "Artist"),
         line(By::Album, "album", "Album"),
         line(By::Length, "length", "Length"),
-    ]
+    ];
+    let more = columns::sorts(app, list).into_iter();
+    lines.extend(more.map(|(by, name)| line(by, &name.to_lowercase(), name)));
+    lines
 }
 
 #[cfg(test)]
@@ -620,7 +702,7 @@ mod tests {
     }
 
     fn shown(kept: &mut Kept, songs: &Arc<[Arc<Track>]>, order: &Order) -> Vec<usize> {
-        let list = kept.of(Arc::clone(songs), order);
+        let list = kept.of(Arc::clone(songs), order, None);
         (0..list.len()).map(|row| list.place(row)).collect()
     }
 

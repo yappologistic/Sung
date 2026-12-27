@@ -6,8 +6,11 @@
 //! the handle uncovers it, so a playing song costs nothing between one second and the next.
 
 use std::cell::Cell;
+use std::rc::Rc;
 
-use rune::{Color, Drag, El, LineCap, Live, Path, Shape, canvas, el, row};
+use rune::{
+    Color, Drag, El, LineCap, Live, LiveRev, Path, Shape, canvas, canvas_with_live, el, row,
+};
 use sung_theme::{Theme, metrics, motion, shape};
 
 use crate::focus::ring;
@@ -38,6 +41,7 @@ pub struct Slider<'a> {
     width: f32,
     ink: Color,
     wave: Option<bool>,
+    swell: Option<&'a Swell>,
     centred: bool,
     known: bool,
     spoken: String,
@@ -53,6 +57,7 @@ impl<'a> Slider<'a> {
             width,
             ink: t.primary,
             wave: None,
+            swell: None,
             centred: false,
             known: true,
             spoken: String::new(),
@@ -63,6 +68,13 @@ impl<'a> Slider<'a> {
     #[must_use]
     pub fn wave(mut self, moving: bool) -> Self {
         self.wave = Some(moving);
+        self
+    }
+
+    /// Draws the wave as high as this says at every moment, if it is given, and not as Material does.
+    #[must_use]
+    pub fn swell(mut self, swell: Option<&'a Swell>) -> Self {
+        self.swell = swell;
         self
     }
 
@@ -156,10 +168,14 @@ impl<'a> Slider<'a> {
         let (height, handle_w) = (metrics::TARGET, metrics::HANDLE.0);
         let middle = height * 0.5;
         let swing = if self.wave == Some(true) { WAVE.1 } else { 0.0 };
-        let played = canvas(Shape::new())
-            .size(width, height)
-            .a11y_hidden()
-            .shape_between_morph(
+        let played = if let Some(swell) = self.swell {
+            let high = Rc::clone(&swell.height);
+            canvas_with_live(&swell.drawn, move |_, _, canvas| {
+                let line = wave(width, middle, high.get());
+                canvas.stroke_path(&line, STROKE, LineCap::Round, ink)
+            })
+        } else {
+            canvas(Shape::new()).shape_between_morph(
                 [],
                 swing,
                 motion::DEFAULT_SPATIAL,
@@ -168,7 +184,9 @@ impl<'a> Slider<'a> {
                     let line = wave(width, middle, *pose.unwrap_or(&swing));
                     canvas.stroke_path(&line, STROKE, LineCap::Round, ink)
                 },
-            );
+            )
+        };
+        let played = played.size(width, height).a11y_hidden();
         // Both parts of the track end one gap from the handle. The first is a window that widens
         // over a line that stays where it is, the second is what is left of the width.
         let gap = metrics::HANDLE_GAP;
@@ -293,6 +311,31 @@ fn centred(width: f32, left: f32) -> [[f32; 2]; 3] {
         [high, before]
     };
     [[0.0, low.min(before)], lit, [high.max(after), width]]
+}
+
+/// How high the wave of a played part is, in points, for one that follows something.
+///
+/// Belongs to whoever knows the height and outlives the views drawn from it. Setting it draws the
+/// wave again and builds nothing.
+#[derive(Clone, Debug, Default)]
+pub struct Swell {
+    height: Rc<Cell<f32>>,
+    drawn: LiveRev,
+}
+
+impl Swell {
+    /// The height now.
+    pub fn height(&self) -> f32 {
+        self.height.get()
+    }
+
+    /// Gives the wave another height. One nobody could tell from the last draws nothing.
+    pub fn set(&self, height: f32) {
+        if (self.height.get() - height).abs() > 0.02 {
+            self.height.set(height);
+            self.drawn.bump();
+        }
+    }
 }
 
 /// Where a slider's handle is.

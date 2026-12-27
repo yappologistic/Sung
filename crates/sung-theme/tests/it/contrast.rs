@@ -3,7 +3,7 @@
 use rune::Color;
 use sung_theme::contrast::{LARGE, TEXT, ratio};
 use sung_theme::hct::Rgb;
-use sung_theme::{Scheme, Theme, Variant, state, wash};
+use sung_theme::{Scheme, Theme, Tint, Variant, state, wash};
 
 /// Neutral at both contrasts, and with the accent of covers and of choices that are difficult.
 fn themes() -> Vec<(String, Theme)> {
@@ -154,4 +154,28 @@ fn high_contrast_reaches_the_quiet_words() {
         // They are still two inks.
         assert!(ratio(t.on_surface, t.on_surface_variant) > 1.2);
     }
+}
+
+/// Any colour a site may name, with the words on it and on the shape beside them.
+#[test]
+fn a_colour_from_outside_can_be_written_on() {
+    // Every mix of five steps of red, green and blue.
+    let step = |n: u32| [0x00, 0x40, 0x80, 0xc0, 0xff][n as usize % 5];
+    let all = (0..125).map(|n| (step(n / 25) << 16) | (step(n / 5) << 8) | step(n));
+    let mut low = Vec::new();
+    for source in all {
+        for (dark, high) in [(false, false), (false, true), (true, false), (true, true)] {
+            let tint = Tint::new(source, dark, high);
+            let least = if high { 7.0 } else { TEXT };
+            for (what, ground) in [("ground", tint.ground), ("figure", tint.figure)] {
+                let found = ratio(tint.ink, ground);
+                if found < least {
+                    low.push(format!(
+                        "{source:06x} dark={dark} high={high} {what} {found:.2}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(low.is_empty(), "{low:#?}");
 }

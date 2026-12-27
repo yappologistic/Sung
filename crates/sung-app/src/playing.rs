@@ -4,11 +4,13 @@
 //! a pause the two at the sides go back into play and leave the picture alone, and they come out
 //! again for a pointer, a key, focus or play itself. Everything else on the page is still.
 
+use std::sync::Arc;
+
 use rune::{Edge, El, SurfaceFit, Tx, col, el, icon, row};
 use rusty_glass::Glass;
 use sung_assets::{CHEVRON, Glyph, MORE, NEXT, PAUSE, PLAY, PREVIOUS};
 use sung_model::{Command, Status, Track};
-use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
+use sung_theme::{Theme, glow, metrics, motion, shape, space, state, type_scale};
 use sung_ui::{line, loading_in};
 
 use crate::App;
@@ -19,7 +21,7 @@ use crate::nav::Page;
 use crate::parts::{COVER, Room, Slot, song_cover};
 use crate::player::{self, Buttons, seek};
 use crate::pulling::Pull;
-use crate::{ring, tops, words};
+use crate::{ring, stage, tops, words};
 
 /// Everything on the page under the cover: the title, the slider, the row of buttons and the
 /// gaps between them.
@@ -66,16 +68,15 @@ fn page(app: &App) -> Option<El> {
     let layout = app.layout.get();
     let t = &app.theme();
     let wide = layout.class.panes() > 1;
-    let faces: &[(Face, &str)] = if wide {
-        &[(Face::Lyrics, "Lyrics"), (Face::Queue, "Queue")]
-    } else {
-        &[
-            (Face::Cover, "Cover"),
-            (Face::Lyrics, "Lyrics"),
-            (Face::Queue, "Queue"),
-        ]
-    };
-    let shown = if wide && face == Face::Cover {
+    let staged = app.is_staged();
+    let all = [
+        (Face::Cover, app.scene().name()),
+        (Face::Lyrics, "Lyrics"),
+        (Face::Queue, "Queue"),
+    ];
+    // Another setting than the cover can have the page to itself on a wide window too.
+    let faces = if wide && !staged { &all[1..] } else { &all };
+    let shown = if wide && !staged && face == Face::Cover {
         Face::Lyrics
     } else {
         face
@@ -95,13 +96,22 @@ fn page(app: &App) -> Option<El> {
         shown,
         cell: metrics::FACES,
     };
-    let body = if wide {
+    let body = if staged && (wide || shown == Face::Cover) {
+        choice.cell = cell(&layout, faces);
+        stage::body(app, t, track, |room| beside_cover(app, t, shown, room))
+    } else if wide {
         let beside = (layout.width - cover - 3.0 * space::HUGE).min(metrics::LYRICS_MAX);
         let room = Room {
             top: 0.0,
             bottom: crate::notice::room(app),
         };
         let text = beside_cover(app, t, shown, room);
+        let shine = if app.now.settings.stage.glow {
+            // As far as the edge of the page.
+            glow::BLUR
+        } else {
+            space::XL
+        };
         row()
             .w_full()
             .h_full()
@@ -114,17 +124,13 @@ fn page(app: &App) -> Option<El> {
                     .shrink_by(0.0)
                     .scroll(rune::ScrollSpec::default())
                     // Room for the shadow, which the scroll area would cut.
-                    .px(space::XL)
-                    .mx(-space::XL)
+                    .px(shine)
+                    .mx(-shine)
                     .child(standing(column(app, t, track, cover))),
             )
             .child(col().w(beside).h_full().pt(metrics::HEADER).child(text))
     } else {
-        #[expect(clippy::cast_precision_loss, reason = "two or three faces")]
-        let count = faces.len() as f32;
-        // What the two circles, the gaps beside them and the padding leave.
-        let least = 2.0 * (edge(&layout) + metrics::TARGET + space::S + space::XS);
-        choice.cell = ((layout.width - least) / count).floor().min(metrics::FACES);
+        choice.cell = cell(&layout, faces);
         if shown == Face::Cover {
             faceless(col())
                 .key("face cover")
@@ -165,16 +171,50 @@ fn page(app: &App) -> Option<El> {
                 .w_full()
                 .h(layout.height + space::HUGE)
                 .fill(t.surface)
-                .children(background(app)),
+                .children(background(app))
+                .children(app.weather([0.0; 2], [layout.width, layout.height])),
         )
-        // Before what it lies over, because it stands above it.
-        .child(top(app, &layout, &choice).paint_order(1))
-        .child(body)
+        // Before what it lies over, because it stands above it, and above what closes the choice.
+        .child(top(app, &layout, &choice).paint_order(2))
+        // A press beside the choice of a stage closes it.
+        .children(app.scenery.sheet.then(|| {
+            let beside = el()
+                .key("beside stages")
+                .label("Close")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .paint_order(1);
+            beside.on_press(|app: &mut App, tx: &mut Tx| {
+                app.close_stages(tx);
+            })
+        }))
+        // What cannot be pressed under that is nothing to stop at with the keyboard either.
+        .child(if app.scenery.sheet { body.inert() } else { body })
         .on_pointer_move(|app: &mut App, _: rune::PointerPress| app.untuck())
         .on_drag(App::pull);
+    // Dark in a light window, the page has its colour itself too: whoever reads the contrast of a
+    // text looks for the ground in what holds it, and would find the window's.
+    let page = if app.is_page_dark() {
+        page.fill(t.surface)
+    } else {
+        page
+    };
     let page = app.pull.place(page);
     // It comes up from the bar and goes back there.
     Some(motion::slide(page, Edge::Bottom, app.still()))
+}
+
+/// How wide the choice of a face is for each of them.
+fn cell(layout: &Layout, faces: &[(Face, &str)]) -> f32 {
+    #[expect(clippy::cast_precision_loss, reason = "two or three faces")]
+    let count = faces.len() as f32;
+    // What the circles, the gaps beside them and the padding leave.
+    let circles = if layout.compact() { 1.0 } else { 3.0 };
+    let side = edge(layout) + circles * (metrics::TARGET + space::S) + space::XS;
+    ((layout.width - 2.0 * side) / count)
+        .floor()
+        .min(metrics::FACES)
 }
 
 /// Which face to show: the marks in the middle of the page's top.
@@ -208,15 +248,17 @@ fn edge(layout: &Layout) -> f32 {
 
 /// Close, the choice of a face and More: three pieces of glass that the page scrolls beneath.
 fn top(app: &App, layout: &Layout, choice: &Choice<'_>) -> El {
-    let (glass, _) = player::glass(app);
+    let (glass, on_glass) = player::glass(app);
     let edge = edge(layout);
     let high = metrics::TARGET;
+    let shown = app.has_controls();
     let mut group = app.glass.group("page top");
     let close = group
         .piece("close page", glass)
         .size(high, high)
         .pill()
         .label("Close")
+        .shown(shown)
         .on_press(App::close_full)
         .inked(icon(CHEVRON.at(metrics::GLYPH), metrics::GLYPH).rotate(std::f32::consts::FRAC_PI_2))
         .el()
@@ -238,6 +280,7 @@ fn top(app: &App, layout: &Layout, choice: &Choice<'_>) -> El {
         .piece("page faces", glass)
         .size(choice.width(), high)
         .pill()
+        .shown(shown)
         .child(marks)
         .el()
         // In the middle between Close and More at every width, not over what stands beneath them.
@@ -248,22 +291,40 @@ fn top(app: &App, layout: &Layout, choice: &Choice<'_>) -> El {
         .size(high, high)
         .pill()
         .label("More")
+        .shown(shown)
         .on_press(|app: &mut App| app.song_menu(At::Control("playing more".to_owned())))
         .inked(icon(MORE.at(metrics::GLYPH), metrics::GLYPH))
         .el()
         .has_popup(rune::HasPopup::Menu)
         .expanded(open)
         .absolute(layout.width - edge - high, space::S);
+    // Before More, whose menu has the same where there is no room for it.
+    let buttons = stage::has_button(app).then(|| {
+        let x = |nth: f32| layout.width - edge - high - nth * (high + space::S);
+        [
+            // From left to right, as the keyboard goes.
+            stage::fill_button(app, &mut group, glass, x(2.0)),
+            stage::button(app, &mut group, glass, x(1.0)),
+        ]
+    });
+    let panel = stage::panel(app, &mut group, glass, &on_glass);
     group
-        .el(el().w_full().h_full().children([close, choices, more]))
+        .el(el()
+            .w_full()
+            .h_full()
+            .children([close, choices])
+            .children(buttons.into_iter().flatten())
+            .child(more)
+            .child(panel))
         .absolute(0.0, 0.0)
-        .size(layout.width, metrics::HEADER)
+        .size(layout.width, metrics::HEADER + stage::panel_room(app))
 }
 
 /// Whether the player bar floats over the page: where the cover and its controls are not shown.
 pub(crate) fn wants_bar(app: &App) -> bool {
     match app.full {
         None => true,
+        Some(_) if app.is_staged() => true,
         Some(Face::Cover) => false,
         Some(_) => app.layout.get().class.panes() == 1,
     }
@@ -271,6 +332,14 @@ pub(crate) fn wants_bar(app: &App) -> bool {
 
 /// The cover's colours behind everything, changing slowly with the song.
 pub(crate) fn background(app: &App) -> Option<El> {
+    if let Some(other) = stage::background(app, &app.theme()) {
+        return Some(other);
+    }
+    wash(app)
+}
+
+/// The same without what was chosen for this page alone.
+pub(crate) fn wash(app: &App) -> Option<El> {
     let background = app.background.borrow();
     let (name, pixels) = background.picture()?;
     Some(
@@ -323,13 +392,13 @@ fn faceless(holder: El) -> El {
 }
 
 /// The cover with the transport on it, and under it the title, the slider and the rest.
-fn column(app: &App, t: &Theme, track: &Track, cover: f32) -> El {
+fn column(app: &App, t: &Theme, track: &Arc<Track>, cover: f32) -> El {
     let page = Buttons { app, t, page: true };
     let queue = &app.now.queue;
     let next = queue.items.get(queue.current.map_or(0, |at| at + 1));
     if let Some(art) = next.and_then(|item| item.track.art.as_ref()) {
         // The next song's is loaded while this one plays, so the two change without a wait.
-        app.covers.get(&art.0, cover, app.scale.get());
+        app.covers.song(&art.0, cover, app.scale.get());
     }
     let ringed = app.is_ringed();
     let side = if ringed { ring::inner(cover) } else { cover };
@@ -385,8 +454,8 @@ fn column(app: &App, t: &Theme, track: &Track, cover: f32) -> El {
                 .child(line(&*track.title, type_scale::TITLE_LARGE, t.on_surface))
                 .child(player::unseen(app, t, artist)),
         )
-        .child(page.like(track).mr(-GLYPH_IN));
-    let slider = cover - 2.0 * metrics::SEEK_TIME;
+        .children((app.now.settings.desk.stars).then(|| resting(app, page.star(track))))
+        .child(resting(app, page.like(track).mr(-GLYPH_IN)));
     // The volume takes what the four buttons leave, if that is enough to aim at.
     let level = cover + 2.0 * GLYPH_IN - 4.0 * metrics::TARGET - 2.0 * space::S;
     let rest = row()
@@ -403,15 +472,26 @@ fn column(app: &App, t: &Theme, track: &Track, cover: f32) -> El {
         .child(
             faceless(el())
                 .size(cover, cover)
+                .children(stage::glow(app, t, cover, side))
                 .child(art)
                 .child(transport(app, cover)),
         )
         .child(el().h(space::XL))
         .child(title)
         .child(el().h(space::S))
-        .child(seek(app, t, track, slider, true))
+        .child(resting(app, seek(app, t, track, cover, true)))
         .child(el().h(space::S))
-        .child(rest)
+        .child(resting(app, rest))
+        .children(crate::sounds::told(app))
+}
+
+/// Controls under the cover, which rest with those on the glass.
+fn resting(app: &App, controls: El) -> El {
+    let there = app.has_controls();
+    let controls = controls
+        .opacity(if there { 1.0 } else { 0.0 })
+        .opacity_motion(motion::DEFAULT_EFFECTS);
+    if there { controls } else { controls.inert() }
 }
 
 /// Previous, play and next over the cover's lower part.
@@ -428,7 +508,7 @@ fn transport(app: &App, cover: f32) -> El {
     let (side_w, side_h) = metrics::SIDE_PAGE;
     let (play_w, play_h) = metrics::PLAY_PAGE;
     let mut group = app.glass.group("transport");
-    let aboard = app.has_boarded();
+    let (aboard, shown) = (app.has_boarded(), app.has_controls());
     // They come out of play with the page, and after a pause at their own pace.
     let brisk = app.travels();
     let side = |group: &mut rusty_glass::Group,
@@ -441,7 +521,7 @@ fn transport(app: &App, cover: f32) -> El {
             .size(side_w, side_h)
             .pill()
             .behind("page play")
-            .shown(aboard && !app.tucked);
+            .shown(aboard && shown && !app.tucked);
         let piece = if brisk { piece.quick() } else { piece };
         piece
             .label(label)
@@ -461,11 +541,13 @@ fn transport(app: &App, cover: f32) -> El {
         Command::Previous,
     );
     let next = side(&mut group, following, "Next", &NEXT, Command::Next);
+    // Each has a key of its own: a sign that took the other's place would have no ink until the
+    // glass changes its colour.
     let sign = if player.status == Status::Loading {
-        loading_in(t.on_accent, metrics::GLYPH_LARGE)
+        loading_in(t.on_accent, metrics::GLYPH_LARGE).key("page waits")
     } else {
         let glyph = if playing { &PAUSE } else { &PLAY };
-        icon(glyph.at(metrics::GLYPH_LARGE), metrics::GLYPH_LARGE)
+        icon(glyph.at(metrics::GLYPH_LARGE), metrics::GLYPH_LARGE).key("page sign")
     };
     let play = group
         .piece("page play", loud)
@@ -476,7 +558,7 @@ fn transport(app: &App, cover: f32) -> El {
         } else {
             shape::full(play_h)
         })
-        .shown(aboard)
+        .shown(aboard && shown)
         .label(if playing { "Pause" } else { "Play" })
         .on_press(|app: &mut App| {
             app.untuck();
@@ -523,14 +605,31 @@ impl App {
             tx.unclipped_flights();
         }
         self.full = Some(face);
-        match face {
-            Face::Cover => {
-                self.untuck();
-                // Where there is room the words stand beside the cover.
-                self.reveal(Side::Lyrics, tx);
-            }
-            Face::Lyrics => self.reveal(Side::Lyrics, tx),
-            Face::Queue => self.reveal(Side::Queue, tx),
+        self.paned = None;
+        if face == Face::Cover {
+            self.untuck();
+        }
+    }
+
+    /// The list that stands on the now playing page, alone or beside the cover.
+    fn list_on_page(&self) -> Option<Side> {
+        let wide = self.layout.get().class.panes() > 1;
+        match self.full? {
+            // Where there is room the words stand beside the cover.
+            Face::Cover => (wide && !self.is_staged()).then_some(Side::Lyrics),
+            Face::Lyrics => Some(Side::Lyrics),
+            Face::Queue => Some(Side::Queue),
+        }
+    }
+
+    /// Puts a list that has come on the page at the line or the song that is on, whatever brought
+    /// it: a button, another stage, a video that is not there or a wider window.
+    pub(crate) fn follow_pane(&mut self, tx: &mut Tx) {
+        let pane = self.list_on_page();
+        if std::mem::replace(&mut self.paned, pane) != pane
+            && let Some(side) = pane
+        {
+            self.reveal(side, tx);
         }
     }
 }

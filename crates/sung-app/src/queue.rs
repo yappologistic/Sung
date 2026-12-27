@@ -17,6 +17,7 @@ use crate::App;
 use crate::app::{At, Dragged, Face, Overlay, Requeued, Side, Swept};
 use crate::carrying::makes_way;
 use crate::choosing::Of;
+use crate::handing::{self, Over, receives};
 use crate::headed::{Entry, Headed, head};
 use crate::jumping;
 use crate::parts::{Room, cover, grip, mark, more_for};
@@ -32,11 +33,12 @@ pub(crate) fn key(row: u64, full: bool) -> String {
 /// The pane: a bar with its name, and the rows.
 pub(crate) fn pane(app: &App) -> El {
     let t = &app.theme();
-    col()
+    let pane = col()
         .w_full()
         .h_full()
         .child(bar(t, "Queue", Some(more(t, "queue more"))))
-        .child(content(app, t, false, Room::default()))
+        .child(content(app, t, false, Room::default()));
+    receives(pane, |_| Over::Queue)
 }
 
 /// The bar of a side pane, with a button to close it.
@@ -126,7 +128,8 @@ pub(crate) fn content(app: &App, t: &Theme, full: bool, room: Room) -> El {
                         .offset_motion(motion::DEFAULT_SPATIAL),
                     Entry::Row(at) => items.get(at).map_or_else(el, |item| {
                         let aside = plan.aside(i, app.dragged);
-                        line_of(app, &theme, item, at, current, full, aside)
+                        let row = line_of(app, &theme, item, at, current, full, aside);
+                        takes(app, &theme, row, &items, at, current)
                     }),
                 }
             },
@@ -280,6 +283,31 @@ fn partition(count: usize, holds: impl Fn(&usize) -> bool) -> usize {
     low
 }
 
+/// Takes songs before or after row `at`, whichever is nearer. Before what plays there is no place
+/// for them, and they go after it.
+fn takes(
+    app: &App,
+    t: &Theme,
+    row: El,
+    items: &[QueueItem],
+    at: usize,
+    current: Option<usize>,
+) -> El {
+    let now = current.unwrap_or(0);
+    let key = |at: usize| items.get(at.max(now)).map_or(0, |item| item.key);
+    let (before, after) = (key(at.saturating_sub(1)), key(at));
+    let is_last = at + 1 == items.len();
+    let is_here = match &app.drop_at {
+        Some(Over::Row(row)) => items.get(at).is_some_and(|item| item.key == *row),
+        Some(Over::Queue) => is_last,
+        _ => false,
+    };
+    receives(row, move |down| {
+        Over::Row(if down < 0.5 { before } else { after })
+    })
+    .children(is_here.then(|| handing::line(t)))
+}
+
 fn line_of(
     app: &App,
     t: &Theme,
@@ -328,6 +356,7 @@ fn line_of(
         .strong(now)
         .asking(app.asks(track, |_, open| open == Some(row)))
         .chosen(app.is_chosen(&Of::Queue, row))
+        .mark(app.mark_of(track))
         .lifted(held)
         .aside(app.swept_aside(row))
         .trailing(button)

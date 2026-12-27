@@ -7,8 +7,8 @@ use std::time::Duration;
 use allocation_counter::measure;
 use parking_lot::Mutex;
 use sung_audio::{
-    CHANNELS, Change, Device, Error, Event, Lost, Output, Pace, RATE, Render, Song, Stream, Tape,
-    Watch,
+    CHANNELS, Change, Crossfeed, Device, Error, Event, Lost, Output, Pace, RATE, Render, Room,
+    Shape, Song, Stream, Tape, Watch,
 };
 
 use crate::rig::{Rig, over, ruler, song, sounding};
@@ -112,6 +112,27 @@ fn a_buffer_asks_for_no_memory_and_gives_none_back() {
     pull.rig.audio.dim(0.5, SECOND);
     pull.rig.audio.gain(1, 1.5);
     pull.pass(SECOND / 5);
+    // Every effect, one in place of another, and none any more.
+    let shape = Shape {
+        tone: [6.0; 10],
+        room: Room::Hall,
+        depth: 0.5,
+        crossfeed: Crossfeed::Wide,
+        singer: 0.5,
+        limit: true,
+    };
+    pull.rig.audio.shape(shape);
+    pull.pass(SECOND / 10);
+    pull.rig.audio.shape(Shape {
+        room: Room::NextDoor,
+        crossfeed: Crossfeed::Light,
+        ..shape
+    });
+    pull.rig.audio.original(true);
+    pull.pass(SECOND / 10);
+    pull.rig.audio.original(false);
+    pull.rig.audio.shape(Shape::default());
+    pull.pass(SECOND / 2);
     // One after the other, and over one another.
     pull.rig.audio.prepare(Some(next(2, start)));
     pull.until(over(1));

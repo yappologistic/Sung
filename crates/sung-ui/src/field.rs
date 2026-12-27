@@ -4,6 +4,8 @@ use rune::{Color, El, TextEdit, col, el, icon, row, text_input};
 use sung_assets::Glyph;
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 
+use crate::weight::weighed;
+
 /// A search field (T `SearchBarTokens`), or a plain one in a dialog.
 #[expect(
     missing_debug_implementations,
@@ -78,7 +80,7 @@ impl<'a> Field<'a> {
     /// The element. `wire` attaches the handlers to the input inside it.
     pub fn build(self, wire: impl FnOnce(El) -> El) -> El {
         let t = self.t;
-        let input = text_input(self.edit, type_scale::BODY_LARGE)
+        let input = text_input(self.edit, weighed(type_scale::BODY_LARGE))
             .key(self.key)
             .single_line()
             .grow(1.0)
@@ -204,7 +206,7 @@ impl<'a> TextField<'a> {
             // A screen reader hears it when it comes.
             if wrong { words.role("alert") } else { words }
         });
-        let mut input = text_input(self.edit, type_scale::BODY_LARGE)
+        let mut input = text_input(self.edit, weighed(type_scale::BODY_LARGE))
             .key(self.key)
             .single_line()
             .w_full()

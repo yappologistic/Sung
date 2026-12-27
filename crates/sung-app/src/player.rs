@@ -1,6 +1,7 @@
 //! The player bar and what floats with it: the volume above it, and the navigation of a compact
 //! window below it. All of it is one group of glass, so the pieces can join and part.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rune::{
@@ -8,16 +9,21 @@ use rune::{
 };
 use rusty_glass::{Env, Glass, Group};
 use sung_assets::{
-    Glyph, HEART, HEART_OUTLINE, HIDDEN, HOME, HOME_OUTLINE, LIBRARY, LIBRARY_OUTLINE, LYRICS,
-    MUTE, NEXT, PREVIOUS, QUEUE, REPEAT, REPEAT_ONE, SEARCH, SHUFFLE, SPEAKER, VOLUME,
+    DISCOVER, DISCOVER_OUTLINE, Glyph, HEART, HEART_OUTLINE, HIDDEN, HOME, HOME_OUTLINE, LIBRARY,
+    LIBRARY_OUTLINE, LYRICS, MUTE, NEXT, PREVIOUS, QUEUE, REPEAT, REPEAT_ONE, SEARCH, SHUFFLE,
+    SPEAKER, VOLUME,
 };
-use sung_model::{Command, Edit, Repeat, Status, Track};
+use sung_model::{Command, Edit, Repeat, Source, Status, Track};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
-use sung_ui::{IconButton, Play, Slider, bar_item, bar_marker, bar_sign, line, ring, value_at};
+use sung_ui::{
+    IconButton, Play, Slider, bar_item, bar_marker, bar_sign, line, ring, value_at, weighed,
+};
 
 use crate::App;
 use crate::app::{At, Face, Overlay, Side};
+use crate::flying::{Goal, arrives};
 use crate::fold::{Part, SEEK_GAP, fold};
+use crate::handing::{Over, receives, taking};
 use crate::keys::FINE_STEP;
 use crate::layout::Span;
 use crate::moving::Again;
@@ -153,6 +159,7 @@ fn bar(app: &App, group: &mut Group, track: &Track, span: Span) -> El {
         .piece("player", glass)
         .size(span.width, metrics::PLAYER)
         .pill()
+        .shown(app.has_controls())
         .child(controls)
         .el()
         // On the spring of the panes, whose edges it stands beside.
@@ -232,14 +239,17 @@ fn song(app: &App, t: &Theme, track: &Track, width: f32, progress: bool) -> El {
         .motion(motion::FAST_EFFECTS)
         .hover_fill(env.fill(&glass, state::HOVER))
         .press_fill(env.fill(&glass, state::PRESS))
-        .child(
+        .child(if app.has_cover_on_stage() {
+            // The one that flies is on the page over which this bar stands.
+            picture.round().build().key("bar cover")
+        } else {
             picture
                 .round()
                 .build()
                 .key("bar cover")
                 .matched(COVER)
-                .matched_motion(motion::DEFAULT_SPATIAL),
-        )
+                .matched_motion(motion::DEFAULT_SPATIAL)
+        })
         .child(words)
         .on_press(|app: &mut App, tx: &mut Tx| app.show_full(Face::Cover, tx));
     ring(t, face)
@@ -304,6 +314,12 @@ impl Buttons<'_> {
             .on_press(App::like)
     }
 
+    /// Opens the choice of stars.
+    pub(crate) fn star(&self, track: &Arc<Track>) -> El {
+        let button = self.icon("stars", crate::taste::star_glyph(self.app, track), "Rate");
+        crate::taste::star(self.app, button, &self.key("stars"), track)
+    }
+
     /// Shuffle.
     pub(crate) fn shuffle(&self) -> El {
         let on = self.app.now.player.shuffle;
@@ -363,10 +379,14 @@ impl Buttons<'_> {
 
     /// Opens the queue in the same places.
     pub(crate) fn queue(&self) -> El {
-        self.icon("queue", &QUEUE, "Queue")
+        let button = self
+            .icon("queue", &QUEUE, "Queue")
             .on(self.app.side_shown() == Some(Side::Queue))
             .build()
-            .on_press(|app: &mut App, tx: &mut Tx| app.toggle_side(Side::Queue, tx))
+            .radius(shape::full(metrics::TARGET))
+            .on_press(|app: &mut App, tx: &mut Tx| app.toggle_side(Side::Queue, tx));
+        let button = taking(self.t, button, self.app.drop_at == Some(Over::Queue));
+        receives(self.app.takes(Goal::Queue, button), |_| Over::Queue)
     }
 
     /// Opens the volume.
@@ -412,6 +432,7 @@ impl Buttons<'_> {
             .spoken(format!("{:.0} percent", place.value() * 100.0))
             .build(place)
             .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+                app.hold(drag, tx);
                 app.set_volume(value_at(drag, width), tx);
             })
             .on_step(|app: &mut App, steps, tx: &mut Tx| app.louder(steps, tx))
@@ -434,11 +455,24 @@ impl Buttons<'_> {
     }
 }
 
-/// The time gone, the slider and the length. `width` is the slider's own.
+/// The room for each time beside the slider: more for a recording that counts in hours.
+fn time_room(longest: Duration) -> f32 {
+    const HOUR: u64 = 3600;
+    match longest.as_secs() {
+        0..HOUR => metrics::SEEK_TIME,
+        HOUR..36_000 => metrics::SEEK_HOURS,
+        _ => metrics::SEEK_TENS,
+    }
+}
+
+/// The time gone, the slider and the length, `width` wide together.
 pub(crate) fn seek(app: &App, t: &Theme, track: &Track, width: f32, page: bool) -> El {
     let player = &app.now.player;
     let playing = player.status == Status::Playing;
     let at = app.transport.position(player, Instant::now());
+    // A stream may have no length and still have gone on for hours.
+    let room = time_room(track.duration.unwrap_or(at));
+    let width = width - 2.0 * room;
     let spoken = match track.duration {
         Some(all) => format!("{} of {}", words::spoken(at), words::spoken(all)),
         None => words::spoken(at),
@@ -454,7 +488,8 @@ pub(crate) fn seek(app: &App, t: &Theme, track: &Track, width: f32, page: bool) 
         "Seek",
         width,
     )
-    .wave(playing && !app.still())
+    .wave(playing && !app.rests())
+    .swell(app.swell())
     .ink(t.accent)
     .known(track.duration.is_some())
     .spoken(spoken)
@@ -462,6 +497,7 @@ pub(crate) fn seek(app: &App, t: &Theme, track: &Track, width: f32, page: bool) 
     let slider = if track.duration.is_some() {
         slider
             .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
+                app.hold(drag, tx);
                 app.drag_seek(drag, width, tx);
             })
             .on_step(|app: &mut App, steps, tx: &mut Tx| app.seek_by(f64::from(steps) * 10.0, tx))
@@ -488,10 +524,10 @@ pub(crate) fn seek(app: &App, t: &Theme, track: &Track, width: f32, page: bool) 
     };
     let time = |words: String, align: rune::Align| {
         text(words)
-            .font(type_scale::tabular(type_scale::LABEL_MEDIUM))
+            .font(weighed(type_scale::tabular(type_scale::LABEL_MEDIUM)))
             .color(t.on_surface)
             .align(align)
-            .w(metrics::SEEK_TIME)
+            .w(room)
             .a11y_hidden()
     };
     row()
@@ -537,6 +573,8 @@ pub(crate) fn glyph(to: Destination, chosen: bool) -> &'static Glyph {
         (Destination::Search, _) => &SEARCH,
         (Destination::Library, true) => &LIBRARY,
         (Destination::Library, false) => &LIBRARY_OUTLINE,
+        (Destination::Discover, true) => &DISCOVER,
+        (Destination::Discover, false) => &DISCOVER_OUTLINE,
     }
 }
 
@@ -586,8 +624,9 @@ fn navigation(app: &App, group: &mut Group, span: Span) -> El {
             .child(marker)
             .children(Destination::ALL.map(|to| {
                 let key = format!("nav {}", to.name());
-                bar_item(t, &key, glyph(to, to == at), to.name(), to == at)
-                    .on_press(move |app: &mut App, tx: &mut Tx| app.go(to, tx))
+                let item = bar_item(t, &key, glyph(to, to == at), to.name(), to == at)
+                    .on_press(move |app: &mut App, tx: &mut Tx| app.go(to, tx));
+                arrives(app, to, item)
             }));
         col().role("navigation").child(bar)
     };
@@ -718,7 +757,8 @@ impl App {
         }
     }
 
-    fn cycle_repeat(&mut self) {
+    /// Goes on to the next thing that can happen at the end.
+    pub(crate) fn cycle_repeat(&mut self) {
         self.send(Command::Repeat(match self.now.player.repeat {
             Repeat::Off => Repeat::All,
             Repeat::All => Repeat::One,
@@ -750,7 +790,9 @@ impl App {
                 Side::Lyrics => Face::Lyrics,
                 Side::Queue => Face::Queue,
             };
-            self.show_full(face, tx);
+            // Where the page has a setting to itself, the button that took it brings it back.
+            let back = self.is_staged() && self.full == Some(face);
+            self.show_full(if back { Face::Cover } else { face }, tx);
         } else if self.side == Some(side) {
             self.close_side(tx);
         } else {
@@ -821,6 +863,7 @@ impl App {
     pub(crate) fn go(&mut self, to: Destination, tx: &mut Tx) {
         self.overlay = None;
         self.full = None;
+        self.leave_inside();
         let flies = self.nav.at() == to && self.flies_home(self.nav.first());
         self.fly_home(flies);
         let (visit, changed) = self.nav.go(to, flies);
@@ -836,6 +879,9 @@ impl App {
         }
         if to == Destination::Search {
             tx.focus_when_shown("search", false);
+            if self.search.source == Source::YouTube {
+                self.send(Command::ExpectSearch);
+            }
         }
     }
 

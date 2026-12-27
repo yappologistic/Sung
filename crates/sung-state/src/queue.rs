@@ -271,14 +271,23 @@ impl PlayQueue {
 
     /// Puts songs straight after the current one, in both orders.
     pub(crate) fn insert_next(&mut self, tracks: Vec<Arc<Track>>) {
-        let playing = self.current().map(|item| item.key);
+        self.insert_after(None, tracks);
+    }
+
+    /// Puts songs straight after this row, in both orders, or after the current one if that comes
+    /// later or the row is gone.
+    pub(crate) fn insert_after(&mut self, row: Option<u64>, tracks: Vec<Arc<Track>>) {
+        let before = row.and_then(|key| self.place(key)).max(self.current);
+        let anchor = before
+            .and_then(|at| self.items.get(at))
+            .map(|item| item.key);
         let rows = self.rows(tracks, Origin::Manual);
         if let Some(keys) = &mut self.unshuffled {
-            let at = playing.and_then(|key| keys.iter().position(|other| *other == key));
+            let at = anchor.and_then(|key| keys.iter().position(|other| *other == key));
             let at = at.map_or(0, |at| at + 1);
             keys.splice(at..at, rows.iter().map(|item| item.key));
         }
-        let at = self.current.map_or(0, |at| at + 1);
+        let at = before.map_or(0, |at| at + 1);
         self.edit(|items| {
             items.splice(at..at, rows);
         });
@@ -855,6 +864,35 @@ mod tests {
         check(&queue);
     }
 
+    /// Whatever the queue is like, songs put after a row are there, and never among what was played.
+    #[test]
+    fn songs_are_put_after_a_row_in_both_orders() {
+        for seed in 0..300 {
+            let mut dice = Random::seeded(seed + 9000);
+            let len = 1 + dice.below(8);
+            let mut queue = queue(len, dice.below(len), seed);
+            queue.set_shuffled(dice.below(2) == 1);
+            queue.advance();
+            let rows = keys(&queue);
+            let (now, at) = (queue.current.unwrap(), dice.below(len + 1));
+            // One more than there are rows: one that went while the songs were on their way.
+            let row = rows.get(at).copied().unwrap_or(999);
+            queue.insert_after(Some(row), vec![track(70), track(71)]);
+            check(&queue);
+            let after = if at < len { at.max(now) } else { now };
+            let title = |at: usize| &*queue.items[at].track.title;
+            assert_eq!([title(after + 1), title(after + 2)], ["song 70", "song 71"]);
+            assert_eq!(playing(&queue), rows[now]);
+            let new = [queue.items[after + 1].key, queue.items[after + 2].key];
+            queue.set_shuffled(false);
+            let mut others = keys(&queue);
+            let there = queue.place(rows[after]).unwrap();
+            assert_eq!(others[there + 1..=there + 2], new);
+            others.retain(|key| !new.contains(key));
+            assert_eq!(others.len(), len);
+        }
+    }
+
     #[test]
     fn removing_the_current_song_goes_to_the_one_after() {
         let mut queue = queue(3, 1, 1);
@@ -1027,7 +1065,8 @@ mod tests {
                 let before = (keys(&queue), queue.unshuffled.clone(), queue.current);
                 let saved = queue.save();
                 let any = keys(&queue)[dice.below(queue.items.len())];
-                match dice.below(8) {
+                match dice.below(9) {
+                    8 => queue.insert_after(Some(any), vec![track(52)]),
                     0 => drop(queue.remove(&HashSet::from([any]))),
                     1 => drop(queue.move_to(&HashSet::from([any]), dice.below(len + 2))),
                     2 => drop(queue.clear_upcoming()),

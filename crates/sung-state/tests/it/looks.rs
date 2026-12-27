@@ -218,6 +218,28 @@ fn a_picture_out_of_a_video_gives_way_to_the_cover_of_the_album() {
     rig.until(|now| is_cover(of(&now.player.track).as_ref(), "scene-2"));
 }
 
+/// A person edits the file while the window is open. What is broken is told, and what was right
+/// before stays.
+#[test]
+fn the_colours_a_person_writes_down_are_followed() {
+    let mut rig = Rig::new();
+    let file = rig.paths().config.join("colours.toml");
+    assert_eq!(rig.now().own_colours, None);
+    let accent = |now: &sung_model::Snapshot| now.own_colours.and_then(|own| own.dark.accent);
+    fs::write(&file, "[dark]\naccent = \"#e0a458\"\n").unwrap();
+    rig.until(|now| accent(now) == Some(0x00e0_a458));
+    assert!(rig.now().notices.is_empty());
+    fs::write(&file, "[dark]\naccent = \"#e0a4\"\n").unwrap();
+    rig.until(|now| {
+        now.notices
+            .iter()
+            .any(|notice| notice.text.contains("line 2"))
+    });
+    assert_eq!(accent(&rig.now()), Some(0x00e0_a458));
+    fs::remove_file(&file).unwrap();
+    rig.until(|now| now.own_colours.is_none());
+}
+
 #[test]
 fn the_colour_of_the_desktop_is_followed() {
     let mut rig = Rig::new();

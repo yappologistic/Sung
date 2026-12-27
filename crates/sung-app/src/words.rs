@@ -49,6 +49,28 @@ pub(crate) fn clock_in(left: Duration) -> String {
     clock(LocalTime::at(at), rune::system_hour_cycle())
 }
 
+/// "24 December 2026, 21:04", by the clocks of this computer.
+pub(crate) fn day_and_time(at: LocalTime) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let month = usize::try_from(at.month).unwrap_or_default();
+    let month = MONTHS.get(month.saturating_sub(1)).unwrap_or(&"");
+    let clock = clock(at, rune::system_hour_cycle());
+    format!("{} {month} {}, {clock}", at.day, at.year)
+}
+
 fn clock(at: LocalTime, cycle: HourCycle) -> String {
     let LocalTime { hour, minute, .. } = at;
     match cycle {
@@ -113,6 +135,15 @@ pub fn ago(at: SystemTime, now: SystemTime) -> String {
     };
     let more = if count == 1 { "" } else { "s" };
     format!("{count} {unit}{more} ago")
+}
+
+/// So many stars.
+pub(crate) fn stars(stars: u8) -> String {
+    if stars == 1 {
+        "1 star".to_owned()
+    } else {
+        format!("{stars} stars")
+    }
 }
 
 /// So many bytes: "812 MB", "4.0 MB", "1.2 GB".

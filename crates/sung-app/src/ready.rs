@@ -19,6 +19,7 @@ use rune::text::{TextSystem, measure, with_fonts};
 use rune::{El, Tx, WakeKey, el, text};
 use sung_assets::{FONT, FONT_FAMILY};
 use sung_theme::type_scale;
+use sung_ui::weighed;
 
 use crate::App;
 
@@ -186,7 +187,7 @@ impl App {
                 .size(0.0, 0.0)
                 .a11y_hidden()
                 .opacity(0.0)
-                .child(text(words).font(style)),
+                .child(text(words).font(weighed(style))),
         )
     }
 }
