@@ -433,6 +433,7 @@ impl Subsonic {
                     year: number(album, "year").map(|year| year.to_string().into()),
                     tracks,
                     discs,
+                    extra: Arc::default(),
                 })
             }
             CollectionKind::Artist => {
@@ -445,6 +446,7 @@ impl Subsonic {
                     summary,
                     popular: Arc::default(),
                     shelves: shelf(albums),
+                    extra: Arc::default(),
                 })
             }
             _ => {
@@ -456,6 +458,7 @@ impl Subsonic {
                     editable: self.is_own(playlist),
                     more: More::End,
                     tracks: self.tracks(first(list(playlist, "entry"))).into(),
+                    show: None,
                 })
             }
         };
@@ -720,5 +723,6 @@ pub(crate) fn genre_page(
         editable: false,
         more: if more { More::There } else { More::End },
         tracks: tracks.into(),
+        show: None,
     }
 }

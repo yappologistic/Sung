@@ -3,6 +3,8 @@
 use rune::{El, ScrollFade, ScrollSpec, Transition, col, el, row, text};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 
+use crate::weight::weighed;
+
 /// The shade over the window behind what must be answered first (M `/styles/elevation`: scrim at
 /// 32 %). It fades by itself: write it beside what stands on it, not around it.
 pub fn shade(t: &Theme) -> El {
@@ -28,8 +30,13 @@ pub fn scrolls(part: El) -> El {
 /// The whole window, to stand something on, with the shade over what is behind it. If the shade
 /// held what stands on it, that would fade with it, and for a tenth of a second the words of the
 /// page would show through the words above them.
+///
+/// It has a key because of what it is written beside: the menu it was opened from is drawn for a
+/// moment longer and then no more. Rune knows what has no key by its place among the others, so
+/// the dialog would be another one from then on, and be seen twice while the first one fades.
 fn over_shade(t: &Theme) -> El {
     col()
+        .key("over the window")
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
@@ -51,7 +58,7 @@ pub fn dialog(t: &Theme, key: &str, title: &str, body: El, buttons: Vec<El>) -> 
         .transition(motion::through())
         .child(
             text(title)
-                .font(type_scale::HEADLINE_SMALL)
+                .font(weighed(type_scale::HEADLINE_SMALL))
                 .color(t.on_surface)
                 .wrap()
                 .role("heading")

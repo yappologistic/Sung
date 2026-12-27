@@ -2,12 +2,13 @@
 //! <https://lrclib.net/docs>.
 
 use std::fmt::Write as _;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::Value;
-use sung_model::{Lyrics, LyricsSource, Track};
+use sung_model::{LyricLine, Lyrics, LyricsSource, OtherWords, Track};
 use sung_net::{Cancel, Client, Error, Limits};
 
 use crate::parse;
@@ -21,6 +22,8 @@ const LIMITS: Limits = Limits {
 const TOLERANCE: Duration = Duration::from_secs(2);
 /// How long to stay away when the site says "too many requests" without saying for how long.
 const PAUSE: Duration = Duration::from_mins(10);
+/// The most that somebody looks through.
+const MOST_OTHERS: usize = 30;
 
 /// Finds lyrics on lrclib.net. Calls block on the network.
 #[derive(Debug)]
@@ -37,6 +40,8 @@ pub struct Lrclib {
 struct Entry {
     track_name: String,
     artist_name: String,
+    #[serde(default)]
+    album_name: Option<String>,
     duration: f64,
     #[serde(default)]
     instrumental: bool,
@@ -68,11 +73,7 @@ impl Lrclib {
         let (Some(artist), Some(length)) = (track.artists.first(), track.duration) else {
             return Ok(None);
         };
-        let waiting = self
-            .quiet_until
-            .lock()
-            .is_some_and(|until| Instant::now() < until);
-        if waiting {
+        if self.is_quiet() {
             return Ok(None);
         }
         let mut exact = format!(
@@ -93,18 +94,7 @@ impl Lrclib {
         }
         // Stores write "Song (feat. B)" by "A, B" where the site has "Song" by "A". The album
         // also differs between editions. A search with the bare names finds those.
-        let search = format!(
-            "{}/api/search?track_name={}&artist_name={}",
-            self.site,
-            encode(&bare_title(&track.title)),
-            encode(main_artist(&artist.name))
-        );
-        // An entry without a length or a name is left out, not the whole answer with it.
-        let found: Vec<Value> = self.ask(&search, cancel)?.unwrap_or_default();
-        let found: Vec<Entry> = found
-            .into_iter()
-            .filter_map(|entry| serde_json::from_value(entry).ok())
-            .collect();
+        let found = self.search(&track.title, &artist.name, cancel)?;
         let mut fitting: Vec<&Entry> = found
             .iter()
             .filter(|entry| fits(entry, track, &artist.name, length))
@@ -112,6 +102,67 @@ impl Lrclib {
         // Timed words first, then the closest length.
         fitting.sort_by_key(|entry| (entry.synced_lyrics.is_none(), apart(entry, length)));
         Ok(fitting.into_iter().find_map(|entry| lyrics(entry, length)))
+    }
+
+    /// All the words there are for songs of this name by this artist, the likeliest first: those of
+    /// a recording as long as this one, then those with a time for every word, then those with
+    /// times. Which of them are right is for the person to say.
+    pub fn others(&self, track: &Track, cancel: &Cancel) -> Result<Vec<OtherWords>, Error> {
+        let Some(artist) = track.artists.first().filter(|_| !self.is_quiet()) else {
+            return Ok(Vec::new());
+        };
+        let length = track.duration.unwrap_or_default();
+        let found = self.search(&track.title, &artist.name, cancel)?;
+        let mut others: Vec<OtherWords> = Vec::new();
+        for entry in found {
+            let own = Duration::try_from_secs_f64(entry.duration).unwrap_or_default();
+            let Some((text, lines)) = best(&entry, own) else {
+                continue;
+            };
+            let text: Arc<str> = text.into();
+            // The same words are there for every edition of an album.
+            if others.iter().any(|other| other.text == text) {
+                continue;
+            }
+            others.push(OtherWords {
+                title: entry.track_name.into(),
+                artist: entry.artist_name.into(),
+                album: entry.album_name.unwrap_or_default().into(),
+                length: own,
+                lines: lines.into(),
+                text,
+            });
+        }
+        others.sort_by_key(|other| {
+            let apart = other.length.abs_diff(length);
+            let rough = other.lines.iter().all(|line| line.beats.is_empty());
+            let bare = other.lines.iter().all(|line| line.start.is_none());
+            (apart > TOLERANCE, bare, rough, apart)
+        });
+        others.truncate(MOST_OTHERS);
+        Ok(others)
+    }
+
+    /// Whether the site asked to be left alone.
+    fn is_quiet(&self) -> bool {
+        let until = self.quiet_until.lock();
+        until.is_some_and(|until| Instant::now() < until)
+    }
+
+    /// The entries for a song by its bare name and its first artist.
+    fn search(&self, title: &str, artist: &str, cancel: &Cancel) -> Result<Vec<Entry>, Error> {
+        let search = format!(
+            "{}/api/search?track_name={}&artist_name={}",
+            self.site,
+            encode(&bare_title(title)),
+            encode(main_artist(artist))
+        );
+        // An entry without a length or a name is left out, not the whole answer with it.
+        let found: Vec<Value> = self.ask(&search, cancel)?.unwrap_or_default();
+        let entries = found.into_iter();
+        Ok(entries
+            .filter_map(|entry| serde_json::from_value(entry).ok())
+            .collect())
     }
 
     /// Fetches and reads an answer. `None` for "not found" and for one that makes no sense.
@@ -138,20 +189,24 @@ impl Lrclib {
     }
 }
 
-fn lyrics(entry: &Entry, length: Duration) -> Option<Lyrics> {
+/// The best text of an entry and its lines, for a song of this length.
+fn best(entry: &Entry, length: Duration) -> Option<(&str, Vec<LyricLine>)> {
     if entry.instrumental {
         return None;
     }
     [&entry.synced_lyrics, &entry.plain_lyrics]
         .into_iter()
         .flatten()
-        .map(|text| parse(text, Some(length)))
-        .find(|lines| !lines.is_empty())
-        .map(|lines| Lyrics {
-            lines: lines.into(),
-            source: LyricsSource::Lrclib,
-            shift: 0,
-        })
+        .map(|text| (text.as_str(), parse(text, Some(length))))
+        .find(|(_, lines)| !lines.is_empty())
+}
+
+fn lyrics(entry: &Entry, length: Duration) -> Option<Lyrics> {
+    best(entry, length).map(|(_, lines)| Lyrics {
+        lines: lines.into(),
+        source: LyricsSource::Lrclib,
+        shift: 0,
+    })
 }
 
 fn fits(entry: &Entry, track: &Track, artist: &str, length: Duration) -> bool {

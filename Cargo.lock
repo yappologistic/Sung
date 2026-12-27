@@ -1941,7 +1941,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rusty-glass"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "rune",
 ]
@@ -2125,11 +2125,12 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sung-app"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "allocation-counter",
  "parking_lot",
  "rune",
+ "rustix",
  "rusty-glass",
  "signal-hook",
  "sung-assets",
@@ -2145,14 +2146,14 @@ dependencies = [
 
 [[package]]
 name = "sung-assets"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "rune",
 ]
 
 [[package]]
 name = "sung-audio"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "allocation-counter",
  "cpal",
@@ -2167,7 +2168,7 @@ dependencies = [
 
 [[package]]
 name = "sung-catalog"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2181,7 +2182,7 @@ dependencies = [
 
 [[package]]
 name = "sung-cider"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2194,30 +2195,34 @@ dependencies = [
 
 [[package]]
 name = "sung-covers"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "serde_json",
  "sung-model",
  "sung-net",
  "sung-process",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "sung-desktop"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
+ "serde",
+ "serde_json",
  "sung-model",
  "sung-testkit",
+ "tempfile",
  "zbus",
 ]
 
 [[package]]
 name = "sung-files"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "rustix",
@@ -2230,7 +2235,7 @@ dependencies = [
 
 [[package]]
 name = "sung-lyrics"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2241,7 +2246,7 @@ dependencies = [
 
 [[package]]
 name = "sung-model"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2249,8 +2254,9 @@ dependencies = [
 
 [[package]]
 name = "sung-net"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
+ "allocation-counter",
  "parking_lot",
  "tempfile",
  "thiserror 2.0.24",
@@ -2259,7 +2265,7 @@ dependencies = [
 
 [[package]]
 name = "sung-process"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "rustix",
@@ -2268,7 +2274,7 @@ dependencies = [
 
 [[package]]
 name = "sung-server"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "md-5",
  "parking_lot",
@@ -2283,7 +2289,7 @@ dependencies = [
 
 [[package]]
 name = "sung-state"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2300,14 +2306,16 @@ dependencies = [
  "sung-process",
  "sung-server",
  "sung-store",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "sung-store"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
+ "memchr",
  "parking_lot",
  "rusqlite",
  "serde",
@@ -2321,7 +2329,7 @@ dependencies = [
 
 [[package]]
 name = "sung-testkit"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "sung-model",
@@ -2329,14 +2337,14 @@ dependencies = [
 
 [[package]]
 name = "sung-theme"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "rune",
 ]
 
 [[package]]
 name = "sung-ui"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "parking_lot",
  "rune",
@@ -2922,7 +2930,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyhow",
  "serde_json",

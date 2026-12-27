@@ -6,6 +6,7 @@ use sung_model::{Command, Fact, Loadable, Question};
 
 use crate::App;
 use crate::app::Overlay;
+use crate::finds::Asks;
 use crate::nav::Page;
 use crate::{statistics, storage};
 
@@ -19,6 +20,7 @@ impl App {
         if let Some(Overlay::Rate { track, .. }) = &self.overlay {
             wanted.insert(Question::Details(track.id.clone()));
         }
+        wanted.extend(self.told().map(|track| Question::Details(track.id.clone())));
         match &self.overlay {
             Some(Overlay::Tidy(tidying)) => {
                 wanted.insert(Question::Untidy(tidying.id.clone()));
@@ -26,10 +28,16 @@ impl App {
             Some(Overlay::Versions(id)) => {
                 wanted.insert(Question::Versions(id.clone()));
             }
+            Some(Overlay::Finds(Asks::Others { track, .. })) => {
+                wanted.insert(Question::Words(track.id.clone()));
+            }
             _ => {}
         }
         if self.is_new() {
             wanted.insert(Question::Needs);
+        }
+        if self.wants_table() {
+            wanted.insert(Question::Table);
         }
         if storage::is_shown(self) {
             wanted.insert(Question::Storage);

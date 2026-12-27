@@ -79,8 +79,14 @@ fn look(rig: &mut Rig, size: (f32, f32)) -> Vec<String> {
             // A name in a line of text is a link the height of the line (WCAG 2.5.8, inline).
             // The handle between two panes is as wide as WCAG asks for (2.5.8, 24). More of it
             // would lie over the buttons at the ends of the rows on both sides.
+            // The ten bands of the tone share the width of the window. Each has all of its height
+            // and more than those 24.
+            // The edge of a column is as high as the names there, and wider it would lie over them.
+            // The arrow keys move it too, and the menu shows and hides what it is for.
             A11yAuditRule::SmallTarget => {
-                ["page artist", "side handle"].contains(&key) || key.starts_with("by ")
+                ["page artist", "side handle"].contains(&key)
+                    || ["by ", "edge "].iter().any(|of| key.starts_with(of))
+                    || (issue.role == "slider" && key.starts_with("tone "))
             }
             // It holds a button, whose words are the button's and not its own. A switch says in
             // its description what is written under its name.
@@ -165,12 +171,15 @@ fn untold(tree: &TreeUpdate) -> Vec<String> {
 }
 
 /// The parts of the window that lie over one another on purpose. Inside one, nothing does.
-const LAYERS: [&str; 15] = [
+const LAYERS: [&str; 18] = [
     "welcome",
+    "inside",
     "tops",
     "close page",
     "page faces",
     "playing more",
+    "page stages",
+    "stages",
     "dialog",
     "menu",
     "snackbar",
@@ -250,7 +259,15 @@ fn outside(all: &[ElementInfo], (width, height): (f32, f32)) -> Vec<String> {
     let mut faults = Vec::new();
     for (at, element) in all.iter().enumerate() {
         let [x, y, w, h] = element.rect;
-        let floats = ["tops", "dialog", "menu", "snackbar", "player", "navigation"];
+        let floats = [
+            "tops",
+            "inside",
+            "dialog",
+            "menu",
+            "snackbar",
+            "player",
+            "navigation",
+        ];
         let mut holders = std::iter::successors(Some(at), |at| all[*at].parent);
         if element.focusable
             // What scrolls may be anywhere: it is cut where it ends.
@@ -343,6 +360,11 @@ fn walk_by_keys(size: (f32, f32), part: usize) {
         let mut rig = Rig::scene(scene, Screen::new(size.0, size.1));
         let height = rig.runtime().viewport().1;
         let mut seen: Vec<String> = Vec::new();
+        if rig.has("resting") {
+            // The controls are away. A first press brings them back and does nothing else.
+            rig.key(Key::Tab);
+            rig.rest(0.5);
+        }
         for _ in 0..STOPS {
             rig.key(Key::Tab);
             rig.rest(0.5);

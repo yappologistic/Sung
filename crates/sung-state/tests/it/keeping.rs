@@ -1,11 +1,15 @@
 //! Changes to the library and what can be taken back, queues that are put away, questions about
 //! what was heard, and what is kept on the disk.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use sung_model::{
-    Clearing, CollectionId, Command, Edit, Fact, Loadable, Need, NoticeKind, PageBody, PageRequest,
-    Question, Setting, Snapshot, Span, Status,
+    Appearance, Backdrop, Clearing, CollectionId, Colour, Command, Crossfeed, Desk, DeskChoice,
+    Edit, Fact, Finds, Fitted, FolderEdit, Keys, Layout, LineSpace, Loadable, Looks, Loudness,
+    MiniShape, Need, NoticeKind, OwnTone, PageBody, PageRequest, Quality, Question, Room, Rules,
+    Scene, Season, ServerQuality, Setting, Settings, Shaping, Shortcut, Snapshot, Span, Staged,
+    Staging, StartPage, Status, Unwanted,
 };
 
 use crate::rig::{Rig, current, position, queued, texts, track};
@@ -270,4 +274,255 @@ fn the_details_of_a_song_follow_what_is_known() {
     let nobody = Question::Details(sung_model::TrackId("nobody".into()));
     rig.send(Command::Ask(nobody.clone()));
     rig.until(|now| matches!(now.fact(&nobody), Some(Loadable::Failed(_))));
+}
+
+/// Each start keeps the settings it begins with, and going back to them keeps those of now. The way
+/// out of the network stays, and no song is deleted for want of room.
+#[test]
+fn settings_of_earlier_come_back() {
+    let mut rig = Rig::new();
+    let first = rig.until(|now| now.kept_settings.len() == 1);
+    rig.send(Command::Set(Setting::Desk(DeskChoice::Stars(true))));
+    let way = DeskChoice::Proxy(Some("10.0.0.2:80".into()));
+    rig.send(Command::Set(Setting::Desk(way)));
+    rig.send(Command::Set(Setting::KeptSongs(16_384)));
+    rig.until(|now| now.settings.desk.stars && now.settings.kept_songs == 16_384);
+    rig.send(Command::SettingsOf(first.kept_settings[0]));
+    let now = rig.until(|now| now.kept_settings.len() == 2);
+    assert!(!now.settings.desk.stars && now.settings.welcomed);
+    let way = now.settings.desk.proxy.as_deref();
+    assert_eq!(
+        (way, now.settings.kept_songs),
+        (Some("http://10.0.0.2:80"), 16_384)
+    );
+    let there = &now.kept_settings;
+    assert_eq!(there[1], first.kept_settings[0]);
+    rig.send(Command::SettingsOf(there[0]));
+    rig.until(|now| now.settings.desk.stars);
+    // One that is not there changes nothing and says so.
+    rig.send(Command::SettingsOf(1));
+    let now = rig.until(|now| {
+        let mut notices = now.notices.iter();
+        notices.any(|notice| notice.kind == NoticeKind::Problem)
+    });
+    assert!(now.settings.desk.stars);
+}
+
+/// Power is saved while the computer says it runs on its battery, and only if that is wished for.
+#[test]
+fn power_is_saved_on_a_battery_if_that_is_wished_for() {
+    let mut rig = Rig::new();
+    rig.send(Command::OnBattery(true));
+    assert!(!rig.until(|now| now.on_battery).saves_power());
+    rig.send(Command::Set(Setting::Desk(DeskChoice::SavePower(true))));
+    rig.until(Snapshot::saves_power);
+    rig.send(Command::OnBattery(false));
+    rig.until(|now| !now.saves_power());
+}
+
+/// Every option as nobody has it who chose nothing. It names all of them, so that one that is new
+/// does not go without a word on whether it goes back.
+fn all_chosen() -> Settings {
+    let list = Layout {
+        grid: Some(true),
+        ..Layout::default()
+    };
+    let mut keys = Keys::default();
+    keys.choose(Shortcut::PlayPause, &["Ctrl+K".parse().unwrap()]);
+    let titles = |title: &str| Arc::from([Arc::from(title)]);
+    let tone = [4, 0, 0, 0, 0, 0, 0, 0, 0, -4];
+    let crossfeed = Crossfeed::Wide;
+    Settings {
+        appearance: Appearance::Dark,
+        glass: 10,
+        reduce_motion: true,
+        high_contrast: true,
+        interface_size: Some(125),
+        colour: Colour::Cover,
+        compact: true,
+        layouts: Arc::new([("albums".into(), list)].into()),
+        side_width: 400,
+        start: StartPage::Files,
+        home_order: titles("Pinned"),
+        home_hidden: titles("Mixes"),
+        moving_covers: false,
+        album_covers: false,
+        visualiser: true,
+        notifications: true,
+        autoplay: false,
+        quality: Quality::Saver,
+        even_loudness: false,
+        speed: 125,
+        keep_pitch: false,
+        crossfade: 4,
+        sleep_fade: false,
+        resume_long: false,
+        pause_on_disconnect: true,
+        volume_step: 2,
+        kept_songs: 4096,
+        online_lyrics: false,
+        lyrics_size: 30,
+        lyrics_hide_sung: true,
+        lyrics_poster: true,
+        server_quality: ServerQuality::Low,
+        server_reports: false,
+        watch_folders: false,
+        output: Some("the desk".into()),
+        welcomed: true,
+        desk: Desk {
+            keys: Arc::new(keys),
+            background: true,
+            ask_closing: true,
+            awake: true,
+            save_power: true,
+            stars: true,
+            mark_explicit: true,
+            bare_export: true,
+            proxy: Some("socks5://10.0.0.2:1080".into()),
+        },
+        sound: Shaping {
+            outlets: Arc::new([("the desk".into(), Fitted { tone, crossfeed })].into()),
+            own: Arc::new([OwnTone {
+                name: "Kitchen".into(),
+                tone,
+            }]),
+            room: Room::Hall,
+            room_depth: 10,
+            singer: true,
+            singer_depth: 20,
+            by_ear: true,
+            loudness: Loudness::Loud,
+            highest: 80,
+            facts: true,
+        },
+        stage: Staging {
+            scene: Scene::Wide,
+            backdrop: Backdrop::Picture,
+            picture: Some("/pictures/one.jpg".into()),
+            shade: 60,
+            softness: 30,
+            strength: 70,
+            everywhere: true,
+            season: Season::Snow,
+            mini: MiniShape::Strip,
+            mini_sizes: [125; 4],
+            mini_moves: true,
+            lively_wave: true,
+            glow: true,
+            flights: false,
+            fill: true,
+            bold_text: true,
+            focus_ring: true,
+            recent_colours: Arc::new([0x0012_3456]),
+        },
+        finds: Finds {
+            country: "JP".into(),
+            looks: Looks {
+                by_word: true,
+                centred: true,
+                fade: true,
+                times: true,
+                latin: true,
+                voices: true,
+                follow: true,
+                light: true,
+                rise: true,
+                space: LineSpace::Wide,
+            },
+            plays: true,
+            lift: true,
+        },
+    }
+}
+
+/// All options go back at once, and nothing else does: not what a person made, not the way out of
+/// their network, and no song is deleted because there is less room.
+#[test]
+fn every_option_goes_back_to_the_usual_and_nothing_else_does() {
+    let chosen = all_chosen();
+    let (told, usual) = (
+        serde_json::to_value(&chosen).unwrap(),
+        serde_json::to_value(Settings::default()).unwrap(),
+    );
+    for of in ["", "/desk", "/sound", "/finds", "/finds/looks", "/stage"] {
+        for (name, value) in told.pointer(of).unwrap().as_object().unwrap() {
+            let same = usual.pointer(of).unwrap().get(name) == Some(value);
+            assert_eq!(same, name == "welcomed", "{name} is not chosen here");
+        }
+    }
+
+    let mut rig = Rig::new();
+    let list = open_list(&mut rig, &["tone-1", "tone-2"]);
+    for edit in [
+        Edit::Like(track("tone-1"), true),
+        Edit::Rate(track("tone-2"), 4),
+        Edit::Avoid(Unwanted::Song(track("tone-3")), true),
+        Edit::Folder(FolderEdit::New("Evening".into(), Some(list.id))),
+        Edit::SaveSmart {
+            id: None,
+            title: "Rule".into(),
+            rules: Rules::default(),
+        },
+    ] {
+        rig.send(Command::Edit(edit));
+    }
+    let music = tempfile::tempdir().unwrap();
+    rig.send(Command::AddFolder(music.path().to_path_buf()));
+    let file = music.path().join("library.json");
+    let text = serde_json::json!({"sung": 1, "settings": told}).to_string();
+    std::fs::write(&file, text).unwrap();
+    rig.send(Command::Import(file));
+    rig.until(|now| now.settings.glass == chosen.glass);
+    rig.send(Command::Set(Setting::InterfaceSize(chosen.interface_size)));
+    rig.send(Command::Set(Setting::Output(chosen.output.clone())));
+    rig.send(Command::Set(Setting::Welcomed(true)));
+    // Those two are nothing a file brings.
+    let way = DeskChoice::Proxy(chosen.desk.proxy.clone());
+    rig.send(Command::Set(Setting::Desk(way)));
+    let picture = Staged::Picture(chosen.stage.picture.clone());
+    rig.send(Command::Set(Setting::Stage(picture)));
+    let before = rig.until(|now| {
+        let own = &now.library;
+        let there = own.smart.len() == 1 && own.stars.len() == 1 && own.folders.len() == 1;
+        *now.settings == chosen && there && now.sources.files.folders.len() == 1
+    });
+
+    rig.send(Command::UsualSettings);
+    let after = rig.until(|now| *now.settings != chosen);
+    let mut usual = Settings {
+        kept_songs: chosen.kept_songs,
+        ..Settings::default()
+    };
+    usual.desk.proxy.clone_from(&chosen.desk.proxy);
+    usual.sound.own = Arc::clone(&chosen.sound.own);
+    assert_eq!(*after.settings, usual);
+    assert_eq!(after.library, before.library);
+    let folders = |now: &Snapshot| -> Vec<_> {
+        let all = now.sources.files.folders.iter();
+        all.map(|folder| folder.path.to_path_buf()).collect()
+    };
+    assert_eq!(folders(&after), [music.path()]);
+    assert_eq!(after.sources.server, before.sources.server);
+
+    // Those from before are among the earlier ones, and there is the way back in the notice.
+    let kept = before.kept_settings.len();
+    let now = rig.until(|now| now.kept_settings.len() == kept + 1);
+    let mut told = now.notices.iter();
+    let told =
+        told.find(|notice| notice.kind == NoticeKind::Undoable && notice.text.contains("usual"));
+    assert!(told.is_some(), "{:?}", now.notices);
+    rig.send(Command::Undo);
+    let now = rig.until(|now| *now.settings == chosen);
+    assert_eq!(now.library, before.library);
+    rig.send(Command::UsualSettings);
+    rig.until(|now| *now.settings == usual);
+    rig.send(Command::SettingsOf(now.kept_settings[0]));
+    rig.until(|now| *now.settings == chosen);
+
+    // With as many or fewer kept than usual there is room for as many as usual.
+    for (kept, then) in [(0, 1024), (1024, 1024), (16_384, 16_384)] {
+        let mut less = Settings::default();
+        less.apply(Setting::KeptSongs(kept));
+        assert_eq!(less.usual().kept_songs, then);
+    }
 }

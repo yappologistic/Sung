@@ -332,8 +332,11 @@ fn repeat_goes_round() {
 fn a_field_in_a_dialog_stands_clear_of_where_it_fades() {
     let mut rig = Rig::named("rules-new", NARROW);
     let end = rig.find("cancel").rect[1] - 16.0;
-    for _ in 0..8 {
+    for _ in 0..40 {
         rig.key(Key::Tab);
+        if rig.focus().as_deref() == Some("rule Longest") {
+            break;
+        }
     }
     rig.wait(0.5);
     let field = rig.find("rule Longest");
@@ -409,7 +412,14 @@ fn the_now_playing_page_gives_the_keyboard_back() {
         let before = rig.focus();
         rig.key(full.clone());
         rig.wait(1.0);
-        for wanted in ["close page", "faces/0", "playing more", "page previous"] {
+        for wanted in [
+            "close page",
+            "faces/0",
+            "page fill",
+            "page stages",
+            "playing more",
+            "page previous",
+        ] {
             rig.key(Key::Tab);
             assert_eq!(rig.focus().as_deref(), Some(wanted));
         }

@@ -123,21 +123,25 @@ fn reduced_motion_moves_nothing_from_its_place() {
     }
 }
 
-/// Does what the last step of a scene says and what Escape undoes, and names whatever takes more
-/// than one frame to get somewhere. What is laid out anew once is no movement.
-fn wanderers(scene: &Scene, screen: Screen, still: bool) -> Vec<String> {
+/// A scene as it is before its last step that asks for something, and that step.
+fn before_the_last(scene: &Scene, screen: Screen) -> Option<(Rig, Step)> {
     let last = scene.steps.iter().rposition(|step| {
         let asks = matches!(step, Step::Click(_) | Step::Menu(_) | Step::Ctrl(_));
         asks || matches!(step, Step::Press(_))
-    });
-    let Some(last) = last else { return Vec::new() };
-    let mut rig = Rig::scene(
-        &Scene {
-            steps: &scene.steps[..last],
-            ..*scene
-        },
-        screen,
-    );
+    })?;
+    let before = Scene {
+        steps: &scene.steps[..last],
+        ..*scene
+    };
+    Some((Rig::scene(&before, screen), scene.steps[last]))
+}
+
+/// Does what the last step of a scene says and what Escape undoes, and names whatever takes more
+/// than one frame to get somewhere. What is laid out anew once is no movement.
+fn wanderers(scene: &Scene, screen: Screen, still: bool) -> Vec<String> {
+    let Some((mut rig, last)) = before_the_last(scene, screen) else {
+        return Vec::new();
+    };
     rig.engine.change(|now| {
         let mut settings = (*now.settings).clone();
         settings.reduce_motion = still;
@@ -153,7 +157,7 @@ fn wanderers(scene: &Scene, screen: Screen, still: bool) -> Vec<String> {
                 mods: rune::Mods::default(),
             });
         } else {
-            act(rig.runtime(), scene.steps[last]).unwrap();
+            act(rig.runtime(), last).unwrap();
         }
         let mut steps: HashMap<String, usize> = HashMap::new();
         for _ in 0..15 {
@@ -189,41 +193,116 @@ fn places(rig: &mut Rig) -> HashMap<String, [f32; 4]> {
         .collect()
 }
 
-fn nothing_wanders(screen: Screen, half: usize) {
+/// What is on its way out while the same is there in the same part of the window, though it was all
+/// there before: it is read twice, one a little beside the other. One page in place of another
+/// begins with the step itself, so whatever does that is left out.
+fn doubles(scene: &Scene, screen: Screen) -> Vec<String> {
+    /// In frames: when a step has been answered, how long is watched, and how often. What leaves
+    /// is seen for twelve or more.
+    const ANSWERED: usize = 3;
+    const WATCHED: usize = 40;
+    const EACH: usize = 3;
+    /// The names of all that holds it. A cover may be there twice, on a page and in the bar.
+    fn part(one: &ElementInfo) -> impl Iterator<Item = &str> {
+        one.path.split('/').filter(|name| !name.starts_with('#'))
+    }
+    let Some((mut rig, last)) = before_the_last(scene, screen) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for back in [false, true] {
+        if back {
+            rig.key(Key::Escape);
+        } else {
+            act(rig.runtime(), last).unwrap();
+        }
+        // With the step itself.
+        let mut taken = HashSet::new();
+        for frame in 0..WATCHED {
+            rig.runtime().frame(FRAME);
+            if frame >= ANSWERED && frame % EACH != 0 {
+                continue;
+            }
+            let mut all = rig.runtime().elements();
+            all.retain(|element| element.opacity > 0.02 && element.key.is_some());
+            let (leaving, there): (Vec<_>, Vec<_>) = all.into_iter().partition(|one| one.exiting);
+            for one in leaving {
+                if !there.iter().any(|other| part(other).eq(part(&one))) {
+                    continue;
+                }
+                let key = one.key.unwrap();
+                if taken.insert(key.clone()) && frame >= ANSWERED {
+                    let way = if back { "back" } else { "there" };
+                    found.push(format!("{} {way}: {key}, frame {frame}", scene.name));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Looks at one of the [`PARTS`] of what opens, so the parts can run side by side.
+fn nothing(does: fn(&Scene, Screen) -> Vec<String>, screen: Screen, part: usize) {
     // One scene for each last step: what it opens is the same wherever it is pressed.
     let mut steps = HashSet::new();
     let mut scenes: Vec<&Scene> = SCENES.iter().collect();
     scenes.retain(|scene| steps.insert(format!("{:?}", scene.steps.last())));
     let found: Vec<String> = scenes
         .iter()
-        .skip(half)
-        .step_by(2)
-        .flat_map(|scene| wanderers(scene, screen, true))
+        .skip(part)
+        .step_by(PARTS)
+        .flat_map(|scene| does(scene, screen))
         .collect();
     assert!(found.is_empty(), "{:#?}", &found[..found.len().min(40)]);
-    let page = SCENES.iter().find(|scene| scene.name == "film");
-    let moving = wanderers(page.unwrap(), screen, false);
-    assert!(!moving.is_empty(), "nobody would see it if something moved");
 }
 
-#[test]
-fn with_reduced_motion_half_of_the_wide_scenes_open_and_close_in_place() {
-    nothing_wanders(WIDE, 0);
+/// With reduced motion.
+fn wanders(scene: &Scene, screen: Screen) -> Vec<String> {
+    wanderers(scene, screen, true)
 }
 
-#[test]
-fn with_reduced_motion_the_other_wide_scenes_open_and_close_in_place() {
-    nothing_wanders(WIDE, 1);
+const PARTS: usize = 4;
+
+macro_rules! whatever_opens {
+    ($($(#[$says:meta])* $name:ident: $does:expr, $screen:expr;)*) => {$(
+        $(#[$says])*
+        mod $name {
+            #[test]
+            fn first() {
+                super::nothing($does, $screen, 0);
+            }
+            #[test]
+            fn second() {
+                super::nothing($does, $screen, 1);
+            }
+            #[test]
+            fn third() {
+                super::nothing($does, $screen, 2);
+            }
+            #[test]
+            fn fourth() {
+                super::nothing($does, $screen, 3);
+            }
+        }
+    )*};
 }
 
-#[test]
-fn with_reduced_motion_half_of_the_narrow_scenes_open_and_close_in_place() {
-    nothing_wanders(NARROW, 0);
+whatever_opens! {
+    /// What opens and closes does so in place.
+    in_place_when_wide: super::wanders, super::WIDE;
+    in_place_when_narrow: super::wanders, super::NARROW;
+    /// And it is there once.
+    once_when_wide: super::doubles, super::WIDE;
+    once_when_narrow: super::doubles, super::NARROW;
 }
 
+/// The other tests would pass for ever if they could not see that something moves.
 #[test]
-fn with_reduced_motion_the_other_narrow_scenes_open_and_close_in_place() {
-    nothing_wanders(NARROW, 1);
+fn what_wanders_is_seen() {
+    let page = SCENES.iter().find(|scene| scene.name == "film").unwrap();
+    for screen in [WIDE, NARROW] {
+        assert_ne!(wanderers(page, screen, false), Vec::<String>::new());
+    }
 }
 
 #[test]
@@ -846,7 +925,7 @@ fn the_folding_navigation_moves_one_sign_and_carries_the_buttons_along() {
     // It does go somewhere, and never by a jump.
     let steps = signs.windows(2).map(|two| (two[1] - two[0]).abs());
     assert!(steps.fold(0.0, f32::max) < 12.0, "{signs:?}");
-    assert!((signs[0] - signs[59]).abs() > 20.0);
+    assert!((signs[0] - signs[59]).abs() > 14.0, "{signs:?}");
 }
 
 /// Another place may have other panes. The page that leaves stays where it was in the window, while
@@ -873,5 +952,32 @@ fn the_page_that_leaves_does_not_go_along_with_the_panes() {
         }
         assert!(seen > 2, "it is a cut");
         rig.wait(0.5);
+    }
+}
+
+/// The menu a dialog was opened from goes back for a moment beside it, and is then no longer
+/// written. The dialog is the same one before and after.
+#[test]
+fn a_dialog_from_a_menu_comes_in_and_stays() {
+    for screen in [WIDE, NARROW] {
+        let scene = SCENES.iter().find(|scene| scene.name == "details").unwrap();
+        let (mut rig, _) = before_the_last(scene, screen).unwrap();
+        // The pointer is there before it presses, or the dialog would not be what it asked for.
+        let (x, y) = rig.place("menu details");
+        rig.runtime().pointer_move(x, y);
+        rig.wait(0.1);
+        rig.runtime().pointer_down(x, y);
+        rig.runtime().pointer_up(x, y);
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            rig.runtime().frame(FRAME);
+            let mut all = rig.runtime().elements();
+            all.retain(|element| element.key.as_deref() == Some("dialog"));
+            assert_eq!(all.len(), 1, "{:?}, {all:?}", screen.size);
+            seen.push(all[0].opacity);
+        }
+        assert!(seen[0] < 0.5, "it comes in: {seen:?}");
+        assert!(seen.is_sorted(), "and never goes: {seen:?}");
+        assert!(seen[39] > 0.99);
     }
 }

@@ -4,18 +4,32 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use rusqlite::Connection;
 use sung_model::{AlbumRef, ArtistRef, Date, Span, Track};
-use sung_store::{Play, Store};
+use sung_store::{Play, Store, until};
 
 use crate::{next_library, open, song, titles};
 
 const DAY: u64 = 86_400;
 
+/// How many seconds ago the middle of yesterday was.
+fn since_yesterday() -> u64 {
+    let clock = Connection::open_in_memory().unwrap();
+    let day = "SELECT CAST(strftime('%s', 'now', 'localtime') AS INTEGER) % 86400";
+    let passed: i64 = clock.query_row(day, [], |row| row.get(0)).unwrap();
+    passed.unsigned_abs() + DAY / 2
+}
+
 fn play(store: &Store, track: &Arc<Track>, days_ago: u64, seconds: u64) {
+    // In the middle of the day, so that no hour by which a clock is set moves it to another one.
+    let ago = match days_ago {
+        0 => 0,
+        days => (days - 1) * DAY + since_yesterday(),
+    };
     store.played(Play {
         track: Arc::clone(track),
         // Seconds apart, or the same song twice on a day would be one play.
-        at: SystemTime::now() - Duration::from_secs(days_ago * DAY + seconds),
+        at: SystemTime::now() - Duration::from_secs(ago + seconds),
         listened: Duration::from_secs(seconds),
         finished: false,
     });
@@ -208,4 +222,35 @@ fn what_a_clock_that_was_ahead_dated_can_be_cleared() {
     play(&store, &songs[0], 0, 0);
     assert_eq!(titles(&next_library(&inbox).history), ["Song 0"]);
     assert_eq!(store.statistics(Span::All).unwrap().plays, 1);
+}
+
+/// Every minute of the day is within the next day, and a minute later is a minute further, but for
+/// the one in which the day begins anew and the night in which the clock is set.
+#[test]
+fn every_time_of_day_comes_within_a_day() {
+    let day = Duration::from_secs(DAY);
+    let hour = Duration::from_secs(3600);
+    let left: Vec<Duration> = (0..24 * 60).map(|minute| until(minute).unwrap()).collect();
+    assert!(left.iter().all(|left| *left <= day + hour), "{left:?}");
+    let steps = left.windows(2).filter(|two| {
+        let step = two[1].as_secs_f64() - two[0].as_secs_f64();
+        (step - 60.0).abs() > 2.0
+    });
+    assert!(steps.count() <= 2);
+    // The clock on the wall shows it then.
+    let clock = Connection::open_in_memory().unwrap();
+    for minute in [0, 1, 719, 720, 1439] {
+        // In the middle of the minute, so that the time this takes does not matter.
+        let then = until(minute).unwrap().as_secs_f64() + 30.0;
+        let shown: String = clock
+            .query_row(
+                "SELECT strftime('%H:%M', julianday('now') + ?1 / 86400.0, 'localtime')",
+                [then],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(shown, format!("{:02}:{:02}", minute / 60, minute % 60));
+    }
+    // What is no time of day is the last one there is.
+    assert!(until(u16::MAX).is_some());
 }

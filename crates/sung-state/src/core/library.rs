@@ -1,13 +1,13 @@
 //! What the engine does with the person's own music: edits, what can be taken back, queues that
 //! were put away, and files that come and go.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sung_catalog::Error;
 use sung_model::{
-    Clearing, CollectionId, Command, Edit, Fact, Library, Loadable, NoticeKind, Offer, Problem,
-    Question, Setting, Source, Tags, Track, TrackId,
+    Clearing, CollectionId, Command, Edit, Fact, Library, Loadable, NotForMe, NoticeKind, Offer,
+    Origin, OwnTone, Problem, Question, Setting, Shape, Tags, Track, TrackId, Unwanted,
 };
 use sung_store::{Brought, Edited, Event, Marks, SavedSession, Songs, What};
 
@@ -16,9 +16,19 @@ use crate::errands::Done;
 use crate::facts::Known;
 use crate::local;
 use crate::pages;
-use crate::queue::Renewed;
+use crate::queue::{Removed, Renewed};
 use crate::server::Work;
 use crate::undo::Change;
+
+/// Notes in a library that something is left out, or no longer. Returns whether there was room.
+fn avoid_in(library: &mut Arc<Library>, what: &Unwanted, avoided: bool) -> bool {
+    let unwanted = library.unwanted.with(what, avoided);
+    let has_room = unwanted.is_some();
+    if let Some(unwanted) = unwanted {
+        Arc::make_mut(library).unwanted = Arc::new(unwanted);
+    }
+    has_room
+}
 
 impl Core {
     /// Takes what came of a write.
@@ -36,7 +46,10 @@ impl Core {
             Event::Counted => self.facts_changed(|question| {
                 matches!(
                     question,
-                    Question::Statistics(_) | Question::Calendar | Question::Details(_)
+                    Question::Statistics(_)
+                        | Question::Calendar
+                        | Question::Details(_)
+                        | Question::Table
                 )
             }),
             Event::Imported(report) => {
@@ -54,7 +67,9 @@ impl Core {
                 sources.files.scan = self.local.scan();
                 self.view.sources = Arc::new(sources);
                 self.pages.files_changed(&self.store);
-                self.facts_changed(|question| matches!(question, Question::Untidy(_)));
+                self.facts_changed(|question| {
+                    matches!(question, Question::Untidy(_) | Question::Table)
+                });
             }
             Event::Renewed(songs) => {
                 let songs: Renewed = songs
@@ -62,21 +77,34 @@ impl Core {
                     .map(|song| (song.id.clone(), song))
                     .collect();
                 self.describe(&songs);
-                self.facts_changed(
-                    |question| matches!(question, Question::Details(id) if songs.contains_key(id)),
-                );
+                self.facts_changed(|question| match question {
+                    Question::Details(id) => songs.contains_key(id),
+                    question => *question == Question::Table,
+                });
             }
+            Event::KeptSettings(all) => self.view.kept_settings = all,
             Event::Failed(text) => {
+                // It may have been one of these, and then it is not to come.
+                self.avoiding.clear();
                 self.notices.say(NoticeKind::Problem, text);
             }
         }
     }
 
-    fn library_changed(&mut self, library: Arc<Library>, songs: Songs) {
+    fn library_changed(&mut self, mut library: Arc<Library>, songs: Songs) {
+        // It may be from before a change that was asked for since.
+        self.avoiding
+            .retain(|(what, avoided)| library.unwanted.holds(what) != *avoided);
+        for (what, avoided) in &self.avoiding {
+            avoid_in(&mut library, what, *avoided);
+        }
         self.view.library = Arc::clone(&library);
         self.pages.library_changed(library, songs, &self.store);
         self.facts_changed(|question| {
-            matches!(question, Question::Details(_) | Question::Untidy(_))
+            matches!(
+                question,
+                Question::Details(_) | Question::Untidy(_) | Question::Table
+            )
         });
     }
 
@@ -97,7 +125,51 @@ impl Core {
                 self.store.edit(Edit::DeletePlaylist(id));
             }
             Edit::SetCover { id, file, crop } => self.errands.cover(id, file, crop),
+            Edit::Avoid(what, avoided) => self.avoid(what, avoided),
             edit => self.store.edit(edit),
+        }
+    }
+
+    /// Leaves a song or an artist out of what plays by itself, or lets it back in. What waits in the
+    /// queue without anybody having put it there goes, and so does such a song that plays now.
+    fn avoid(&mut self, what: Unwanted, avoided: bool) {
+        if what.key().is_none() {
+            // Somebody without a name could be anybody.
+            return;
+        }
+        let name = Arc::clone(what.name());
+        self.store.edit(Edit::Avoid(what.clone(), avoided));
+        // It counts at once. The library says so only when it is written, and a radio is quicker.
+        let has_room = avoid_in(&mut self.view.library, &what, avoided);
+        if has_room {
+            self.avoiding.retain(|(other, _)| other.key() != what.key());
+            self.avoiding.push((what.clone(), avoided));
+        }
+        // Without room the library says so.
+        if !avoided || !has_room {
+            return;
+        }
+        let text = format!("“{name}” will not play by itself any more");
+        let notice = self.notices.say(NoticeKind::Undoable, text);
+        let goes = NotForMe::new(vec![what.clone()]);
+        self.undo.push(Change::Avoided(what), Some(notice));
+        let view = self.queue.view();
+        let by_itself = view
+            .items
+            .iter()
+            .filter(|item| item.origin == Origin::Autoplay && goes.leaves_out(&item.track));
+        let keys: HashSet<u64> = by_itself.map(|item| item.key).collect();
+        match self.queue.remove(&keys) {
+            Removed::Nothing | Removed::Other => {}
+            Removed::Current => self.settle(),
+            Removed::Last => {
+                // The radio goes on with others. It may ask about a song it has asked about before,
+                // and what it asked about the one that goes does not count any more.
+                if !self.radio.is_by_name() {
+                    self.radio.cancel();
+                }
+                self.finish_queue();
+            }
         }
     }
 
@@ -165,14 +237,30 @@ impl Core {
             Change::Edit(id, version) => self.store.take_back(id, version),
             Change::Smart(before) => self.store.restore_smart(before),
             Change::Unliked(songs) => self.store.like_again(songs),
+            Change::Avoided(what) => self.avoid(what, false),
             Change::Files(ids) => self.store.hide_files(ids, false),
+            Change::Tone(OwnTone { name, tone }) => {
+                self.set(Setting::Sound(Shape::Keep(name, tone)));
+            }
+            Change::Settings(before) => self.take_settings((*before).clone()),
             Change::Queue { .. } => {}
         }
     }
 
     fn brought(&mut self, brought: Brought) {
         self.take_settings(brought.settings);
+        let before = self.follows.count();
+        for group in brought.follows {
+            if self.follows.follow(group, true) {
+                break;
+            }
+        }
+        let is_more = self.follows.count() > before;
+        if is_more {
+            self.keep_follows();
+        }
         let text = match (brought.liked, brought.playlists) {
+            (0, 0) if is_more => "Added whom you follow".to_owned(),
             (0, 0) => "Everything in it was here already".to_owned(),
             (liked, playlists) => format!(
                 "Added {} and {playlists} playlist{}",
@@ -228,7 +316,8 @@ impl Core {
             Command::ExportPlaylist { id, file } => self.export_playlist(&id, file),
             Command::ImportPlaylist(file) => self.errands.read_list(file, self.pages.songs()),
             Command::ImportOld(directory) => self.store.import_old(directory),
-            Command::PlayLink(id) => self.play_link(&id),
+            Command::PlayLink(id) => self.play_link(&id, false),
+            Command::PlayFound { words, queue } => self.play_found(&words, queue),
             Command::AddFolder(path) => self.local.add(vec![path]),
             Command::AddFiles(paths) => self.local.add(paths),
             Command::RemoveFolder(path) => {
@@ -276,6 +365,10 @@ impl Core {
             Command::UseLyrics { track, file } => {
                 let done = self.words.choose(track, file);
                 self.refuse(done);
+            }
+            Command::TakeLyrics(track, text) => {
+                let online = self.view.settings.online_lyrics;
+                self.words.take(&track.id, &text, online, &self.store);
             }
             Command::ForgetLyrics(id) => {
                 let online = self.view.settings.online_lyrics;
@@ -489,30 +582,6 @@ impl Core {
         }
     }
 
-    // Links.
-
-    fn play_link(&mut self, id: &Arc<str>) {
-        self.link = None;
-        if let Some(track) = self.pages.song(id) {
-            return self.play_now(track);
-        }
-        if Source::of(id) != Source::YouTube {
-            return self.not_played(&Problem::Unavailable);
-        }
-        self.link = Some(self.pages.ask_song(id));
-    }
-
-    /// Takes the song a link led to.
-    pub(super) fn linked(&mut self, number: u64, answer: Result<Arc<Track>, Error>) {
-        if self.link.take_if(|(asked, _)| *asked == number).is_none() {
-            return;
-        }
-        match answer {
-            Ok(track) => self.play_now(track),
-            Err(error) => self.not_played(&error.into()),
-        }
-    }
-
     /// Plays a song between the current one and what follows it.
     pub(super) fn play_now(&mut self, track: Arc<Track>) {
         self.keep_search();
@@ -546,6 +615,7 @@ impl Core {
         let songs = self.pages.songs();
         let played = self.player.track().cloned();
         let trims = self.player.trims();
+        let stars = Arc::clone(&self.view.library.stars);
         let cache = Arc::clone(self.player.songs().cache());
         move |id| {
             let is_it = |track: &&Arc<Track>| track.id == *id;
@@ -562,6 +632,7 @@ impl Core {
             let trim = trims.iter().find(|(other, _)| other == id);
             Known {
                 track: track.cloned(),
+                stars: stars.get(id).copied(),
                 trim: trim.map_or(0.0, |(_, trim)| *trim),
                 kept: crate::fetch::kept(&cache, id),
             }

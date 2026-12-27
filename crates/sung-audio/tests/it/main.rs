@@ -22,5 +22,6 @@ mod pace;
 mod plugs;
 mod realtime;
 mod rig;
+mod shape;
 mod soak;
 mod transport;

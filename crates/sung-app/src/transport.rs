@@ -87,17 +87,20 @@ impl Transport {
     pub(crate) fn show(&mut self, player: &Player, now: Instant) -> Duration {
         let at = self.position(player, now);
         let duration = player.track.as_ref().and_then(|track| track.duration);
+        // Something else on the page may ask for a picture many times in between, and each move of a
+        // handle lays the window out again.
+        let step = self.parts(player).map_or(at, |parts| step(at, parts));
         let share = duration.map_or(0.0, |duration| {
-            (at.as_secs_f32() / duration.as_secs_f32().max(0.001)).clamp(0.0, 1.0)
+            (step.as_secs_f32() / duration.as_secs_f32().max(0.001)).clamp(0.0, 1.0)
         });
-        if at != self.shown || share.to_bits() != self.bar.value().to_bits() {
+        if step != self.shown || share.to_bits() != self.bar.value().to_bits() {
             self.bar.set(share);
             self.page.set(share);
             self.share.set(share);
             if at.as_secs() != self.shown.as_secs() || self.shown.is_zero() {
                 self.elapsed.set(words::time(at));
             }
-            self.shown = at;
+            self.shown = step;
         }
         at
     }
@@ -105,6 +108,11 @@ impl Transport {
     /// Holds the handle at a share of the song while a pointer drags it.
     pub(crate) fn hold(&mut self, share: f32) {
         self.held = Some(share);
+    }
+
+    /// Whether a pointer drags it.
+    pub(crate) fn is_held(&self) -> bool {
+        self.held.is_some()
     }
 
     /// Lets go of the handle without seeking.
@@ -118,12 +126,11 @@ impl Transport {
         self.asked = Some((to, now, player.clock.taken));
     }
 
-    /// How long nothing will change by itself. `None` while the song stands still.
+    /// How many steps the handle takes in a second. `None` while it does not go by itself.
     ///
-    /// The handle moves in even parts of a second, so that the time changes in the same frame as
-    /// one of its steps and not in one of its own. As many parts as bring a step closest to half a
-    /// point, and at most five.
-    pub(crate) fn rest(&self, player: &Player, at: Duration) -> Option<Duration> {
+    /// They are even parts of a second, so that the time changes in the same frame as one of them
+    /// and not in one of its own. As many as bring a step closest to half a point, and at most five.
+    fn parts(&self, player: &Player) -> Option<f32> {
         let moving = player.status == Status::Playing && player.clock.rate > 0.0;
         if !moving || self.held.is_some() {
             return None;
@@ -133,18 +140,32 @@ impl Transport {
             .as_ref()?
             .duration
             .map_or(0.0, |all| all.as_secs_f32());
-        let parts = if whole > 0.0 {
+        Some(if whole > 0.0 {
             (2.0 * metrics::SEEK_MOST / whole)
                 .round()
                 .clamp(1.0, MOST_PARTS)
         } else {
             1.0
-        };
+        })
+    }
+
+    /// How long nothing will change by itself. `None` while the song stands still. If the handle goes
+    /// `along` with something else that moves, only the time asks.
+    pub(crate) fn rest(&self, player: &Player, at: Duration, along: bool) -> Option<Duration> {
+        let parts = self.parts(player)?;
+        let parts = if along { 1.0 } else { parts };
         let gone = Duration::from_nanos(u64::from(at.subsec_nanos())).as_secs_f32() * parts;
         // That is time in the song, which may run faster than the clock on the wall.
         let next = (gone.floor() + 1.0 - gone) / parts / player.clock.rate;
         Some(Duration::try_from_secs_f32(next).map_or(SHORTEST, |next| next.max(SHORTEST)))
     }
+}
+
+/// Where the last of `parts` steps a second was, at `at`.
+fn step(at: Duration, parts: f32) -> Duration {
+    let gone = Duration::from_nanos(u64::from(at.subsec_nanos())).as_secs_f32();
+    let whole = (gone * parts).floor() / parts;
+    Duration::from_secs(at.as_secs()) + Duration::from_secs_f32(whole)
 }
 
 #[cfg(test)]
@@ -177,7 +198,7 @@ mod tests {
         let rest = |rate: f32| {
             let transport = Transport::default();
             let player = player(rate, Instant::now());
-            let rest = transport.rest(&player, Duration::from_secs(10));
+            let rest = transport.rest(&player, Duration::from_secs(10), false);
             rest.unwrap().as_secs_f32()
         };
         let [slow, usual, fast] = [0.5, 1.0, 2.0].map(rest);
@@ -187,7 +208,7 @@ mod tests {
 
     /// Follows the clock through ten seconds of a song that is this long, and says how often it
     /// looked and at which of its looks the second had just changed.
-    fn looks(seconds: u64) -> (usize, Vec<u64>) {
+    fn looks(seconds: u64, along: bool) -> (usize, Vec<u64>) {
         let transport = Transport::default();
         let mut player = player(1.0, Instant::now());
         player.track = player.track.map(|track| {
@@ -197,7 +218,7 @@ mod tests {
         });
         let (mut at, mut looks, mut changed) = (Duration::from_secs(10), 0, Vec::new());
         while at < Duration::from_secs(20) {
-            let next = at + transport.rest(&player, at).unwrap() + Duration::from_micros(20);
+            let next = at + transport.rest(&player, at, along).unwrap() + Duration::from_micros(20);
             looks += 1;
             if next.as_secs() != at.as_secs() {
                 changed.push(u64::from(next.subsec_millis()));
@@ -212,10 +233,36 @@ mod tests {
     #[test]
     fn the_time_changes_with_a_step_of_the_handle() {
         for (seconds, steps) in [(100, 5), (210, 5), (240, 4), (330, 3), (480, 2), (4000, 1)] {
-            let (looks, changed) = looks(seconds);
+            let (looks, changed) = looks(seconds, false);
             assert_eq!(looks, steps * 10, "a song of {seconds} seconds");
             assert_eq!(changed, [0; 10], "a song of {seconds} seconds");
+            // Something else has it move, and only the time is its own.
+            assert_eq!(self::looks(seconds, true), (10, vec![0; 10]));
         }
+    }
+
+    /// A page that draws all the time asks where the song is with every picture. The handle moves no
+    /// more often for that, and stops where the song is.
+    #[test]
+    fn the_handle_moves_in_its_steps_however_often_it_is_asked() {
+        let now = Instant::now();
+        let mut player = player(1.0, now);
+        let mut transport = Transport::default();
+        let mut places = Vec::new();
+        for picture in 0..600_u32 {
+            transport.show(&player, now + Duration::from_secs(1) * picture / 60);
+            let place = transport.bar.value();
+            if places.last() != Some(&place) {
+                places.push(place);
+            }
+        }
+        assert_eq!(places.len(), 40, "four steps a second for ten seconds");
+        assert!((places[4] - 11.0 / 240.0).abs() < 1e-5, "a whole second");
+        player.status = Status::Paused;
+        player.clock.rate = 0.0;
+        player.clock.at = Duration::from_millis(20_130);
+        transport.show(&player, now);
+        assert!((transport.bar.value() - 20.13 / 240.0).abs() < 1e-6);
     }
 
     /// Without an answer the song did not go there, and where it is counts again.

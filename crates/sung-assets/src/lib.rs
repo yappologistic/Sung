@@ -73,6 +73,8 @@ glyphs! {
     EDIT = "edit",
     /// Open the full player.
     EXPAND = "expand",
+    /// Have the window fill the screen.
+    FILL = "fill",
     /// Local files.
     FOLDER = "folder",
     /// Take hold of a row.
@@ -93,6 +95,8 @@ glyphs! {
     LIBRARY = "library",
     /// Library.
     LIBRARY_OUTLINE = "library_outline",
+    /// Look into something without going there.
+    LOOK = "look",
     /// Lyrics.
     LYRICS = "lyrics",
     /// Open the navigation.
@@ -175,8 +179,14 @@ glyphs! {
     NO_PICTURE = "no_picture",
     /// A cover.
     PICTURE = "picture",
+    /// The time of the year.
+    CALENDAR = "calendar",
     /// Shown as a list.
     ROWS = "rows",
+    /// How the now playing page is set up.
+    STAGE = "stage",
+    /// Give the screen back.
+    UNFILL = "unfill",
     /// Stars.
     STAR = "star",
     /// Timing.
@@ -189,6 +199,30 @@ glyphs! {
     PALETTE = "palette",
     /// Where music comes from.
     SOURCES = "sources",
+    /// Discover, selected.
+    DISCOVER = "discover",
+    /// Discover.
+    DISCOVER_OUTLINE = "discover_outline",
+    /// Up in a chart.
+    RISING = "rising",
+    /// Down in a chart.
+    FALLING = "falling",
+    /// Copies something.
+    COPY = "copy",
+    /// A podcast.
+    PODCAST = "podcast",
     /// Volume.
     VOLUME = "volume",
+    /// The place Sung has in the desktop.
+    DESKTOP = "desktop",
+    /// A folder that shows what is in it.
+    FOLDER_OPEN = "folder_open",
+    /// A new folder.
+    FOLDER_PLUS = "folder_plus",
+    /// What a table shows.
+    COLUMNS = "columns",
+    /// Not to be played by itself.
+    NOT_FOR_ME = "not_for_me",
+    /// A star that is given.
+    STAR_FULL = "star_full",
 }

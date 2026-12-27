@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sung_model::{Command, Loadable, PageBody, PageRequest, SearchFilter, Setting, Status};
 
-use crate::rig::{Rig, current, position, queued, texts};
+use crate::rig::{Rig, current, position, queued, texts, track};
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -145,7 +145,7 @@ fn similar_songs_follow_when_the_queue_ends() {
 #[test]
 fn radio_starts_from_one_song_whatever_the_setting() {
     let mut rig = Rig::new();
-    rig.send(Command::PlayRadio(crate::rig::track("tone-1")));
+    rig.send(Command::PlayRadio(track("tone-1")));
     rig.until_playing("tone-1");
     let now = rig.until(|now| now.queue.items.len() == 3);
     assert_eq!(queued(&now), ["tone-1", "like-1", "like-2"]);
@@ -189,4 +189,53 @@ fn no_time_passes_between_two_waits() {
     // 100 ms at four times the speed, and a piece may be under way.
     rig.pass(Duration::from_millis(100));
     assert_ne!(rig.listener.sound().len(), before);
+}
+
+/// What is not wanted is left out of the radio and skipped there, and still played by hand.
+#[test]
+fn what_is_not_for_me_does_not_play_by_itself() {
+    use sung_model::{Edit, Unwanted};
+    let mut rig = Rig::new();
+    rig.listener.set_speed(1);
+    rig.send(Command::Set(Setting::Autoplay(true)));
+    rig.send(Command::PlayRadio(track("long-1")));
+    let now = rig.until(|now| now.queue.items.len() == 3);
+    assert_eq!(queued(&now), ["long-1", "like-1", "like-2"]);
+    let unwanted = |n: usize| Unwanted::Song(now.queue.items[n].track.clone());
+    // One that waits goes, and the one that was asked for by hand stays whatever is said of it.
+    rig.send(Command::Edit(Edit::Avoid(unwanted(1), true)));
+    let left = rig.until(|now| now.queue.items.len() == 2);
+    assert_eq!(queued(&left), ["long-1", "like-2"]);
+    rig.send(Command::Edit(Edit::Avoid(unwanted(0), true)));
+    let left = rig.until(|now| now.library.unwanted.list().len() == 2);
+    assert_eq!(queued(&left), ["long-1", "like-2"]);
+    rig.until_playing("long-1");
+    rig.send(Command::Edit(Edit::Avoid(unwanted(1), false)));
+    rig.until(|now| now.library.unwanted.list().len() == 1);
+    // One that plays by itself is skipped the moment it begins, and others follow it, although the
+    // radio has asked about the song before it already.
+    rig.send(Command::Next);
+    rig.at_once(
+        |now| current(now) == "like-2",
+        Command::Edit(Edit::Avoid(unwanted(2), true)),
+    );
+    let now = rig.until_playing("like-1");
+    assert_eq!(queued(&now), ["long-1", "like-1"]);
+    // Taken back, it may come again.
+    rig.send(Command::Undo);
+    rig.until(|now| now.library.unwanted.list().len() == 1);
+}
+
+/// All the radio knows is by somebody who is not wanted, so there is no radio.
+#[test]
+fn an_artist_who_is_not_for_me_is_in_no_radio() {
+    use sung_model::{Edit, Unwanted};
+    let mut rig = Rig::new();
+    let by = track("tone-1").artists[0].clone();
+    rig.send(Command::Edit(Edit::Avoid(Unwanted::Artist(by), true)));
+    rig.until(|now| now.library.unwanted.list().len() == 1);
+    rig.send(Command::PlayRadio(track("tone-1")));
+    rig.until_playing("tone-1");
+    let now = rig.until(|now| now.player.status == Status::Paused);
+    assert_eq!(queued(&now), ["tone-1"]);
 }

@@ -1,21 +1,22 @@
 //! How songs are played: speed, trim, overlaps, the sleep timer, long recordings.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use sung_model::{Clock, Command, Setting, Sleep, SleepAfter, Status};
+use sung_model::{Clock, Command, Setting, Shape, Sleep, SleepAfter, Status, Track, TrackId};
 
 use crate::rig::{Rig, current, position, texts, track, track_of};
 
 const SECOND: Duration = Duration::from_secs(1);
 
 /// How loud a stretch of sound is.
-fn power(sound: &[f32]) -> f32 {
+pub(crate) fn power(sound: &[f32]) -> f32 {
     let sum: f32 = sound.iter().map(|sample| sample * sample).sum();
     (sum / f32::from(u16::try_from(sound.len()).unwrap())).sqrt()
 }
 
 /// How loud what is heard next is.
-fn heard(rig: &Rig) -> f32 {
+pub(crate) fn heard(rig: &Rig) -> f32 {
     // What was on its way passes first.
     rig.pass(Duration::from_millis(100));
     rig.listener.clear();
@@ -115,6 +116,59 @@ fn songs_overlap_unless_they_belong_together() {
     assert_eq!(texts(&now), [""; 0]);
 }
 
+/// Two songs one after the other: how long all of it is, and the longest time in it that is quiet.
+fn joined(rig: &mut Rig, tracks: &[Arc<Track>; 2]) -> (f32, f32) {
+    let last = tracks[1].id.clone();
+    rig.listener.clear();
+    rig.play_tracks(tracks.to_vec());
+    rig.until_playing(&last.0);
+    rig.until(|now| now.player.status == Status::Paused);
+    let sound = rig.listener.sound();
+    // A tenth of how loud it mostly is.
+    let is_loud = |piece: &[f32; 480]| power(piece) > 2e-3;
+    let pieces: Vec<bool> = sound.as_chunks().0.iter().map(is_loud).collect();
+    let ends = [
+        pieces.iter().position(|loud| *loud),
+        pieces.iter().rposition(|loud| *loud),
+    ];
+    let pieces = &pieces[ends[0].unwrap()..=ends[1].unwrap()];
+    let runs = pieces.chunk_by(|a, b| a == b).filter(|run| !run[0]);
+    let longest = runs.map(<[_]>::len).max().unwrap_or_default();
+    let seconds = |pieces: usize| f32::from(u16::try_from(pieces).unwrap()) / 100.0;
+    (seconds(pieces.len()), seconds(longest))
+}
+
+#[test]
+fn by_ear_a_song_begins_over_the_end_of_the_one_before() {
+    let mut rig = Rig::new();
+    rig.listener.set_speed(2);
+    let of = |id: &str, album: &str| {
+        let mut track = Track::clone(&track_of(id, album));
+        track.duration = Some(Duration::from_secs(12));
+        Arc::new(track)
+    };
+    let two = || [of("fades-1", "One"), of("fades-2", "Two")];
+    // From the first sound to the last without anything, and with a hole in it.
+    let (plain, gap) = joined(&mut rig, &two());
+    assert!((plain - 12.1).abs() < 0.4 && gap > 3.5, "{plain} {gap}");
+    let by_ear = Setting::Sound(Shape::ByEar(true));
+    rig.send(Command::Set(by_ear));
+    // Both are here already, and looked at as soon as they are to be played.
+    joined(&mut rig, &two());
+    rig.until_kept(|store| store.edges(&TrackId("fades-1".into())));
+    rig.until_kept(|store| store.edges(&TrackId("fades-2".into())));
+    let (all, gap) = joined(&mut rig, &two());
+    // The silence is gone, which is a second of each and one more in which the fade is under
+    // 40 dB. Before that it has the next song over it: 0.8 of the 1.6 seconds from 8 dB on, and the
+    // 0.4 a loud beginning has.
+    assert!((plain - all - 4.7).abs() < 0.3, "{plain} {all}");
+    assert!(gap < 0.1, "{gap}");
+    // An album is as somebody made it.
+    let (whole, gap) = joined(&mut rig, &[of("fades-1", "One"), of("fades-2", "One")]);
+    assert!((whole - plain).abs() < 0.1 && gap > 3.5, "{whole} {gap}");
+    assert_eq!(texts(&rig.now()), [""; 0]);
+}
+
 #[test]
 fn the_timer_stops_at_the_end_of_the_song_and_makes_the_next_ready() {
     let mut rig = Rig::new();
@@ -205,7 +259,7 @@ fn a_pause_counts_when_the_next_song_has_begun_meanwhile() {
     let mut rig = Rig::new();
     rig.play(&["tone-0", "tone-1"]);
     rig.until_playing("tone-0");
-    let hold = std::sync::Arc::clone(&rig.hold);
+    let hold = Arc::clone(&rig.hold);
     let held = hold.lock();
     // It stops at the snapshot that this makes.
     rig.send(Command::Volume(0.5));
@@ -228,7 +282,7 @@ fn a_long_recording_goes_on_where_it_was_left() {
     let long = |id: &str| {
         let mut track = (*track(id)).clone();
         track.duration = Some(Duration::from_mins(25));
-        std::sync::Arc::new(track)
+        Arc::new(track)
     };
     // The file is 30 seconds long, whatever the catalogue says. So the place is only looked at.
     rig.play_tracks(vec![long("long-1"), track("tone-2")]);

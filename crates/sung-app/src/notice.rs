@@ -9,7 +9,7 @@ use rusty_glass::{Glass, Group};
 use sung_assets::CLOSE;
 use sung_model::{Command, Notice, NoticeKind};
 use sung_theme::{metrics, motion, space, type_scale};
-use sung_ui::{Button, IconButton, Look};
+use sung_ui::{Button, IconButton, Look, weighed};
 
 use crate::App;
 use crate::choosing;
@@ -169,7 +169,7 @@ fn words(app: &App, glass: &Glass, notice: &Notice, width: f32) -> El {
     }
     let long = space::XL - space::XS;
     let says = text(notice.text.to_string())
-        .font(type_scale::BODY_MEDIUM)
+        .font(weighed(type_scale::BODY_MEDIUM))
         .color(t.on_surface)
         .wrap()
         .max_lines(2)

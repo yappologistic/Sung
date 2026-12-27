@@ -55,6 +55,9 @@ impl Target {
                     ("channel", id) => page(CollectionKind::Artist, id),
                     ("browse", id) if id.starts_with("MPRE") => page(CollectionKind::Album, id),
                     ("browse", id) if id.starts_with("UC") => page(CollectionKind::Artist, id),
+                    ("browse", id) if id.starts_with(CollectionId::SHOW) => {
+                        page(CollectionKind::OnlinePlaylist, id)
+                    }
                     ("browse", id) => page(CollectionKind::OnlinePlaylist, id.strip_prefix("VL")?),
                     _ => None,
                 }
@@ -92,7 +95,12 @@ impl CollectionId {
         let path = match self.kind {
             CollectionKind::Album => format!("browse/{id}"),
             CollectionKind::Artist => format!("channel/{id}"),
-            CollectionKind::OnlinePlaylist => format!("playlist?list={id}"),
+            CollectionKind::OnlinePlaylist => {
+                format!(
+                    "playlist?list={}",
+                    id.strip_prefix(Self::SHOW).unwrap_or(id)
+                )
+            }
             CollectionKind::Playlist | CollectionKind::Liked => return None,
         };
         Some(format!("https://music.youtube.com/{path}"))

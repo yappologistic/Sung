@@ -76,8 +76,11 @@ impl Core {
                 return (!ours.is_empty()).then_some(Edit::LikeAll(ours, liked));
             }
             Edit::Rate(track, rating) => {
-                self.server.work(Work::Rate(track, rating));
-                return None;
+                // Kept here as well, for the lists that ask for stars.
+                if self.server.view().rates && is_there(&track.id.0) {
+                    self.server.work(Work::Rate(Arc::clone(&track), rating));
+                }
+                return Some(Edit::Rate(track, rating));
             }
             Edit::CreateServerPlaylist { title, tracks } => {
                 self.server.work(Work::Create { title, tracks });

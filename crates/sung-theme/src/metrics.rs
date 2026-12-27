@@ -325,6 +325,10 @@ pub const SEEK_LEAST: f32 = 192.0;
 pub const SEEK_MOST: f32 = 480.0;
 /// Room for one of its times.
 pub const SEEK_TIME: f32 = 40.0;
+/// The same with one digit for the hours: `2:59:58` measures 52.5 at 12.
+pub const SEEK_HOURS: f32 = 56.0;
+/// The same with two digits for the hours.
+pub const SEEK_TENS: f32 = 64.0;
 /// The shortest slider for the volume: at 5 % a step, 4 points each.
 pub const VOLUME_LEAST: f32 = 80.0;
 /// From the bar to the volume above it.
@@ -360,6 +364,20 @@ pub const SAMPLE_GLASS: (f32, f32) = (100.0, 40.0);
 /// The least room in a group of settings for all of that beside a name.
 pub const LEVEL_BESIDE: f32 = 500.0;
 
+/// The curve of the tone: how high it is, and how high in a window lower than
+/// [`LOW`](TONE_LOW). Material has no such control. Its ten handles stand in columns as wide as
+/// there is room, at least 36 in the narrowest window, and each column is the target.
+pub const TONE: f32 = 224.0;
+/// The same in a low window, so that the curve and what is under it are seen together.
+pub const TONE_FLAT: f32 = 160.0;
+/// A window lower than this is low.
+pub const TONE_LOW: f32 = 640.0;
+/// A handle on the curve: the thumb of Material's switch while it is on (T `SwitchTokens`,
+/// `SelectedHandleWidth`: 24) less the room for its glyph, for there is none.
+pub const TONE_HANDLE: f32 = 16.0;
+/// The curve drawn small on the chip of a preset.
+pub const TONE_SMALL: (f32, f32) = (28.0, 16.0);
+
 /// The names in the list of a song's details: "Album artist" fits.
 pub const FACT_NAME: f32 = 112.0;
 
@@ -390,6 +408,12 @@ pub const DRAG_STARTS: f32 = 4.0;
 /// and the slider under them. Material has no such window; every part of it is as large as in the
 /// player bar.
 pub const MINI: (f32, f32) = (440.0, 220.0);
+/// The mini player as the cover alone.
+pub const MINI_SQUARE: (f32, f32) = (240.0, 240.0);
+/// The mini player as one line: as high as the player bar.
+pub const MINI_STRIP: (f32, f32) = (480.0, 64.0);
+/// The mini player with the line that is sung, over the next one.
+pub const MINI_WORDS: (f32, f32) = (560.0, 152.0);
 /// Its cover: as high as three lines and the buttons.
 pub const MINI_COVER: f32 = 136.0;
 /// The glass its buttons stand on.

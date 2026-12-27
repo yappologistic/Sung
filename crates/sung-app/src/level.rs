@@ -8,7 +8,7 @@ use rusty_glass::Env;
 use sung_assets::{Glyph, NEXT, PAUSE, PREVIOUS};
 use sung_model::{Art, Command, Setting};
 use sung_theme::{Theme, metrics, shape, space, state, type_scale};
-use sung_ui::Slider;
+use sung_ui::{Slider, weighed};
 
 use crate::App;
 use crate::dial::Dial;
@@ -135,7 +135,7 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
 /// The value beside a slider. It follows the handle by itself.
 pub(crate) fn reading(t: &Theme, dial: &Dial, said: String) -> El {
     rune::text(said)
-        .font(type_scale::tabular(type_scale::LABEL_LARGE))
+        .font(weighed(type_scale::tabular(type_scale::LABEL_LARGE)))
         .color(t.on_surface_variant)
         .align(rune::Align::End)
         .w(metrics::LEVEL_WORDS)

@@ -193,6 +193,9 @@ fn measure_what_a_person_does() {
         time("Albums", 3, &mut |_| {
             store.browse_files(View::Albums).unwrap();
         });
+        time("the table", 3, &mut |_| {
+            store.table().unwrap();
+        });
         time("a letter in the search", 5, &mut |_| {
             store.find_files("song 77", SearchFilter::All).unwrap();
         });

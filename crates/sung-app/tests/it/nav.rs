@@ -69,7 +69,8 @@ fn a_long_way_forgets_its_beginning_but_not_the_root() {
     for n in 0..500 {
         nav.open(album(n), Way::default());
     }
-    assert!(nav.pages().count() <= 32 + 2);
+    // The other destinations have only their roots.
+    assert!(nav.pages().count() < 32 + Destination::ALL.len());
     let mut last = nav.page().clone();
     while let Some(visit) = nav.back(false) {
         last = visit.page;

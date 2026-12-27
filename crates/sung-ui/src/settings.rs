@@ -5,6 +5,7 @@ use sung_assets::CHECK;
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 
 use crate::focus::ring;
+use crate::weight::weighed;
 use crate::words::{heading, paragraph};
 
 /// A segmented list (T `ListTokens`, expressive): items 2 apart, 16 at the outer corners and 4
@@ -223,7 +224,7 @@ pub fn segmented(
                     .press_fill(state::pressed(fill, ink))
                     .child(
                         text(*words)
-                            .font(type_scale::LABEL_LARGE)
+                            .font(weighed(type_scale::LABEL_LARGE))
                             .color(ink)
                             .truncate(),
                     )

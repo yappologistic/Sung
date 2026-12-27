@@ -22,12 +22,16 @@ use crate::asking::Asking;
 use crate::background::Background;
 use crate::carrying::{Carried, Put};
 use crate::choosing::{self, Chosen};
+use crate::columns::Shaping;
 use crate::connect::Form;
 use crate::covering::Cropping;
 use crate::dial::Dial;
 use crate::engine::Engine;
 use crate::first::First;
+use crate::handing::Over;
+use crate::inside::{Inside, Shelves};
 use crate::jumping::Jump;
+use crate::keeping::Hidden;
 use crate::layout::{Layout, Open};
 use crate::level;
 use crate::menus::Menus;
@@ -38,6 +42,8 @@ use crate::needs;
 use crate::notice;
 use crate::overlays::Part;
 use crate::parts::Fold;
+use crate::picking::Picking;
+use crate::rebinding::Rebinding;
 use crate::ring::Ring;
 use crate::rules::Ruling;
 use crate::search::Search;
@@ -66,6 +72,8 @@ pub(crate) enum Tab {
     Albums,
     /// Artists with a song in the library.
     Artists,
+    /// Kinds of music, while there are files that say theirs.
+    Genres,
 }
 
 /// What stands beside the main pane.
@@ -131,6 +139,14 @@ pub(crate) enum Naming {
     Session,
     /// The new name of a queue that was put away.
     RenameSession(u64),
+    /// A curve of the tone, to keep it.
+    Tone(sung_model::Tone),
+    /// The new name of one that was kept.
+    RenameTone(Arc<str>),
+    /// A new folder, with this playlist in it.
+    Folder(Option<Arc<str>>),
+    /// The new name of a folder.
+    RenameFolder(u64),
 }
 
 /// The one thing that stands over everything else.
@@ -149,13 +165,26 @@ pub(crate) enum Overlay {
     },
     /// What a list is sorted by.
     Sort(List, At),
+    /// Which columns a list has.
+    Columns(List, At),
     /// What can be done with an album, a playlist or an artist.
     Group {
         /// Which.
         id: CollectionId,
         /// Where.
         at: At,
+        /// The key of its tile, card or row, if the menu is one of those.
+        key: Option<String>,
     },
+    /// What can be done with a folder of playlists.
+    Folder {
+        /// Which.
+        id: u64,
+        /// Where.
+        at: At,
+    },
+    /// Which folder a playlist goes to.
+    File(CollectionId),
     /// Which playlist some songs go to.
     Pick(Vec<Arc<Track>>),
     /// A field for a name.
@@ -173,6 +202,8 @@ pub(crate) enum Overlay {
     Tune(Tune),
     /// When the music stops by itself.
     Sleep(At),
+    /// What is chosen on the pages of Discover.
+    Finds(crate::finds::Asks),
     /// Some of what can be done with the song that is on, by itself.
     Part {
         part: Part,
@@ -229,20 +260,32 @@ pub(crate) enum Overlay {
     },
     /// What a server, Cider or `ListenBrainz` needs to be connected.
     Connect(Box<Form>),
+    /// Any colour for the window.
+    Colour(Box<Picking>),
     /// The folders that are looked through for music.
     Folders,
     /// Everything known about a song.
     Details(Arc<Track>),
     /// A question before something is done.
     Asking(Asking),
+    /// What is left out of what plays by itself.
+    Unwanted,
+    /// When the music is to stop, as it was typed.
+    Resting(Box<TextEdit>),
+    /// The settings of earlier.
+    Earlier,
+    /// What every request goes through, as it was typed.
+    Proxy(Box<TextEdit>),
+    /// Whether to stop the music and close.
+    Closing,
     /// Something the person has to know, with a title.
     Told(&'static str, &'static str),
-    /// The three destinations, for a window too low for the navigation bar.
+    /// The destinations, for a window too low for the navigation bar.
     Places,
     /// Everything there is to do.
     Actions(Box<Acting>),
-    /// The keys.
-    Keys,
+    /// The keys, and the place to choose others.
+    Keys(Rebinding),
 }
 
 /// A row of the queue being dragged.
@@ -299,12 +342,27 @@ const LANDING: WakeKey = WakeKey::new(6);
 const FLIGHT: WakeKey = WakeKey::new(7);
 const MENU: WakeKey = WakeKey::new(10);
 const SWEPT: WakeKey = WakeKey::new(12);
+const INSIDE: WakeKey = WakeKey::new(30);
 const RING: WakeKey = WakeKey::new(13);
 const FILM: WakeKey = WakeKey::new(14);
 const BOARDING: WakeKey = WakeKey::new(15);
 const READ: WakeKey = WakeKey::new(16);
 const VIEWED: WakeKey = WakeKey::new(17);
 const COVERS: WakeKey = WakeKey::new(18);
+const STAGE: WakeKey = WakeKey::new(20);
+const WEATHER: WakeKey = WakeKey::new(21);
+const SWELL: WakeKey = WakeKey::new(22);
+const FLYING: WakeKey = WakeKey::new(23);
+pub(crate) const SHEET: WakeKey = WakeKey::new(29);
+const SHINE: WakeKey = WakeKey::new(27);
+const RISE: WakeKey = WakeKey::new(28);
+const FILLING: WakeKey = WakeKey::new(24);
+const TONE: WakeKey = WakeKey::new(25);
+/// The next picture of the video is due.
+const SCREENING: WakeKey = WakeKey::new(26);
+
+/// A word that comes sooner than this takes the handle of the song along.
+const SOON: Duration = Duration::from_millis(500);
 
 /// How long after a pause the buttons beside play stay out on the now playing page, in seconds.
 const TUCK: f64 = 3.0;
@@ -330,6 +388,8 @@ pub struct App {
     pub(crate) engine: Box<dyn Engine>,
     bell: Bell,
     pub(crate) now: Snapshot,
+    /// The link the program was started with, if it came with a word that says what to do with it.
+    pub(crate) begun_with: Option<Arc<str>>,
     pub(crate) covers: Covers,
     /// The mini player.
     pub(crate) mini: Mini,
@@ -348,6 +408,8 @@ pub struct App {
     pub(crate) rail: Option<bool>,
     pub(crate) side: Option<Side>,
     pub(crate) full: Option<Face>,
+    /// The list on that page that was put in place, see [`Self::follow_pane`].
+    pub(crate) paned: Option<Side>,
     /// Which of the first steps is on.
     pub(crate) welcome: usize,
     /// What the last answer said is not installed.
@@ -356,7 +418,26 @@ pub struct App {
     pub(crate) ring: Ring,
     /// The cover when it moves.
     pub(crate) animated: Animated,
+    /// The video of the song, where the page shows it.
+    pub(crate) screening: crate::stage::Screening,
+    /// How the now playing page is set up, and what lies behind it.
+    pub(crate) scenery: crate::stage::Scenery,
+    pub(crate) filling: crate::stage::Filling,
+    pub(crate) swelling: crate::swell::Swelling,
+    /// The light behind the line that is sung.
+    pub(crate) shine: crate::shine::Shine,
+    /// The word that is sung, a little over the others.
+    pub(crate) rising: crate::rising::Rising,
+    /// The lines of words on their way to their next place.
+    pub(crate) sheet: crate::sheet::Lines,
+    pub(crate) flying: crate::flying::Flying,
+    /// What falls behind it all.
+    pub(crate) weather: crate::season::Weather,
     pub(crate) overlay: Option<Overlay>,
+    /// The album or playlist that is open where it stands.
+    pub(crate) inside: Option<Inside>,
+    /// The covers of the page that can be opened like that.
+    pub(crate) shelves: Shelves,
     pub(crate) transport: Transport,
     /// The slider for the glass in Settings.
     pub(crate) level: Dial,
@@ -370,6 +451,9 @@ pub struct App {
     pub(crate) menus: Menus,
     /// How the music plays, in the dialogs for it.
     pub(crate) tuning: Tuning,
+    /// The curve of the tone, and the sliders beside it.
+    pub(crate) toning: crate::tone::Toning,
+    pub(crate) sounding: crate::sounds::Sounding,
     /// The navigation of a compact window is folded because its page was scrolled down.
     pub(crate) folded: bool,
     /// Something of the page being shown has scrolled beneath the controls at its top.
@@ -391,7 +475,7 @@ pub struct App {
     rest_from: Option<f64>,
     /// How things [stood](Self::stands) when last looked at, and until when the cover is on its
     /// way from there.
-    travel: ([bool; 3], Option<f64>),
+    travel: (([bool; 3], sung_model::Scene), Option<f64>),
     /// Until when the now playing page keeps its transport back: until the cover it lies on is
     /// nearly there. Before, it would fly up below the cover, grey on the bare page.
     unboarded: Option<f64>,
@@ -403,6 +487,8 @@ pub struct App {
     pub(crate) panes: Cell<Panes>,
     /// The place of a press that opened something.
     pub(crate) guard: Option<Guard>,
+    /// Whether the window was hidden and is yet to be drawn again.
+    pub(crate) hidden: Hidden,
     /// How far the fonts are made ready.
     pub(crate) fonts: crate::ready::Fonts,
     /// The cover that is on its way.
@@ -413,6 +499,10 @@ pub struct App {
     /// The colours of everything have changed since the last frame.
     repainted: bool,
     pub(crate) line: Option<usize>,
+    /// How many words of that line were sung, where they have times of their own.
+    pub(crate) beat: usize,
+    /// The lines that are marked.
+    pub(crate) marked: Option<crate::marking::Marked>,
     pub(crate) read_at: Option<Instant>,
     /// Whether that was only a moment ago.
     pub(crate) reading: bool,
@@ -421,6 +511,8 @@ pub struct App {
     pub(crate) dragged: Option<Dragged>,
     /// The width of the side pane while it is changed by hand.
     pub(crate) widening: Option<Widening>,
+    /// The columns of a list while they are changed by hand.
+    pub(crate) shaping: Option<Shaping>,
     /// The queue before a row was moved and after it, until the engine has done it.
     pub(crate) requeued: Option<Requeued>,
     /// How far the queue is scrolled beside the page and on the now playing page.
@@ -470,9 +562,13 @@ pub struct App {
     pub(crate) volume_words: Option<TextEdit>,
     /// What is typed to find a setting, while that field is open.
     pub(crate) seeking: Option<TextEdit>,
+    /// What something is being dragged over that would take it.
+    pub(crate) drop_at: Option<Over>,
     pub(crate) background: RefCell<Background>,
     /// The colours behind the heads of pages.
     pub(crate) grounds: crate::grounds::Grounds,
+    /// What the pages of Discover remember.
+    pub(crate) discover: crate::discover::Discover,
     /// Where one is in Settings.
     pub(crate) sections: crate::sections::Sections,
     /// The cover last seen in the player bar and on the now playing page.
@@ -500,9 +596,10 @@ impl fmt::Debug for App {
 impl App {
     /// The first state of a window over `engine`. `bell` asks for a frame when a cover arrives.
     pub fn new(engine: Box<dyn Engine>, bell: Bell) -> Self {
-        let covers = Covers::new(bell.waker(), engine.pictures());
+        let covers = covers(&*engine, &bell);
         let mut app = Self {
             now: engine.snapshot(),
+            begun_with: None,
             engine,
             bell,
             covers,
@@ -518,11 +615,23 @@ impl App {
             rail: None,
             side: None,
             full: None,
+            paned: None,
             welcome: 0,
             missing: Vec::new(),
             ring: Ring::default(),
             animated: Animated::default(),
+            screening: crate::stage::Screening::default(),
+            scenery: crate::stage::Scenery::default(),
+            filling: crate::stage::Filling::default(),
+            swelling: crate::swell::Swelling::default(),
+            shine: crate::shine::Shine::default(),
+            rising: crate::rising::Rising::default(),
+            sheet: crate::sheet::Lines::default(),
+            flying: crate::flying::Flying::default(),
+            weather: crate::season::Weather::default(),
             overlay: None,
+            inside: None,
+            shelves: Shelves::default(),
             transport: Transport::default(),
             level: level::dial(),
             sliders: Sliders::default(),
@@ -530,6 +639,8 @@ impl App {
             beneath: None,
             menus: Menus::default(),
             tuning: Tuning::default(),
+            toning: crate::tone::Toning::default(),
+            sounding: crate::sounds::Sounding::default(),
             folded: false,
             scrolled: false,
             titled: false,
@@ -541,22 +652,26 @@ impl App {
             play_held: false,
             tucked: false,
             rest_from: None,
-            travel: ([false; 3], None),
+            travel: (([false; 3], sung_model::Scene::Cover), None),
             unboarded: None,
             room: None,
             drawn: Layout::new(0.0, 0.0, Open::default()),
             panes: Cell::default(),
             guard: None,
+            hidden: Hidden::default(),
             fonts: crate::ready::Fonts::default(),
             flight: None,
             stayed: 0,
             repainted: false,
             line: None,
+            beat: 0,
+            marked: None,
             read_at: None,
             reading: false,
             silence: None,
             dragged: None,
             widening: None,
+            shaping: None,
             requeued: None,
             queue_offsets: [0.0; 2],
             swept: None,
@@ -565,6 +680,7 @@ impl App {
             put: None,
             landing: None,
             hovered: [None, None],
+            discover: crate::discover::Discover::default(),
             import_later: false,
             notice: None,
             chosen: None,
@@ -584,6 +700,7 @@ impl App {
             wishes: Cell::default(),
             volume_words: None,
             seeking: None,
+            drop_at: None,
             held: RefCell::default(),
             background: RefCell::default(),
             grounds: RefCell::default(),
@@ -601,8 +718,23 @@ impl App {
         app.level.settle(f32::from(app.now.settings.glass));
         app.sliders.settle(&app.now.settings, None);
         app.settle_tuning(false);
+        app.settle_sounds();
         app.foresee();
         app
+    }
+
+    /// Lets go of what was only there to be seen, for as long as there is no window. All of it
+    /// comes back by itself.
+    pub fn rest(&mut self) {
+        self.overlay = None;
+        self.covers = covers(&*self.engine, &self.bell);
+        self.inside = None;
+        self.animated = Animated::default();
+        self.background = RefCell::default();
+        self.grounds = RefCell::default();
+        self.held = RefCell::default();
+        self.names = RefCell::default();
+        self.kept = RefCell::default();
     }
 
     /// What wakes this window.
@@ -617,6 +749,7 @@ impl App {
 
     /// Asks the engine for something.
     pub(crate) fn send(&self, command: Command) {
+        self.see_off(&command);
         self.engine.send(command);
     }
 
@@ -635,8 +768,6 @@ impl App {
         }
         let at = self.transport.show(&self.now.player, now);
         changed |= self.sing(at, now, tx);
-        // Meanwhile the mini player looks at the clock, see `poll_mini`.
-        changed |= !self.mini.open && self.run_clock(at, tx);
         if let Some(due) = self.search.typed(clock) {
             if self.search.is_due(clock) {
                 changed |= self.search.ask();
@@ -645,16 +776,32 @@ impl App {
             }
         }
         self.search.settle(&self.now);
+        self.sinking.get_mut().settle(clock);
         changed |= self.let_home_go(tx);
         changed |= self.follow_finding();
         changed |= self.follow_seeking();
+        changed |= self.follow_picking();
         changed |= self.follow_volume();
         changed |= self.settle_chosen();
         self.forget_offsets();
         changed |= self.sound(clock, RING, tx);
-        changed |= self.animate(clock, FILM, tx);
+        changed |= self.follow_tone(clock, TONE, tx);
+        // The mini player looks at the film itself, see `poll_mini`.
+        changed |= !self.mini.open && self.animate(clock, FILM, tx);
+        changed |= self.screen(at, clock, SCREENING, tx);
         changed |= self.tuck(clock, tx);
         changed |= self.travel(clock, tx);
+        changed |= self.rest_controls(clock, FILLING, tx);
+        self.follow_pane(tx);
+        changed |= self.stage(clock, STAGE, tx);
+        changed |= self.blow(clock, WEATHER, tx);
+        self.wave(clock, SWELL, tx);
+        self.unroll(clock, SHEET, tx);
+        self.rise(clock, at, RISE, tx);
+        self.glow(clock, at, SHINE, tx);
+        // Meanwhile the mini player looks at the clock, see `poll_mini`.
+        changed |= !self.mini.open && self.run_clock(at, self.words_move(at), tx);
+        changed |= self.fly(clock, FLYING, tx);
         changed |= self.arrive(clock, tx);
         changed |= self.make_room(clock, tx);
         changed |= self.unguard(clock);
@@ -667,6 +814,7 @@ impl App {
         }
         changed |= self.follow_menus(clock, MENU, tx);
         changed |= self.follow_viewed(clock, VIEWED, tx);
+        changed |= self.follow_inside(clock, INSIDE, tx);
         changed |= self.ready_fonts(clock, tx);
         changed |= self.provide(clock, tx);
         self.time_notice(clock, tx);
@@ -679,8 +827,11 @@ impl App {
     /// Has this window look at the clock again when there is something to move. Each window that
     /// shows the time asks for itself: one nobody sees is still polled when it asks for it, so it
     /// does not. It is polled once more when it is seen again, and goes on from there.
-    fn run_clock(&self, at: Duration, tx: &mut Tx) -> bool {
-        let clock_runs = self.transport.rest(&self.now.player, at);
+    ///
+    /// Every poll moves the handle of the song if a step of it is due. Where words move it goes
+    /// `along` with them and has no pictures of its own in between.
+    fn run_clock(&self, at: Duration, along: bool, tx: &mut Tx) -> bool {
+        let clock_runs = self.transport.rest(&self.now.player, at, along);
         let Some(rest) = clock_runs.filter(|_| tx.window_visible()) else {
             return false;
         };
@@ -694,9 +845,10 @@ impl App {
 
     /// The same for the mini player: the sliders and the time go to where the song is. Nothing
     /// else, because the large window does the rest unseen, whenever the engine has news.
-    pub(crate) fn poll_mini(&mut self, tx: &mut Tx) -> bool {
+    pub(crate) fn poll_mini(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let at = self.transport.show(&self.now.player, Instant::now());
-        self.run_clock(at, tx)
+        self.wave(clock, SWELL, tx);
+        self.animate(clock, FILM, tx) | self.run_clock(at, false, tx)
     }
 
     /// Takes the engine's newest snapshot. Returns whether it differs from the last one.
@@ -726,6 +878,7 @@ impl App {
                 settings.high_contrast,
                 settings.colour,
                 now.desktop_colour,
+                now.own_colours,
             )
         };
         self.repainted |= look(&new) != look(old);
@@ -735,7 +888,18 @@ impl App {
         self.hold_home(&new);
         let old = std::mem::replace(&mut self.now, new);
         self.settle_carried(&old);
+        self.settle_columns();
+        if self.tab == Tab::Genres && !self.now.sources.files.genres {
+            self.tab = Tab::default();
+        }
         self.settle_tuning(other);
+        self.settle_tone();
+        self.settle_sounds();
+        if other || !Arc::ptr_eq(&self.now.lyrics, &old.lyrics) {
+            // They were lines of other words.
+            self.marked = None;
+            self.sheet.borrow_mut().settle();
+        }
         if queue {
             self.requeue(&old.queue, tx);
         }
@@ -753,6 +917,9 @@ impl App {
         let shown = self.lyrics_shown();
         let words = crate::verses::words(self);
         let line = words.and_then(|words| words.line_at(at));
+        let sung = line.and_then(|line| words?.lines.get(line));
+        let beat = sung.filter(|_| shown && self.now.settings.finds.looks.by_word);
+        let beat = beat.map_or(0, |line| line.beats_at(at));
         let left = words.filter(|_| shown).and_then(|words| words.gap_at(at));
         let silence = left.map(|left| left.as_secs() + u64::from(left.subsec_nanos() > 0));
         let left = self
@@ -760,16 +927,23 @@ impl App {
             .and_then(|when| READING.checked_sub(now - when))
             .filter(|left| !left.is_zero());
         let reading = left.is_some();
-        // Lines that were sung are there while somebody reads, and go again after that.
-        let hides = self.now.settings.lyrics_hide_sung && shown;
+        // Lines that were sung, or are far away, are there while somebody reads, and go again after
+        // that.
+        let settings = &self.now.settings;
+        let hides = (settings.lyrics_hide_sung || settings.finds.looks.fade) && shown;
         if let Some(left) = left.filter(|_| hides && tx.window_visible()) {
             tx.wake_after_key(READ, left);
         }
-        let moved = line != self.line;
-        let changed = moved || silence != self.silence || (hides && reading != self.reading);
+        let was = self.line;
+        let moved = line != was;
+        let changed = moved
+            || beat != self.beat
+            || silence != self.silence
+            || (hides && reading != self.reading);
         (self.line, self.silence, self.reading) = (line, silence, reading);
+        self.beat = beat;
         if let Some(line) = line.filter(|_| moved && shown && !reading) {
-            tx.scroll_center(crate::lyrics::key(line, self.full.is_some()));
+            self.bring(line, was, now, tx);
         }
         changed && shown
     }
@@ -778,10 +952,18 @@ impl App {
     pub(crate) fn lyrics_shown(&self) -> bool {
         match self.full {
             Some(Face::Lyrics) => true,
-            Some(Face::Cover) => self.layout.get().class.panes() > 1,
+            _ if self.is_worded() => true,
+            Some(Face::Cover) => !self.is_staged() && self.layout.get().class.panes() > 1,
             Some(Face::Queue) => false,
             None => self.side_shown() == Some(Side::Lyrics),
         }
+    }
+
+    /// Whether something in the lyrics moves often enough for the handle of the song to go along.
+    fn words_move(&self, at: Duration) -> bool {
+        let by_word = self.now.settings.finds.looks.by_word || self.rises();
+        let soon = |left: Duration| left < SOON;
+        self.shine.wakes() || (by_word && self.until_line(at).is_some_and(soon))
     }
 
     /// How long until the next line begins, or the count of the seconds before it goes on.
@@ -793,6 +975,20 @@ impl App {
             return None;
         };
         let next = lyrics.lines.iter().filter_map(|line| line.start);
+        let (by_word, rises) = (self.now.settings.finds.looks.by_word, self.rises());
+        let sung = lyrics.line_at(at).and_then(|line| lyrics.lines.get(line));
+        let each = sung.filter(|_| by_word || rises).into_iter();
+        let beats = each.flat_map(|line| line.beats.iter());
+        let next = next.chain(beats.map(|beat| beat.start));
+        // The light behind the line only listens to long ones.
+        let held = sung.filter(|_| self.swells()).into_iter();
+        let next = next.chain(
+            held.flat_map(crate::shine::long_words)
+                .map(|word| word.start),
+        );
+        // The last word comes down when it is over.
+        let end = sung.filter(|line| rises && !line.beats.is_empty());
+        let next = next.chain(end.and_then(|line| line.end));
         let next = next.filter(|start| *start > at).min();
         let count = lyrics.gap_at(at).map(|left| {
             // To the next whole second, which may be a whole one away.
@@ -826,11 +1022,12 @@ impl App {
         false
     }
 
-    /// Whether the now playing page is open, whether the cover is on it and not in the bar, and
-    /// whether the sound is around it: the cover flies when any of them changes.
-    fn stands(&self) -> [bool; 3] {
-        let on_page = !crate::playing::wants_bar(self);
-        [self.full.is_some(), on_page, self.is_ringed()]
+    /// Whether the now playing page is open, whether the cover is on it and not in the bar, whether
+    /// the sound is around it, and how the page is set up: the cover flies when any of them changes.
+    fn stands(&self) -> ([bool; 3], sung_model::Scene) {
+        let on_page = !crate::playing::wants_bar(self) || self.has_cover_on_stage();
+        let open = self.full.is_some();
+        ([open, on_page, self.is_ringed()], self.scene())
     }
 
     /// Notices the cover setting out, and when it has arrived.
@@ -838,8 +1035,14 @@ impl App {
         let stands = self.stands();
         let (was, until) = self.travel;
         if stands != was {
+            if was.0[0] && stands.0[0] && !crate::stage::flies(was.1, stands.1) {
+                // It comes in where it belongs and has nothing to wait for.
+                (self.travel, self.unboarded) = ((stands, None), None);
+                return true;
+            }
             let until = clock + motion::FLIGHT_SECONDS;
-            self.unboarded = (stands[1] && !was[1]).then_some(clock + motion::COVER_NEAR_SECONDS);
+            self.unboarded =
+                (stands.0[1] && !was.0[1]).then_some(clock + motion::COVER_NEAR_SECONDS);
             self.travel = (stands, Some(until));
             tx.wake_at_key(TRAVEL, until);
             return true;
@@ -955,12 +1158,21 @@ impl App {
 
     /// Opens the pages that can be reached without waiting and closes the rest.
     fn load_pages(&mut self) {
-        let near = self.nav.pages().take(PAGES).filter_map(Page::request);
+        let near = self
+            .nav
+            .pages()
+            .filter(|page| crate::discover::is_wanted(self, page));
+        let near = near.take(PAGES).filter_map(Page::request);
         let mut wanted: HashSet<PageRequest> = near.collect();
+        wanted.extend(crate::discover::beside(self));
         wanted.insert(PageRequest::Home);
         wanted.extend(self.search.open());
+        wanted.extend(self.inside_request());
         if let Some(id) = self.beside() {
             wanted.insert(PageRequest::Collection(id));
+        }
+        if self.tab == Tab::Genres && *self.nav.page() == Page::Root(Destination::Library) {
+            wanted.insert(crate::sources::GENRES);
         }
         if wanted == self.opened {
             return;
@@ -979,11 +1191,14 @@ impl App {
         self.nav.at() == Destination::Library
             && match self.nav.page() {
                 Page::Root(_) => self.tab == Tab::Playlists,
-                Page::Collection(id) => is_list(id),
+                Page::Collection(id) => is_list(id) && !id.is_genre(),
                 Page::Shelf { .. }
+                | Page::Explore { .. }
+                | Page::Following
                 | Page::Source { .. }
                 | Page::Statistics
                 | Page::Sessions
+                | Page::Sound
                 | Page::Settings => false,
             }
     }
@@ -1039,6 +1254,16 @@ pub(crate) fn liked() -> CollectionId {
     CollectionId {
         kind: sung_model::CollectionKind::Liked,
         id: "".into(),
+    }
+}
+
+/// The covers of a window over `engine`, none yet.
+fn covers(engine: &dyn Engine, bell: &Bell) -> Covers {
+    let covers = Covers::new(bell.waker(), engine.pictures());
+    if engine.has_card() {
+        covers.on_card()
+    } else {
+        covers
     }
 }
 

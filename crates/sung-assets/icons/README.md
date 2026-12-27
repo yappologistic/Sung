@@ -4,7 +4,7 @@ Lucide 1.87.0 (<https://github.com/lucide-icons/lucide>, tag `1.87.0`), ISC, see
 
 - Lines are 1.5 wide instead of 2 in a square of 24. The drawing for 20 points and below (`_20`) has
   1.75 and the one for 32 and above (`_40`) has 1.25, so that lines look alike at every size.
-- A symbol that says "on" is the same drawing filled: `heart`, `pin`, `home` with its door and `library`
+- A symbol that says "on" is the same drawing filled: `heart`, `pin`, `star_full`, `home` with its door and `library`
   with its books left open.
 - `play`, `pause`, `next` and `previous` are filled and four fifths as large, because a filled shape
   looks larger than one of lines. `more` and `grip` have filled dots.
@@ -14,16 +14,26 @@ Lucide 1.87.0 (<https://github.com/lucide-icons/lucide>, tag `1.87.0`), ISC, see
 | `back` | `arrow-left` |
 | `bars` | `audio-lines` |
 | `brush` | `brush-cleaning` |
+| `calendar` | `calendar` |
 | `chart` | `chart-column` |
 | `check` | `check` |
 | `chevron_down` | `chevron-down` |
 | `chevron` | `chevron-right` |
 | `close` | `x` |
+| `columns` | `columns-3` |
+| `desktop` | `monitor` |
 | `disc` | `disc-3` |
+| `copy` | `copy` |
+| `discover_outline` | `compass` |
+| `discover` | `compass` |
 | `edit` | `pencil` |
 | `expand` | `maximize-2` |
+| `falling` | `trending-down` |
 | `file` | `file-plus` |
+| `fill` | `maximize` |
 | `film` | `film` |
+| `folder_open` | `folder-open` |
+| `folder_plus` | `folder-plus` |
 | `folder` | `folder` |
 | `grid` | `layout-grid` |
 | `grip` | `grip-vertical` |
@@ -38,6 +48,7 @@ Lucide 1.87.0 (<https://github.com/lucide-icons/lucide>, tag `1.87.0`), ISC, see
 | `library_outline` | `square-library` |
 | `library` | `square-library` |
 | `link` | `link` |
+| `look` | `eye` |
 | `lyrics` | `mic-vocal` |
 | `menu_open` | `panel-left-close` |
 | `menu` | `panel-left-open` |
@@ -48,6 +59,7 @@ Lucide 1.87.0 (<https://github.com/lucide-icons/lucide>, tag `1.87.0`), ISC, see
 | `mute` | `volume-x` |
 | `next` | `skip-forward` |
 | `no_picture` | `image-off` |
+| `not_for_me` | `thumbs-down` |
 | `palette` | `palette` |
 | `pause` | `pause` |
 | `person` | `user-round` |
@@ -57,6 +69,7 @@ Lucide 1.87.0 (<https://github.com/lucide-icons/lucide>, tag `1.87.0`), ISC, see
 | `play_next` | `list-start` |
 | `play` | `play` |
 | `plus` | `plus` |
+| `podcast` | `podcast` |
 | `previous` | `skip-back` |
 | `queue` | `list-music` |
 | `radio` | `radio` |
@@ -64,6 +77,7 @@ Lucide 1.87.0 (<https://github.com/lucide-icons/lucide>, tag `1.87.0`), ISC, see
 | `remove` | `list-x` |
 | `repeat_one` | `repeat-1` |
 | `repeat` | `repeat` |
+| `rising` | `trending-up` |
 | `rows` | `list` |
 | `search` | `search` |
 | `settings` | `settings` |
@@ -72,9 +86,12 @@ Lucide 1.87.0 (<https://github.com/lucide-icons/lucide>, tag `1.87.0`), ISC, see
 | `sources` | `cable` |
 | `speaker` | `speaker` |
 | `speed` | `gauge` |
+| `star_full` | `star` |
+| `stage` | `gallery-horizontal` |
 | `star` | `star` |
 | `timer` | `timer` |
 | `trash` | `trash-2` |
 | `tune` | `sliders-horizontal` |
 | `undo` | `undo-2` |
+| `unfill` | `minimize` |
 | `volume` | `volume-2` |

@@ -3,7 +3,7 @@
 
 use rune::{Align, El, Key, KeyEvent, TextEdit, Tx, row, text, text_input};
 use sung_theme::{Theme, metrics, shape, state, type_scale};
-use sung_ui::ring;
+use sung_ui::{ring, weighed};
 
 use crate::App;
 use crate::search::put;
@@ -82,7 +82,7 @@ pub(crate) fn number(app: &App, t: &Theme) -> El {
         .press_fill(t.on_surface.alpha(state::PRESS))
         .child(
             text(now)
-                .font(style)
+                .font(weighed(style))
                 .color(t.on_surface)
                 .align(Align::Center)
                 .w_full()

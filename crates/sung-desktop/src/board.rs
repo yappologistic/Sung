@@ -1,12 +1,13 @@
 //! Where the engine leaves the newest state for the bus.
 
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use parking_lot::{Condvar, Mutex};
-use sung_model::{Player, Queue, Snapshot};
+use sung_model::{Library, Player, Queue, Snapshot, Sources, Status};
 
 /// The part of a snapshot the desktop is told about. The library is not kept alive for it.
 #[derive(Clone, Debug)]
+#[expect(clippy::struct_excessive_bools, reason = "each is told by itself")]
 pub(crate) struct Shown {
     pub(crate) player: Arc<Player>,
     pub(crate) queue: Arc<Queue>,
@@ -14,9 +15,59 @@ pub(crate) struct Shown {
     pub(crate) speed: u16,
     /// Whether to say when another song begins.
     pub(crate) notifications: bool,
+    /// Whether the song is liked.
+    pub(crate) liked: bool,
+    /// Whether there is something to play, in the player or in the library.
+    pub(crate) playable: bool,
+    /// Whether there is to be a sign in the tray.
+    pub(crate) tray: bool,
+    /// Whether the computer is to stay awake now.
+    pub(crate) awake: bool,
+    /// Whether somebody wants to know when the computer runs on its battery.
+    pub(crate) saves: bool,
+    /// Where `liked` was looked up. They are only compared, and do not keep what they stand for.
+    likes: (Weak<Library>, Weak<Sources>),
 }
 
 impl Shown {
+    fn new(now: &Snapshot, last: Option<&Self>) -> Self {
+        let likes = (Arc::downgrade(&now.library), Arc::downgrade(&now.sources));
+        let id = |player: &Player| player.track.as_ref().map(|track| track.id.clone());
+        let song = id(&now.player);
+        // The list of likes may be long, and most of what changes is about something else.
+        let known = last.filter(|last| {
+            Weak::ptr_eq(&last.likes.0, &likes.0)
+                && Weak::ptr_eq(&last.likes.1, &likes.1)
+                && id(&last.player) == song
+        });
+        let liked = match known {
+            Some(last) => last.liked,
+            None => song.is_some_and(|song| now.likes(&song)),
+        };
+        Self {
+            player: Arc::clone(&now.player),
+            queue: Arc::clone(&now.queue),
+            speed: Self::speed_of(now),
+            notifications: now.settings.notifications,
+            liked,
+            playable: now.player.track.is_some() || now.library.has_music(),
+            tray: now.settings.desk.background,
+            awake: now.settings.desk.awake
+                && matches!(now.player.status, Status::Playing | Status::Loading),
+            saves: now.settings.desk.save_power,
+            likes,
+        }
+    }
+
+    /// Whether the desktop would be told the same.
+    fn is_same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.player, &other.player)
+            && Arc::ptr_eq(&self.queue, &other.queue)
+            && (self.speed, self.notifications, self.liked, self.tray)
+                == (other.speed, other.notifications, other.liked, other.tray)
+            && (self.awake, self.saves, self.playable) == (other.awake, other.saves, other.playable)
+    }
+
     /// The chosen speed, unless another program plays the song: that one knows nothing of it.
     fn speed_of(now: &Snapshot) -> u16 {
         let sounds_here = now
@@ -35,6 +86,12 @@ impl Default for Shown {
             queue: Arc::default(),
             speed: 100,
             notifications: false,
+            liked: false,
+            playable: false,
+            tray: false,
+            awake: false,
+            saves: false,
+            likes: Default::default(),
         }
     }
 }
@@ -72,25 +129,16 @@ impl Board {
     }
 
     fn write(&self, now: &Snapshot, newer: bool) {
-        let speed = Shown::speed_of(now);
         let mut state = self.0.state.lock();
-        let known = state.last.as_ref().is_some_and(|last| {
-            !newer
-                || Arc::ptr_eq(&last.player, &now.player)
-                    && Arc::ptr_eq(&last.queue, &now.queue)
-                    && last.speed == speed
-                    && last.notifications == now.settings.notifications
-        });
-        if known || state.closed {
+        if state.closed || (!newer && state.last.is_some()) {
             return;
         }
-        let shown = Shown {
-            player: Arc::clone(&now.player),
-            queue: Arc::clone(&now.queue),
-            speed,
-            notifications: now.settings.notifications,
-        };
+        let shown = Shown::new(now, state.last.as_ref());
+        let known = state.last.as_ref().is_some_and(|last| last.is_same(&shown));
         state.last = Some(shown.clone());
+        if known {
+            return;
+        }
         state.waiting = Some(shown);
         drop(state);
         self.0.changed.notify_one();

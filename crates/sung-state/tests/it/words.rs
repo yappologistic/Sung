@@ -3,7 +3,10 @@
 use std::fs;
 use std::time::Duration;
 
-use sung_model::{Command, Loadable, Lyrics, LyricsSource, NoticeKind, Setting, Snapshot};
+use sung_model::{
+    Command, Fact, Find, Loadable, Lyrics, LyricsSource, NoticeKind, OtherWords, Question, Setting,
+    Snapshot,
+};
 
 use crate::rig::{Rig, texts, track};
 
@@ -150,4 +153,64 @@ fn looking_again_asks_again() {
     rig.send(Command::RetryLyrics);
     rig.pass(Duration::from_millis(300));
     assert_eq!(asked(&rig), 2 * before);
+}
+
+/// The other words there are for the song.
+fn others(now: &Snapshot) -> Option<&[OtherWords]> {
+    let question = Question::Words(track("lrc-1").id.clone());
+    match now.fact(&question)? {
+        Loadable::Ready(Fact::Words(others)) => Some(others),
+        _ => None,
+    }
+}
+
+#[test]
+fn other_words_are_taken_and_kept_and_given_back() {
+    let mut rig = Rig::new();
+    let song = track("lrc-1");
+    rig.play(&["lrc-1"]);
+    rig.send(Command::Pause);
+    rig.until(|now| is_from(now, LyricsSource::Lrclib));
+    rig.send(Command::Ask(Question::Words(song.id.clone())));
+    let now = rig.until(|now| others(now).is_some());
+    let found = others(&now).unwrap();
+    // Those with a time for every word come first.
+    let said: Vec<&str> = found.iter().map(|other| &*other.lines[0].text).collect();
+    assert_eq!(said, ["Да нет", "one"]);
+    let text = found[0].text.clone();
+    rig.send(Command::TakeLyrics(song.clone(), text));
+    let now = rig.until(|now| is_from(now, LyricsSource::Chosen));
+    let line = &words(&now).unwrap().lines[0];
+    assert_eq!((&*line.text, line.beats.len()), ("Да нет", 2));
+    assert_eq!(line.latin, None, "nobody asked for them");
+    rig.send(Command::Set(Setting::Finds(Find::Latin(true))));
+    let latin = |now: &Snapshot| words(now)?.lines[0].latin.clone();
+    let now = rig.until(|now| latin(now).is_some());
+    assert_eq!(latin(&now).as_deref(), Some("Da net"));
+    rig.close();
+    rig.open();
+    let now = rig.until(|now| is_from(now, LyricsSource::Chosen));
+    assert_eq!(latin(&now).as_deref(), Some("Da net"));
+    rig.send(Command::ForgetLyrics(song.id.clone()));
+    rig.until(|now| is_from(now, LyricsSource::Lrclib));
+}
+
+#[test]
+fn a_song_can_have_no_words_at_all() {
+    let mut rig = Rig::new();
+    let song = track("lrc-1");
+    rig.play(&["lrc-1"]);
+    rig.send(Command::Pause);
+    rig.until(|now| is_from(now, LyricsSource::Lrclib));
+    rig.send(Command::TakeLyrics(song.clone(), "".into()));
+    let now = rig.until(|now| is_from(now, LyricsSource::Nobody));
+    assert_eq!(words(&now).unwrap().lines.len(), 0);
+    let before = asked(&rig);
+    rig.close();
+    rig.open();
+    rig.until(|now| is_from(now, LyricsSource::Nobody));
+    // Not another one, and nobody is asked for what is not wanted.
+    assert_eq!(asked(&rig), before);
+    rig.send(Command::ForgetLyrics(song.id.clone()));
+    rig.until(|now| is_from(now, LyricsSource::Lrclib));
 }

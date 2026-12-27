@@ -156,6 +156,39 @@ impl Said<'_> {
     }
 }
 
+/// The same for the pages of what there is for everybody.
+fn read_as_explored(answer: &Value, said: &Said<'_>) {
+    use crate::explore::{chart_songs, charts_page, front, shelves, videos};
+    if let Ok(front) = front(answer) {
+        assert!(!front.is_empty());
+        said.has_groups(&front.albums);
+        said.has_songs(&front.videos);
+        for mood in &*front.moods {
+            assert!(said.0.contains(&*mood.id) && mood.colour <= 0xff_ffff);
+        }
+    }
+    if let Ok(charts) = charts_page(answer) {
+        said.has_groups(&charts.lists);
+        for artist in &*charts.artists {
+            said.has_groups(std::slice::from_ref(&artist.artist));
+        }
+    }
+    if let Ok(songs) = chart_songs(answer) {
+        for (song, _) in songs {
+            said.has_songs(&[song]);
+        }
+    }
+    if let Ok(shelves) = shelves(answer) {
+        for shelf in &*shelves {
+            assert!(!shelf.items.is_empty());
+            said.has_groups(&shelf.items);
+        }
+    }
+    if let Ok(videos) = videos(answer) {
+        said.has_songs(&videos);
+    }
+}
+
 /// Has everything here read an answer, whatever it is an answer to.
 fn read_as_all(answer: &Value) {
     let mut said = HashSet::new();
@@ -203,6 +236,7 @@ fn read_as_all(answer: &Value) {
     if let Ok(watch) = watch(answer) {
         said.has_songs(&watch.songs);
     }
+    read_as_explored(answer, &said);
     if let Some(lines) = lyrics(answer) {
         // Either every line has times or none has.
         let timed = lines

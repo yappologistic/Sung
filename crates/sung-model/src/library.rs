@@ -44,6 +44,15 @@ impl CollectionId {
     /// What the id of all songs of one of the person's folders starts with.
     pub const FOLDER: &str = "local_folder:";
 
+    /// What the id of a podcast starts with. The rest is the playlist its episodes are in.
+    pub const SHOW: &str = "MPSP";
+
+    /// Whether it is a podcast. It is an [`CollectionKind::OnlinePlaylist`] with
+    /// [`Playlist::show`].
+    pub fn is_show(&self) -> bool {
+        self.kind == CollectionKind::OnlinePlaylist && self.id.starts_with(Self::SHOW)
+    }
+
     /// Whether it is a playlist that fills itself by rules. It can be renamed, pinned and
     /// deleted like another, and its rules changed, but no song put in or taken out by hand.
     pub fn is_smart(&self) -> bool {
@@ -106,6 +115,8 @@ pub struct Album {
     /// The disc each of them is on. Empty for an album that is one disc, or does not say. See
     /// [`Album::on_discs`].
     pub discs: Arc<[u16]>,
+    /// What else the source says of it.
+    pub extra: Arc<crate::Extra>,
 }
 
 impl Album {
@@ -137,6 +148,8 @@ pub struct Artist {
     pub popular: Arc<[Arc<Track>]>,
     /// Albums, singles and related artists.
     pub shelves: Arc<[Shelf]>,
+    /// What else the source says of them.
+    pub extra: Arc<crate::Extra>,
 }
 
 /// A playlist with its songs.
@@ -150,6 +163,26 @@ pub struct Playlist {
     pub tracks: Arc<[Arc<Track>]>,
     /// Whether [`Command::More`](crate::Command::More) brings more songs.
     pub more: More,
+    /// What is said about it and its episodes if it is a podcast.
+    pub show: Option<Arc<Show>>,
+}
+
+/// What a podcast says beyond its episodes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Show {
+    /// About itself. Empty if it says nothing.
+    pub about: Arc<str>,
+    /// About each episode of [`Playlist::tracks`], in the same order.
+    pub notes: Arc<[Note]>,
+}
+
+/// What is said about one episode.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Note {
+    /// When it came, as the source writes it: "5h ago" or "Dec 17".
+    pub when: Arc<str>,
+    /// What it is about. Empty if nothing is said.
+    pub text: Arc<str>,
 }
 
 /// A queue that was put away with everything about how it played.
@@ -198,6 +231,7 @@ mod tests {
             year: None,
             tracks: Arc::default(),
             discs: Album::on_discs(discs.iter().copied()),
+            extra: Arc::default(),
         };
         let two = album(&[None, Some(1), Some(2), Some(4), Some(4)]);
         let numbers: Vec<_> = (0..5).map(|at| two.number(at)).collect();

@@ -10,7 +10,8 @@ use std::time::Duration;
 use parking_lot::RwLock;
 use sung_app::{Engine, Sight};
 use sung_model::{
-    Art, Bands, CollectionKind, Command, Frame, Origin, Queue, QueueItem, Snapshot, Track,
+    Art, Bands, CollectionKind, Command, Frame, Origin, Queue, QueueItem, Showing, Snapshot, Track,
+    Video,
 };
 use sung_testkit::{collection, covers};
 use sung_ui::Fetch;
@@ -36,12 +37,19 @@ struct Inside {
     /// a made up film.
     filmed: Cell<u64>,
     film: RefCell<Option<Frame>>,
+    /// What the video was asked for, what it shows if not a made up one, and whether that has yet to
+    /// come.
+    watched: RefCell<Vec<(Duration, f32)>>,
+    screen: RefCell<Option<Showing>>,
+    dark: Cell<bool>,
     /// The pictures that were fetched, and how large, as the threads that fetch them tell.
     fetched: RefCell<Vec<Fetched>>,
     fetch: (Sender<Fetched>, Receiver<Fetched>),
     /// How the last window was drawn, and what was kept of this one.
     sight: Cell<Option<Sight>>,
     kept: RefCell<Vec<Sight>>,
+    /// Whether the computer runs on its battery.
+    south: Cell<bool>,
 }
 
 impl Fake {
@@ -55,10 +63,14 @@ impl Fake {
             sound: Cell::default(),
             filmed: Cell::new(0),
             film: RefCell::default(),
+            watched: RefCell::default(),
+            screen: RefCell::default(),
+            dark: Cell::new(false),
             fetched: RefCell::default(),
             fetch: channel(),
             sight: Cell::default(),
             kept: RefCell::default(),
+            south: Cell::new(false),
         }))
     }
 
@@ -102,6 +114,17 @@ impl Fake {
         self.0.film.replace(Some(frame));
     }
 
+    /// All that the video shows from here on, or that there is nothing yet.
+    pub(crate) fn screens(&self, showing: Option<Showing>) {
+        self.0.dark.set(showing.is_none());
+        self.0.screen.replace(showing);
+    }
+
+    /// The moments of the song it was asked for since the last time, and how fast that went.
+    pub(crate) fn watched(&self) -> Vec<(Duration, f32)> {
+        self.0.watched.take()
+    }
+
     /// How often it was asked for so far.
     pub(crate) fn filmed(&self) -> u64 {
         self.0.filmed.get()
@@ -122,6 +145,16 @@ impl Fake {
     /// What was kept for the next window.
     pub(crate) fn kept_sights(&self) -> Vec<Sight> {
         self.0.kept.borrow().clone()
+    }
+
+    /// Below the equator, or above it.
+    pub(crate) fn go_south(&self, south: bool) {
+        self.0.south.set(south);
+    }
+
+    /// Pulls the plug, or puts it back.
+    pub(crate) fn unplug(&self, unplugged: bool) {
+        self.change(|now| now.on_battery = unplugged);
     }
 
     pub(crate) fn forget(&self) {
@@ -154,6 +187,17 @@ impl Engine for Fake {
         // Asked 60 times a second, it shows 30 pictures.
         let made_up = || sung_testkit::frame(filmed / 2);
         there.then(|| self.0.film.borrow().clone().unwrap_or_else(made_up))
+    }
+
+    fn watch(&self, at: Duration, rate: f32) -> Option<Showing> {
+        self.0.watched.borrow_mut().push((at, rate));
+        let there = self.0.now.borrow().player.video == Video::There && !self.0.dark.get();
+        let made_up = || sung_testkit::showing(at);
+        there.then(|| self.0.screen.borrow().clone().unwrap_or_else(made_up))
+    }
+
+    fn is_north(&self) -> bool {
+        !self.0.south.get()
     }
 
     fn sight(&self) -> Option<Sight> {

@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+memchr.workspace = true
 parking_lot.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

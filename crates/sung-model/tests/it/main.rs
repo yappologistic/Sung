@@ -1,5 +1,16 @@
 //! Integration tests for `sung-model`.
 
+#![expect(
+    clippy::unwrap_used,
+    clippy::cast_possible_truncation,
+    reason = "helpers here are only called by tests, with small numbers"
+)]
+
+mod desk;
+mod folders;
+mod keys;
+mod table;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -38,6 +49,8 @@ fn the_line_being_sung_is_the_last_that_started() {
         start: start.map(seconds),
         end: None,
         text: "la".into(),
+        beats: Arc::default(),
+        latin: None,
     };
     let lyrics = Lyrics {
         lines: Arc::new([line(Some(5)), line(Some(8)), line(Some(12))]),

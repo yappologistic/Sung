@@ -28,11 +28,12 @@ pub(crate) type Grounds = RefCell<VecDeque<(String, Background)>>;
 /// is there, and nothing where contrast comes before colour.
 pub(crate) fn ground(app: &App, art: Option<&Art>, high: f32) -> Option<El> {
     let t = app.theme();
-    if app.glass.env().increased_contrast {
+    // Nor on the backdrop of the whole window, which has the colours of what plays.
+    if app.glass.env().increased_contrast || app.has_veil() {
         return None;
     }
     let address = &*art?.0;
-    let image = Some(app.covers.get(address, SAMPLE, app.scale.get()));
+    let image = Some(app.covers.song(address, SAMPLE, app.scale.get()));
     let mut grounds = app.grounds.borrow_mut();
     let kept = latest(&mut grounds, address)?;
     kept.follow(Some(address), image.as_deref(), t.dark);

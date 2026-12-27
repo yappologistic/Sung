@@ -88,6 +88,23 @@ CREATE INDEX file_folder ON file (folder);
 ",
 ];
 
+/// Tables that every version may be without: one that does not know them leaves them alone, and
+/// one that misses them makes them. So they need no newer number, which would shut out the
+/// versions before.
+///
+/// `arrived` is when a song came into the library, `stars` what a person gives it, `avoided` what is
+/// not to play by itself, and `edges` how long a song is silent at either end.
+const BESIDE: &str = "
+CREATE TABLE IF NOT EXISTS arrived (track_id TEXT PRIMARY KEY, at INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS stars (track_id TEXT PRIMARY KEY, stars INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS avoided (id TEXT PRIMARY KEY, at INTEGER NOT NULL, body TEXT NOT NULL)
+    WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS edges (
+    track_id TEXT PRIMARY KEY, before INTEGER NOT NULL, rises INTEGER NOT NULL,
+    fades INTEGER NOT NULL, after INTEGER NOT NULL, at INTEGER NOT NULL
+) WITHOUT ROWID;
+";
+
 /// Opens the library for writing. A file that is not a database is renamed, another one takes its
 /// place, and `trouble` says so.
 pub(crate) fn open(path: &Path, trouble: &mut Vec<String>) -> Result<Connection, StoreError> {
@@ -150,12 +167,13 @@ pub(crate) fn begin_anew(path: &Path, trouble: &mut Vec<String>) -> Result<Conne
     }
     std::fs::rename(&new, path)?;
     let what = match saved {
-        0 => "Sung started a new one".to_owned(),
-        rows => format!("Sung started a new one with the {rows} entries that could be read"),
+        0 => "A new one was started".to_owned(),
+        1 => "1 entry was saved".to_owned(),
+        rows => format!("{rows} entries were saved"),
     };
     trouble.push(format!(
-        "The library file was damaged. It is kept as {} and {what}.",
-        aside.display()
+        "The damaged library is kept as {}. {what}.",
+        name_of(&aside)
     ));
     prepare(path)
 }
@@ -223,6 +241,7 @@ fn prepare(path: &Path) -> Result<Connection, StoreError> {
         change.pragma_update(None, "user_version", VERSION)?;
         change.commit()?;
     }
+    connection.execute_batch(BESIDE)?;
     Ok(connection)
 }
 
@@ -242,9 +261,11 @@ DELETE FROM file WHERE hidden AND alone;
 DELETE FROM track WHERE id NOT IN (
     SELECT track_id FROM liked UNION SELECT track_id FROM playlist_item
     UNION SELECT track_id FROM file UNION SELECT track_id FROM play UNION SELECT track_id FROM queue_item
+    UNION SELECT track_id FROM stars
     UNION SELECT value FROM version, json_each(version.tracks)
     UNION SELECT json_extract(value, '$.track') FROM session, json_each(session.body, '$.rows'));
 DELETE FROM fact WHERE track_id NOT IN (SELECT id FROM track);
+DELETE FROM arrived WHERE track_id NOT IN (SELECT id FROM track);
 ";
 
 /// A second connection that cannot write.
@@ -258,6 +279,13 @@ pub(crate) fn set_aside(path: &Path) -> Result<PathBuf, std::io::Error> {
     let aside = beside(path);
     std::fs::rename(path, &aside)?;
     Ok(aside)
+}
+
+/// What a file that was put aside is called in a message. It lies beside the one it was, and its
+/// whole path fills the two lines of a notice.
+pub(crate) fn name_of(aside: &Path) -> String {
+    let name = aside.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
 }
 
 /// The name for that.
@@ -277,6 +305,13 @@ mod tests {
     use rusqlite::ffi;
 
     use super::*;
+
+    /// Whoever goes back to 1.0.0 still has their library: that version opens no library with a
+    /// newer number than its own. A change that has to raise it is one that version cannot read.
+    #[test]
+    fn the_first_version_can_still_open_a_library() {
+        assert_eq!(VERSION, 4);
+    }
 
     /// A library that cannot be read for the moment is not put aside for that.
     #[test]

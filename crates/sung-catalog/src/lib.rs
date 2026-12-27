@@ -14,12 +14,15 @@
 mod answers;
 mod crew;
 mod error;
+mod explore;
+mod extra;
 mod finder;
 mod finding;
 mod helper;
 mod lean;
 mod pages;
 mod player;
+mod podcasts;
 mod rows;
 mod shelf;
 mod site;
@@ -28,13 +31,17 @@ mod ticket;
 mod wire;
 
 use std::io;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use sung_model::{Album, Artist, LyricLine, Playlist, SearchFilter, SearchResults, Shelf, Track};
+use sung_model::{
+    Album, Artist, CollectionId, Explore, Explored, LyricLine, Playlist, SearchFilter,
+    SearchResults, Shelf, Track,
+};
 use sung_net::{Cancel, Client};
 
 use crew::{Crew, Hand};
@@ -55,8 +62,9 @@ const PAGE: Duration = Duration::from_secs(40);
 const RESOLVE: Duration = Duration::from_secs(60);
 
 /// How long a helper program is worth keeping without a question. Together they hold 100 MB, and
-/// starting one again costs half a second.
-pub const IDLE: Duration = Duration::from_mins(5);
+/// starting one again costs half a second. The site is asked directly, so a question they get is
+/// an exception, and what comes of it, a page and its next part, comes within a minute.
+pub const IDLE: Duration = Duration::from_mins(1);
 
 /// What the catalogue needs from its surroundings.
 #[derive(Clone, Debug)]
@@ -90,6 +98,36 @@ pub struct Sound {
     pub loudness: Option<f32>,
     /// How it was found and how long each step took, for people who look for lost time.
     pub how: String,
+}
+
+/// A video that was found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Video {
+    /// It as a song: its id, its title, whose it is and how long.
+    pub track: Track,
+    /// It was made for the song, as the catalogue has it.
+    pub is_official: bool,
+}
+
+/// Where the pictures of a video are, without its sound: an MP4 in pieces, with an index.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pictures {
+    /// The address. It stops working after some hours.
+    pub url: String,
+    /// Headers to send with it.
+    pub headers: Vec<(String, String)>,
+    /// How long the video is, when known.
+    pub duration: Option<Duration>,
+    /// The bytes that say how it is made.
+    pub head: RangeInclusive<u64>,
+    /// Those of the index.
+    pub index: RangeInclusive<u64>,
+    /// In pixels.
+    pub width: u32,
+    /// In pixels.
+    pub height: u32,
+    /// Pictures a second.
+    pub rate: u32,
 }
 
 /// An answer, or a part of one.
@@ -270,6 +308,7 @@ impl Catalog {
             SearchFilter::Artists => "artists",
             SearchFilter::Playlists => "playlists",
             SearchFilter::Videos => "videos",
+            SearchFilter::Podcasts => return self.podcasts(query, each),
         };
         let words = query.to_owned();
         let question = move |after: usize| json!({"op": "search", "query": words, "filter": name, "after": after});
@@ -301,6 +340,21 @@ impl Catalog {
         slot.into()
     }
 
+    /// Shows as playlists and episodes as songs. The answer comes in two parts, the shows first.
+    fn podcasts(
+        &self,
+        query: &str,
+        each: impl FnMut(Result<Part<SearchResults>, Error>) + Send + 'static,
+    ) -> Ticket {
+        let words = query.to_owned();
+        self.ask(
+            named("podcasts", query),
+            |answer| read(answer).map(|found: wire::Search| found.into()),
+            move |site, cancel, give| podcasts::search(site, &words, cancel, give),
+            each,
+        )
+    }
+
     /// An album.
     pub fn album(
         &self,
@@ -317,7 +371,7 @@ impl Catalog {
     }
 
     /// A playlist of the catalogue: its first hundred songs, or with `after` from
-    /// [`Part::next`] all the others.
+    /// [`Part::next`] all the others. A podcast gives some twenty episodes each time.
     pub fn playlist(
         &self,
         id: &str,
@@ -325,7 +379,9 @@ impl Catalog {
         done: impl FnOnce(Result<Part<Playlist>, Error>) + Send + 'static,
     ) -> Ticket {
         let place = Place::of(after);
-        let question = json!({"op": "playlist", "name": id, "after": place.rows()});
+        let is_show = id.starts_with(CollectionId::SHOW);
+        let op = if is_show { "show" } else { "playlist" };
+        let question = json!({"op": op, "name": id, "after": place.rows()});
         let name = id.to_owned();
         self.ask(
             question,
@@ -334,7 +390,12 @@ impl Catalog {
                 if matches!(place, Place::Helper(_)) {
                     return Err(Trouble::Shape);
                 }
-                pages::playlist(site, &name, place.token(), cancel).map(give)
+                let page = if is_show {
+                    podcasts::show
+                } else {
+                    pages::playlist
+                };
+                page(site, &name, place.token(), cancel).map(give)
             },
             only(done),
         )
@@ -351,6 +412,28 @@ impl Catalog {
             named("artist", id),
             |answer| read(answer).map(|artist: wire::Artist| Part::whole(artist.into())),
             move |site, cancel, give| pages::artist(site, &name, cancel, give),
+            each,
+        )
+    }
+
+    /// A page of what there is for everybody. The charts come in two parts, of which the first has
+    /// no songs.
+    pub fn explore(
+        &self,
+        what: Explore,
+        each: impl FnMut(Result<Part<Explored>, Error>) + Send + 'static,
+    ) -> Ticket {
+        let (op, name) = match &what {
+            Explore::Front => ("front", ""),
+            Explore::Charts(country) => ("charts", &**country),
+            Explore::Albums => ("new_albums", ""),
+            Explore::Videos => ("new_videos", ""),
+            Explore::Mood(id) => ("mood", &**id),
+        };
+        self.ask(
+            named(op, name),
+            |answer| read(answer).map(|page: wire::Explored| Part::whole(page.into())),
+            move |site, cancel, give| explore::page(site, &what, cancel, give),
             each,
         )
     }
@@ -385,6 +468,45 @@ impl Catalog {
         )
     }
 
+    /// Videos that some words find, some 20. The site alone is asked, because the helper does not
+    /// say which is the one that was made for a song.
+    pub fn videos(
+        &self,
+        words: &str,
+        done: impl FnOnce(Result<Vec<Video>, Error>) + Send + 'static,
+    ) -> Ticket {
+        let slot = Arc::new(Slot::default());
+        let Some(direct) = &self.site else {
+            done(Err(Error::Unavailable));
+            return slot.into();
+        };
+        let (site, of, words) = (
+            Arc::clone(&direct.site),
+            Arc::clone(&slot),
+            words.to_owned(),
+        );
+        direct.hand().start(move || {
+            let found = pages::videos(&site, &words, &of.cancel);
+            if !of.cancel.is_cancelled() {
+                let old = || Error::Old("Sung".to_owned());
+                done(found.map_err(|trouble| trouble.settled().unwrap_or_else(old)));
+            }
+        });
+        slot.into()
+    }
+
+    /// Where the pictures of a video are, at most `tall` lines of them. `None` when it has none
+    /// that can simply be fetched. Only the site is asked: a song is worth starting another program
+    /// for, and what one looks at beside it is not.
+    pub fn pictures(
+        &self,
+        video: &str,
+        tall: u32,
+        done: impl FnOnce(Result<Option<Pictures>, Error>) + Send + 'static,
+    ) -> Finding {
+        self.sounds.pictures(video, tall, done)
+    }
+
     /// The words of a song, with times when the catalogue has them. `None` when it has no words.
     pub fn lyrics(
         &self,
@@ -405,6 +527,14 @@ impl Catalog {
     /// while it is ready.
     pub fn expect_songs(&self) {
         self.sounds.expect();
+    }
+
+    /// Makes ready for a search, because the field for its words is on screen: opening a connection
+    /// takes longer than the answer to the first letter.
+    pub fn expect_search(&self) {
+        if let Some(direct) = &self.site {
+            direct.finder.expect(0);
+        }
     }
 
     /// Uses the cookies in a file of Netscape's format for songs that are not found without, or

@@ -7,13 +7,15 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
 use sung_model::{
-    Album, Art, Artist, Collection, CollectionId, CollectionKind, Library, More, PageBody,
-    Playlist, Queue, QueueItem, Shelf, Source, Track, TrackId, Unheard, fold,
+    Album, Art, Artist, Collection, CollectionId, CollectionKind, Folder, Library, More, NotForMe,
+    PageBody, Playlist, Queue, QueueItem, Shelf, Source, Track, TrackId, Unwanted, fold,
 };
 
 use crate::own::{Own, Renewed};
 use crate::stale::{self, Part, Stale};
-use crate::{SavedLyrics, SavedPlayer, StoreError, files, import, own, sessions, tracks};
+use crate::{
+    SavedLyrics, SavedPlayer, StoreError, files, import, own, schema, sessions, table, tracks,
+};
 
 /// Marks an album or artist that no source has a page for, only songs in the library name it.
 const LOCAL: &str = "library:";
@@ -96,46 +98,58 @@ impl Kept {
         } else {
             renew_lists(connection, &mut self.lists, stale.ids(Part::List))?;
         }
+        let other_taste = stale.is(Part::Avoided);
+        if other_taste {
+            now.unwanted = Arc::new(NotForMe::new(unwanted(connection)?));
+        }
+        if stale.is(Part::Stars) {
+            now.stars = Arc::new(stars(connection)?);
+        }
+        own.unwanted = Arc::clone(&now.unwanted);
         if stale.is(Part::Smart) {
             now.smart = keep(&before.smart, own::all_smart(connection)?);
         }
         let mut playlists: Vec<Collection> = self.lists.values().cloned().collect();
+        let mut table = None;
         for one in &*now.smart {
             let was = before.smart.iter().find(|was| was.id == one.id);
             let shown = before.playlists.iter().find(|list| list.id == one.id);
             let rules = &one.rules;
             let is_other = was != Some(one)
                 || new.songs
-                || new.liked && rules.liked
-                || new.heard && rules.unheard != Unheard::Any
-                || stale.is(Part::Facts) && (rules.from_year.is_some() || rules.to_year.is_some());
+                || new.liked && rules.ask_likes()
+                || new.heard && rules.ask_plays()
+                || stale.is(Part::Stars) && rules.ask_stars()
+                || stale.is(Part::Facts) && rules.ask_tags();
             if let Some(shown) = shown.filter(|_| !is_other) {
                 playlists.push(shown.clone());
             } else {
-                let songs = own.fitting(connection, rules)?;
+                if rules.ask_table() && table.is_none() {
+                    table = Some(table::read(connection)?);
+                }
+                let songs = own.fitting(rules, table.as_ref());
                 let (id, title) = (Arc::clone(&one.id.id), Arc::clone(&one.title));
                 playlists.push(own::summary(id, title, &songs));
             }
         }
         playlists.sort_by_cached_key(|list| (fold(&list.title), Arc::clone(&list.id.id)));
         now.playlists = keep(&before.playlists, playlists);
-        if new.songs || new.liked || new.heard {
+        if new.songs || new.liked || new.heard || other_taste {
             now.mixes = keep(&before.mixes, own.mixes());
         }
         drop(own);
 
         let pins = pins(connection)?
             .into_iter()
-            .filter_map(|pin| match pin.id.kind {
-                // Its title and its songs may have changed, or it may be gone.
-                CollectionKind::Playlist => {
-                    let mut kept = now.playlists.iter().chain(&*now.mixes);
-                    kept.find(|kept| kept.id == pin.id).cloned()
-                }
-                _ => Some(pin),
-            })
+            .filter_map(|pin| as_now(&now, pin))
             .collect();
         now.pins = keep(&before.pins, pins);
+        let rail: Vec<Collection> = note(connection, RAIL)?.unwrap_or_default();
+        let rail = rail.into_iter().filter_map(|one| as_now(&now, one));
+        now.rail = keep(&before.rail, rail.take(Library::PINS).collect());
+        if stale.is_all() || stale.has(Part::Note, FOLDERS) {
+            now.folders = keep(&before.folders, folders(connection)?);
+        }
         // A session shows the song it is at.
         if stale.is(Part::Sessions) || stale.is(Part::Song) {
             now.sessions = keep(&before.sessions, sessions::all(connection)?);
@@ -211,6 +225,47 @@ fn renew_lists<'a>(
         };
     }
     Ok(())
+}
+
+/// A group that was put somewhere, as it is now. The title and the songs of a playlist may have
+/// changed, or it may be gone.
+fn as_now(library: &Library, group: Collection) -> Option<Collection> {
+    if group.id.kind != CollectionKind::Playlist {
+        return Some(group);
+    }
+    let mut kept = library.playlists.iter().chain(&*library.mixes);
+    kept.find(|kept| kept.id == group.id).cloned()
+}
+
+/// The note with the folders of the playlists.
+pub(crate) const FOLDERS: &str = "folders";
+/// The note with what is kept in the rail.
+pub(crate) const RAIL: &str = "rail";
+
+/// The folders of the playlists.
+pub(crate) fn folders(connection: &Connection) -> Result<Vec<Folder>, StoreError> {
+    let all: Option<Vec<Folder>> = note(connection, FOLDERS)?;
+    Ok(Folder::bounded(all.unwrap_or_default()))
+}
+
+fn stars(connection: &Connection) -> Result<HashMap<TrackId, u8>, StoreError> {
+    connection
+        .prepare_cached("SELECT track_id, stars FROM stars")?
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get(1)?)))?
+        .map(|row| row.map(|(id, stars)| (TrackId(id.into()), stars)))
+        .collect::<Result<_, _>>()
+        .map_err(StoreError::from)
+}
+
+/// What is left out of what plays by itself, the last first.
+pub(crate) fn unwanted(connection: &Connection) -> Result<Vec<Unwanted>, StoreError> {
+    connection
+        .prepare_cached("SELECT body FROM avoided ORDER BY at DESC, id")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        // As many as can be put there, in case another program put in more.
+        .take(Unwanted::MOST)
+        .map(|body| Ok(serde_json::from_str(&body?)?))
+        .collect()
 }
 
 /// What is pinned, as it was then.
@@ -378,6 +433,7 @@ pub(crate) fn collection(
                 editable: false,
                 more: More::End,
                 tracks: liked,
+                show: None,
             })))
         }
         CollectionKind::Playlist if id.is_smart() || id.is_mix() => {
@@ -399,6 +455,7 @@ pub(crate) fn collection(
                 year: None,
                 tracks: tracks.into(),
                 discs: Arc::default(),
+                extra: Arc::default(),
             })))
         }
         CollectionKind::Artist if id.id.starts_with(LOCAL) => {
@@ -422,6 +479,7 @@ pub(crate) fn collection(
                 summary,
                 popular: tracks.into(),
                 shelves: shelves.into(),
+                extra: Arc::default(),
             })))
         }
         CollectionKind::Album | CollectionKind::Artist | CollectionKind::OnlinePlaylist => {
@@ -446,6 +504,7 @@ pub(crate) fn playlist(connection: &Connection, id: &str) -> Result<Option<Playl
             [id],
         )?
         .into(),
+        show: None,
     }))
 }
 
@@ -557,7 +616,7 @@ pub(crate) fn read_player(
             origin: serde_json::from_str(&row.get::<_, String>(2)?)?,
         });
     }
-    let current: Option<u64> = note(connection, CURRENT)?;
+    let current: Option<u64> = note(connection, CURRENT)?.flatten();
     let current = current.and_then(|key| items.iter().position(|item| item.key == key));
     let mut player: SavedPlayer = note(connection, PLAYER)?.unwrap_or_default();
     if player.unshuffled.is_none() {
@@ -567,7 +626,8 @@ pub(crate) fn read_player(
     Ok((Queue { items, current }, player))
 }
 
-/// A small value kept by name. One that no longer parses counts as absent.
+/// A small value kept by name. One that cannot be read is damage like any other: taken as absent
+/// it would be written over by the next change.
 pub(crate) fn note<T: serde::de::DeserializeOwned>(
     connection: &Connection,
     name: &str,
@@ -577,5 +637,17 @@ pub(crate) fn note<T: serde::de::DeserializeOwned>(
             row.get(0)
         })
         .optional()?;
-    Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
+    Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
+}
+
+/// The same for what can be fetched or found out again: nothing is lost with one that cannot be
+/// read.
+pub(crate) fn passing_note<T: serde::de::DeserializeOwned>(
+    connection: &Connection,
+    name: &str,
+) -> Result<Option<T>, StoreError> {
+    match note(connection, name) {
+        Err(error) if schema::is_damage(&error) => Ok(None),
+        other => other,
+    }
 }

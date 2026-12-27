@@ -47,14 +47,21 @@ fn main() -> std::process::ExitCode {
         Ok(Launch::Version) => {
             return say(&format!("{TITLE} {}\n", env!("CARGO_PKG_VERSION")));
         }
+        Ok(Launch::Status) => return say(&format!("{}\n", sung_app::status(None))),
+        Ok(Launch::Follow) => return follow(),
         Ok(launch) => launch,
         Err(why) => return fail(&why),
     };
     // Whoever only wants the next song is not to wait for a window, or to have one come up.
-    if let Launch::Do(command) = &launch
-        && sung_app::pass_on(command, None)
-    {
-        return std::process::ExitCode::SUCCESS;
+    let mut first = None;
+    if let Launch::Do(order) = launch {
+        if sung_app::pass_on(&order, None) {
+            return std::process::ExitCode::SUCCESS;
+        }
+        first = order.first();
+        if first.is_none() {
+            return fail("Sung is not running.");
+        }
     }
     #[expect(
         clippy::disallowed_methods,
@@ -71,12 +78,19 @@ fn main() -> std::process::ExitCode {
     let Some(paths) = paths else {
         return stop("There is no home directory to keep a library in.");
     };
-    begin_with_shaders(&paths);
+    if let Err(error) = begin_with(&paths) {
+        // To go on would be to go past the proxy.
+        return stop(&format!("The proxy cannot be used: {error}."));
+    }
     // Before anything is opened: the library is for one process. A second start hands the first
     // one its link, or has it show its window.
     if !rune::single_instance(&instance(&paths)) {
         return std::process::ExitCode::SUCCESS;
     }
+    // On a thread of its own: it takes a moment even to ask, if the disk is slow.
+    let _ = std::thread::Builder::new()
+        .name("ahead".into())
+        .spawn(|| sung_app::read_ahead(Path::new("/proc/self/exe")));
     let scripts = Scripts::look_up();
     // The driver works while the library is read. It is waited for at the end of `main`, after the
     // window has closed.
@@ -94,12 +108,16 @@ fn main() -> std::process::ExitCode {
         Err(error) => return stop(&reason(&error, &library)),
     };
     let _ = ENGINE.set(engine.clone());
-    if let Launch::Do(command) = launch {
-        engine.send(command);
+    if let Some(command) = &first {
+        engine.send(command.clone());
     }
     save_when_told_to_stop();
     rune::fast_exit(save);
-    let app = App::new(Box::new(OnDesktop::new(engine, None, board)), bell);
+    let mut app = App::new(
+        Box::new(OnDesktop::new(engine, None, board, bell.clone())),
+        bell,
+    );
+    app.begun(first.as_ref());
     scripts.wait();
     let ran = sung_app::window(app).try_run();
     // Only reached without a screen, or when the connection to it is lost.
@@ -110,19 +128,28 @@ fn main() -> std::process::ExitCode {
     }
 }
 
-/// Begins this process once more with a place for its shaders, if it has none yet. Returns if there
-/// is nothing to do or it does not work: then they are kept where the driver keeps everybody's.
-fn begin_with_shaders(paths: &Paths) {
+/// Begins this process once more with what the graphics driver is to know and the proxy that was
+/// chosen, if it has not begun with them. Returns if there is nothing to do or it does not work:
+/// then shaders are kept where the driver keeps everybody's. Without the proxy it does not go on.
+fn begin_with(paths: &Paths) -> std::io::Result<()> {
     #[expect(
         clippy::disallowed_methods,
         reason = "read here, where the program begins, like the places of its files"
     )]
     let var = |name: &str| std::env::var_os(name);
-    let driver = Path::new("/proc/driver/nvidia/version");
-    if let Some(added) = sung_app::shader_place(var, driver, &paths.cache) {
-        // Comes back only when it failed, and nothing is lost then.
-        let _ = sung_state::begin_again(added);
+    let mut added = sung_app::for_the_driver(var, &sung_app::Drawing::here(), &paths.cache);
+    let proxy = sung_state::proxy(&paths.config);
+    let way = sung_app::proxied(var, &proxy);
+    let is_needed = !way.is_empty();
+    added.extend(way);
+    if !added.is_empty() {
+        // Comes back only when it failed.
+        let error = sung_state::begin_again(added);
+        if is_needed {
+            return Err(error);
+        }
     }
+    Ok(())
 }
 
 /// The name under which only one process runs. One with files of its own, as in a trial run, is
@@ -146,6 +173,15 @@ fn say(what: &str) -> std::process::ExitCode {
     match std::io::stdout().write_all(what.as_bytes()) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(_) => std::process::ExitCode::FAILURE,
+    }
+}
+
+/// Answers on the terminal again and again.
+fn follow() -> std::process::ExitCode {
+    // It ends when nobody reads it any more, which is how a bar stops it.
+    match sung_app::follow(None, &mut std::io::stdout()) {
+        Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => fail(&error.to_string()),
+        _ => std::process::ExitCode::SUCCESS,
     }
 }
 

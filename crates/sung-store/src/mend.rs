@@ -7,17 +7,18 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use rusqlite::types::Value;
-use rusqlite::{Connection, ErrorCode};
+use rusqlite::{Connection, ErrorCode, OptionalExtension as _};
 use serde::de::DeserializeOwned;
-use sung_model::{Collection, Origin, Rules, Tags, Track};
+use sung_model::{Collection, Origin, Rules, Tags, Track, Unwanted};
 
-use crate::{StoreError, schema, sessions};
+use crate::{StoreError, notes, schema, sessions};
 
 /// Whether a text can be read as what it should be.
-type Check = fn(&str) -> bool;
+pub(crate) type Check = fn(&str) -> bool;
 
 /// The columns that hold JSON, by table, and what it has to be.
-const JSON: [(&str, &str, Check); 8] = [
+const JSON: [(&str, &str, Check); 9] = [
+    ("avoided", "body", is::<Unwanted>),
     ("track", "body", is::<Track>),
     ("recent", "body", is::<Collection>),
     ("pin", "body", is::<Collection>),
@@ -28,7 +29,7 @@ const JSON: [(&str, &str, Check); 8] = [
     ("fact", "tags", is::<Tags>),
 ];
 
-fn is<T: DeserializeOwned>(text: &str) -> bool {
+pub(crate) fn is<T: DeserializeOwned>(text: &str) -> bool {
     serde_json::from_str::<T>(text).is_ok()
 }
 
@@ -85,6 +86,16 @@ fn take_out(connection: &Connection) -> Result<usize, StoreError> {
         let mut delete = change.prepare(&format!("DELETE FROM {table} WHERE {column} = ?1"))?;
         for value in bad {
             gone += delete.execute([value])?;
+        }
+    }
+    for (name, is_good) in notes::CHECKS {
+        let kept = change
+            .query_row("SELECT value FROM note WHERE name = ?1", [name], |row| {
+                row.get::<_, String>(0)
+            })
+            .optional()?;
+        if kept.is_some_and(|text| !is_good(&text)) {
+            gone += change.execute("DELETE FROM note WHERE name = ?1", [name])?;
         }
     }
     change.commit()?;

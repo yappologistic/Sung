@@ -3,8 +3,8 @@
 //! every step. The engine is told once, when the handle is let go.
 
 use rune::{Drag, Phase, Tx, row};
-use sung_model::{Command, Setting, Settings};
-use sung_theme::{metrics, space};
+use sung_model::{Command, Setting, Settings, Staged};
+use sung_theme::{metrics, space, state};
 use sung_ui::Slider;
 
 use crate::App;
@@ -19,16 +19,31 @@ pub(crate) enum Slid {
     Crossfade,
     /// How large the words are.
     LyricsSize,
+    /// How dark the picture behind the now playing page is made.
+    Shade,
+    /// How soft it is made.
+    Softness,
+    /// How strong the colours of the cover behind it are.
+    Strength,
 }
 
 impl Slid {
-    const ALL: [Self; 2] = [Self::Crossfade, Self::LyricsSize];
+    const ALL: [Self; 5] = [
+        Self::Crossfade,
+        Self::LyricsSize,
+        Self::Shade,
+        Self::Softness,
+        Self::Strength,
+    ];
 
     /// The name of the setting.
     fn name(self) -> &'static str {
         match self {
             Self::Crossfade => "Crossfade",
             Self::LyricsSize => "Text size",
+            Self::Shade => "Backdrop darkness",
+            Self::Softness => "Backdrop softness",
+            Self::Strength => "Backdrop colours",
         }
     }
 
@@ -37,6 +52,9 @@ impl Slid {
         f32::from(match self {
             Self::Crossfade => settings.crossfade,
             Self::LyricsSize => settings.lyrics_size,
+            Self::Shade => settings.stage.shade,
+            Self::Softness => settings.stage.softness,
+            Self::Strength => settings.stage.strength,
         })
     }
 
@@ -44,12 +62,15 @@ impl Slid {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_sign_loss,
-            reason = "0 to 32"
+            reason = "0 to 100"
         )]
         let value = value.round() as u8;
         match self {
             Self::Crossfade => Setting::Crossfade(value),
             Self::LyricsSize => Setting::LyricsSize(value),
+            Self::Shade => Setting::Stage(Staged::Shade(value)),
+            Self::Softness => Setting::Stage(Staged::Softness(value)),
+            Self::Strength => Setting::Stage(Staged::Strength(value)),
         }
     }
 }
@@ -59,6 +80,9 @@ impl Slid {
 pub(crate) struct Sliders {
     crossfade: Dial,
     lyrics: Dial,
+    shade: Dial,
+    softness: Dial,
+    strength: Dial,
 }
 
 impl Default for Sliders {
@@ -74,6 +98,19 @@ impl Default for Sliders {
             lyrics: Dial::new([20.0, 32.0], 1.0, |size| {
                 format!("{:.0}%", size / crate::lyrics::USUAL * 100.0)
             }),
+            shade: Dial::new([0.0, 100.0], 5.0, |percent| format!("{percent:.0}%")),
+            softness: Dial::new([0.0, 100.0], 5.0, |percent| {
+                if percent < 0.5 {
+                    "Off".to_owned()
+                } else {
+                    format!("{percent:.0}%")
+                }
+            }),
+            strength: Dial::new([0.0, 100.0], 5.0, |percent| match percent {
+                ..2.5 => "Soft".to_owned(),
+                97.5.. => "Vivid".to_owned(),
+                _ => format!("{percent:.0}%"),
+            }),
         }
     }
 }
@@ -83,6 +120,9 @@ impl Sliders {
         match slid {
             Slid::Crossfade => &self.crossfade,
             Slid::LyricsSize => &self.lyrics,
+            Slid::Shade => &self.shade,
+            Slid::Softness => &self.softness,
+            Slid::Strength => &self.strength,
         }
     }
 
@@ -90,6 +130,9 @@ impl Sliders {
         match slid {
             Slid::Crossfade => &mut self.crossfade,
             Slid::LyricsSize => &mut self.lyrics,
+            Slid::Shade => &mut self.shade,
+            Slid::Softness => &mut self.softness,
+            Slid::Strength => &mut self.strength,
         }
     }
 
@@ -143,6 +186,9 @@ pub(crate) fn row_of(app: &App, slid: Slid, room: f32) -> Entry {
     };
     let dial = app.sliders.dial(slid);
     let said = dial.say(dial.value(slid.set(&app.now.settings)));
+    // Songs that are joined by ear overlap for as long as they ask for.
+    let by_ear = slid == Slid::Crossfade && app.now.settings.sound.by_ear;
+    let detail = by_ear.then_some("Songs are blended by ear");
     let handle = Slider::new(t, format!("set {name}"), name, width)
         .spoken(said.clone())
         .build(&dial.place)
@@ -163,10 +209,13 @@ pub(crate) fn row_of(app: &App, slid: Slid, room: f32) -> Entry {
             let to = app.sliders.dial(slid).at(share as f32);
             app.choose_slid(slid, to, tx);
         });
-    let control = row().center_y().child(handle).child(reading(t, dial, said));
+    let mut control = row().center_y().child(handle).child(reading(t, dial, said));
+    if by_ear {
+        control = control.disabled(true).opacity(state::DISABLED);
+    }
     if over {
-        entry_over(t, name, None, control)
+        entry_over(t, name, detail, control)
     } else {
-        entry(t, name, None, control)
+        entry(t, name, detail, control)
     }
 }

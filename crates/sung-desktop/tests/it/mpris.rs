@@ -1,12 +1,12 @@
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write as _};
 use std::path::PathBuf;
 use std::process::{Child, Command as Program, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use sung_desktop::{Board, Identity, Mpris, pass_on};
+use sung_desktop::{Board, Identity, Mpris, Wish};
 use sung_model::{Art, Command, Repeat, Setting, Snapshot, Status};
 use sung_testkit::{State, assert_no_leak, snapshot};
 use zbus::block_on;
@@ -16,23 +16,36 @@ const NAME: &str = "org.mpris.MediaPlayer2.sung_test";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const WAIT: Duration = Duration::from_secs(5);
-const WHO: Identity = Identity {
+pub(crate) const WAIT: Duration = Duration::from_secs(5);
+pub(crate) const WHO: Identity = Identity {
     bus_name: "sung_test",
     name: "Sung",
     desktop_entry: "sung-test",
 };
 
+/// A bus where only those are who came to it. The usual one starts the programs of the computer as
+/// soon as somebody asks for them, such as its portal, and they outlive the test.
+const ALONE: &str = "<busconfig>
+<listen>unix:tmpdir=/tmp</listen>
+<policy context='default'>
+<allow send_destination='*' eavesdrop='true'/><allow eavesdrop='true'/><allow own='*'/>
+</policy>
+</busconfig>";
+
 /// A bus of our own, so the tests neither need nor disturb the desktop's.
-struct Bus {
+pub(crate) struct Bus {
     process: Child,
-    address: String,
+    pub(crate) address: String,
 }
 
 impl Bus {
-    fn start() -> Self {
+    pub(crate) fn start() -> Self {
+        let mut rules = tempfile::NamedTempFile::new().unwrap();
+        rules.write_all(ALONE.as_bytes()).unwrap();
         let mut process = Program::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address"])
+            .arg("--config-file")
+            .arg(rules.path())
+            .args(["--nofork", "--print-address"])
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -44,10 +57,18 @@ impl Bus {
         Self { process, address }
     }
 
-    fn serve(&self) -> (Mpris, Board, Receiver<Command>) {
+    pub(crate) fn serve(&self) -> (Mpris, Board, Receiver<Command>) {
+        let (mpris, board, commands, _) = self.serve_window();
+        (mpris, board, commands)
+    }
+
+    /// The same with what is asked of the window.
+    pub(crate) fn serve_window(&self) -> (Mpris, Board, Receiver<Command>, Receiver<Wish>) {
         let board = Board::default();
         let (send, commands) = channel();
         let send = parking_lot::Mutex::new(send);
+        let (wish, wishes) = channel();
+        let wish = parking_lot::Mutex::new(wish);
         let art = |_: &Art| Some(PathBuf::from("/tmp/a cover.jpg"));
         let mpris = Mpris::start(
             WHO,
@@ -56,13 +77,16 @@ impl Bus {
             move |command| {
                 let _ = send.lock().send(command);
             },
+            move |asked| {
+                let _ = wish.lock().send(asked);
+            },
             art,
         )
         .unwrap();
-        (mpris, board, commands)
+        (mpris, board, commands, wishes)
     }
 
-    fn client(&self) -> zbus::Connection {
+    pub(crate) fn client(&self) -> zbus::Connection {
         block_on(zbus::connection::Builder::address(&*self.address).build()).unwrap()
     }
 }
@@ -111,7 +135,7 @@ fn signals(client: &zbus::Connection) -> Receiver<(String, HashMap<String, Owned
     inbox
 }
 
-async fn next(stream: &mut zbus::MessageStream) -> Option<zbus::Result<zbus::Message>> {
+pub(crate) async fn next(stream: &mut zbus::MessageStream) -> Option<zbus::Result<zbus::Message>> {
     std::future::poll_fn(|context| {
         let stream = std::pin::Pin::new(&mut *stream);
         zbus::export::futures_core::Stream::poll_next(stream, context)
@@ -147,12 +171,15 @@ where
 
 fn call<B>(client: &zbus::Connection, method: &str, body: &B)
 where
-    B: zbus::export::serde::ser::Serialize + zbus::zvariant::DynamicType,
+    B: serde::Serialize + zbus::zvariant::DynamicType,
 {
     block_on(client.call_method(Some(NAME), PATH, Some(PLAYER), method, body)).unwrap();
 }
 
-fn with_player(from: &Snapshot, change: impl FnOnce(&mut sung_model::Player)) -> Snapshot {
+pub(crate) fn with_player(
+    from: &Snapshot,
+    change: impl FnOnce(&mut sung_model::Player),
+) -> Snapshot {
     let mut snapshot = from.clone();
     change(Arc::make_mut(&mut snapshot.player));
     snapshot
@@ -172,12 +199,9 @@ fn the_shell_sees_the_song_and_only_what_changed() {
     let first = until(&signals, "PlaybackStatus");
     assert!(first.contains(&"Metadata".into()), "{first:?}");
     assert!(first.contains(&"CanSeek".into()), "{first:?}");
-    // The cover comes after, as an address without a bare space.
-    let mut metadata: HashMap<String, OwnedVariant> = get(&client, "Metadata");
-    while !metadata.contains_key("mpris:artUrl") {
-        until(&signals, "Metadata");
-        metadata = get(&client, "Metadata");
-    }
+    // The cover comes after, as an address without a bare space. It is the last thing to be said.
+    until(&signals, "Metadata");
+    let metadata: HashMap<String, OwnedVariant> = get(&client, "Metadata");
     let text = |name: &str| String::try_from(metadata[name].try_clone().unwrap()).unwrap();
     assert_eq!(text("xesam:title"), *track.title);
     assert_eq!(text("mpris:artUrl"), "file:///tmp/a%20cover.jpg");
@@ -188,7 +212,6 @@ fn the_shell_sees_the_song_and_only_what_changed() {
     );
 
     // The same again says nothing; a pause says one thing.
-    while signals.try_recv().is_ok() {}
     board.put(&playing);
     let paused = with_player(&playing, |player| player.status = Status::Paused);
     board.put(&paused);
@@ -212,6 +235,28 @@ fn the_shell_sees_the_song_and_only_what_changed() {
     board.put(&theirs);
     until(&signals, "Rate");
     assert!((get::<f64>(&client, "Rate") - 1.0).abs() < 1e-9);
+}
+
+/// The shell does not pass on the key of a player that says it cannot play.
+#[test]
+fn it_can_play_when_there_is_a_song_or_a_library() {
+    let bus = Bus::start();
+    let (_mpris, board, commands) = bus.serve();
+    let client = bus.client();
+    let signals = signals(&client);
+    assert!(!get::<bool>(&client, "CanPlay"));
+    let library = with_player(&snapshot(State::Paused), |player| player.track = None);
+    board.put(&library);
+    until(&signals, "CanPlay");
+    assert!(get::<bool>(&client, "CanPlay"));
+    assert!(!get::<bool>(&client, "CanGoNext"));
+    call(&client, "PlayPause", &());
+    assert_eq!(commands.recv_timeout(WAIT).unwrap(), Command::Toggle);
+    let mut nothing = library;
+    nothing.library = Arc::default();
+    board.put(&nothing);
+    until(&signals, "CanPlay");
+    assert!(!get::<bool>(&client, "CanPlay"));
 }
 
 #[test]
@@ -267,24 +312,6 @@ fn what_the_shell_asks_for_arrives() {
     }
     set("Rate", 0.0_f64.into()).unwrap();
     assert_eq!(next(), Command::Pause);
-}
-
-#[test]
-fn a_player_that_is_there_does_what_another_start_asks() {
-    let bus = Bus::start();
-    let ask = |command: &Command| pass_on(WHO, Some(&bus.address), command);
-    assert!(!ask(&Command::Next), "nobody is there");
-    let (mpris, _board, commands) = bus.serve();
-    for command in [Command::Toggle, Command::Next, Command::Previous] {
-        assert!(ask(&command), "{command:?}");
-        assert_eq!(commands.recv_timeout(WAIT).unwrap(), command);
-    }
-    // What has no word on the bus is not turned into something else.
-    assert!(!ask(&Command::Clear(sung_model::Clearing::History)));
-    drop(mpris);
-    assert!(!ask(&Command::Next), "it has gone");
-    assert!(commands.try_recv().is_err());
-    assert!(!pass_on(WHO, Some("unix:path=/none"), &Command::Next));
 }
 
 #[test]

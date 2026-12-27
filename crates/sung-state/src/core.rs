@@ -1,5 +1,6 @@
 //! What the engine does with each message.
 
+mod found;
 mod library;
 mod server;
 
@@ -12,11 +13,11 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use sung_audio::Pace;
-use sung_catalog::{Sound, Ticket};
+use sung_catalog::Sound;
 use sung_model::{
-    Collection, CollectionId, Command, Fact, Link, NoticeKind, Origin, PageBody, PageRequest,
-    Player as PlayerView, Problem, Question, QueueItem, Repeat, Setting, Settings, Sleep,
-    SleepAfter, Snapshot, Source, Sources, StartPage, Status, Track, TrackId,
+    Collection, CollectionId, Command, Desk, Fact, Link, NoticeKind, Origin, PageBody, PageRequest,
+    Player as PlayerView, Problem, Question, QueueItem, Repeat, Scene, Setting, Settings, Shape,
+    Sleep, Snapshot, Source, Sources, StartPage, Status, Track, TrackId, Unwanted,
 };
 use sung_store::{Event, Report, Saved, SavedPlayer, Sight, Store};
 
@@ -26,6 +27,7 @@ use crate::cookies::Cookies;
 use crate::errands::{self, Errands};
 use crate::facts::Facts;
 use crate::films::{self, Chosen, Films, Wishes};
+use crate::follows::{self, Follows, Seen};
 use crate::kept::Kept;
 use crate::listens::{self, Listens};
 use crate::local::{self, Local};
@@ -40,7 +42,9 @@ use crate::reporting::Progress;
 use crate::server::{self as music_server, Server};
 use crate::sleep::{Now, Timer};
 use crate::undo::{Change, Undo};
+use crate::videos::{self, Videos};
 use crate::words::{self, Found, Words};
+use found::{Leading, Wanted};
 
 /// This many of the songs to come are made ready.
 const AHEAD: usize = 3;
@@ -67,6 +71,8 @@ pub(crate) enum Message {
     Command(Command),
     /// By the library.
     Store(Event),
+    /// What a look at somebody who is followed has found.
+    Followed(u64, Result<Seen, sung_catalog::Error>),
     /// By the sound engine.
     Sound(sung_audio::Event),
     /// The address of the song with this number.
@@ -77,6 +83,8 @@ pub(crate) enum Message {
     Opened(u64, Result<sung_audio::Beginning, sung_audio::Error>),
     /// How loud a song was measured to be.
     Measured(TrackId, Result<sung_audio::Loudness, sung_audio::Error>),
+    /// How a song was found to begin and end.
+    Looked(TrackId, Result<sung_audio::Edges, sung_audio::Error>),
     /// How the connection to Cider is doing.
     Link(Link),
     /// By Cider's player.
@@ -111,6 +119,12 @@ pub(crate) enum Message {
     Chosen(Box<Chosen>),
     /// Somebody looks at the cover and sees nothing move.
     Watched,
+    /// About the video of the song with this number.
+    Video(u64, videos::Answer),
+    /// Somebody wants to watch that.
+    Watching(u64),
+    /// Its pictures could not be fetched.
+    Lost(u64),
     /// By the last handle.
     Quit,
     /// To be answered when everything before it is done, by the engine's loop.
@@ -143,12 +157,14 @@ pub(crate) struct Crew {
     pub(crate) listens: Listens,
     pub(crate) cookies: Cookies,
     pub(crate) pages: Pages,
+    pub(crate) follows: Follows,
     pub(crate) words: Words,
     pub(crate) radio: Radio,
     pub(crate) facts: Facts,
     pub(crate) errands: Errands,
     pub(crate) local: Local,
     pub(crate) films: Films,
+    pub(crate) videos: Videos,
     pub(crate) palette: Palette,
     pub(crate) art: Artwork,
 }
@@ -162,9 +178,11 @@ pub(crate) struct Crew {
 pub(crate) struct Core {
     /// First, so that dropping this withdraws its question before `pages` waits for the answer.
     pending: Option<Pending>,
-    /// The same goes for these two.
+    /// The same goes for these three.
     rest: Option<Rest>,
-    link: Option<(u64, Ticket)>,
+    link: Option<Leading>,
+    /// What somebody asked for by its words or its address.
+    wanted: Option<Wanted>,
     player: Player,
     cider: Cider,
     server: Server,
@@ -174,12 +192,14 @@ pub(crate) struct Core {
     progress: Progress,
     queue: PlayQueue,
     pages: Pages,
+    follows: Follows,
     words: Words,
     radio: Radio,
     facts: Facts,
     errands: Errands,
     local: Local,
     films: Films,
+    videos: Videos,
     palette: Palette,
     art: Artwork,
     /// The queue has ended and goes on when the radio's songs arrive.
@@ -189,6 +209,8 @@ pub(crate) struct Core {
     failures: u32,
     notices: Notices,
     undo: Undo,
+    /// What was left out or let back in and is not in what the library says yet.
+    avoiding: Vec<(Unwanted, bool)>,
     volume: f32,
     muted: bool,
     timer: Timer,
@@ -216,12 +238,14 @@ impl Core {
             listens,
             cookies,
             mut pages,
+            mut follows,
             words,
             radio,
             facts,
             errands,
             local,
             films,
+            videos,
             palette,
             art,
         } = crew;
@@ -231,6 +255,8 @@ impl Core {
             // In the first snapshot already, if that is what opens.
             pages.remember_home(home, saved.settings.start == StartPage::Home);
         }
+        let marks = Kept::new(saved.marks, MARKS);
+        follows.renew(marks.rows());
         let mut queue = PlayQueue::new(Random::new());
         let before = saved.player;
         queue.load(saved.queue, before.unshuffled.clone(), before.repeat);
@@ -253,6 +279,7 @@ impl Core {
             pending: None,
             rest: None,
             link: None,
+            wanted: None,
             player,
             cider,
             server,
@@ -261,12 +288,14 @@ impl Core {
             progress: Progress::default(),
             queue,
             pages,
+            follows,
             words,
             radio,
             facts,
             errands,
             local,
             films,
+            videos,
             palette,
             art,
             ended: false,
@@ -274,11 +303,12 @@ impl Core {
             failures: 0,
             notices,
             undo: Undo::default(),
+            avoiding: Vec::new(),
             volume: before.volume.clamp(0.0, 1.0),
             muted: before.muted,
             timer: Timer::default(),
             private: false,
-            marks: Kept::new(saved.marks, MARKS),
+            marks,
             saved_at: Instant::now(),
             searched: None,
             shown: view.clone(),
@@ -288,7 +318,9 @@ impl Core {
         };
         let settings = Arc::clone(&core.view.settings);
         core.obey(&settings);
+        core.store.keep_settings(settings);
         core.start_cider();
+        core.look_at_colours();
         core.set_volume();
         let at = core.saved.position;
         if let Some(row) = core.current_row() {
@@ -307,6 +339,11 @@ impl Core {
             Message::Command(command) => self.command(command),
             Message::Store(event) => self.stored(event),
             Message::Sight(sight) => self.store.save_sight(sight),
+            Message::Followed(number, answer) => {
+                if self.follows.arrived(number, answer) {
+                    self.keep_follows();
+                }
+            }
             Message::Sound(event) => self.player.sound(event),
             Message::Resolved(number, answer) => self.player.resolved(number, answer),
             Message::Fetched(number, answer) => {
@@ -322,6 +359,7 @@ impl Core {
                     |question| matches!(question, Question::Details(of) if *of == id),
                 );
             }
+            Message::Looked(id, answer) => self.player.looked(&id, &answer),
             Message::Link(link) => {
                 if self.cider.told(link) {
                     self.pages.source_came(Source::AppleMusic, &self.store);
@@ -354,8 +392,11 @@ impl Core {
                 let done = self.films.chosen(*chosen, &self.store);
                 self.refuse(done);
             }
-            Message::Palette => self.palette.look(),
+            Message::Palette => self.look_at_colours(),
             Message::Watched => self.films.watched(&self.store),
+            Message::Video(number, answer) => self.videos.arrived(number, answer),
+            Message::Watching(number) => self.videos.watching(number),
+            Message::Lost(number) => self.videos.lost(number),
             Message::Quit | Message::Mark(_) => {}
         }
         while let Some(outcome) = self.player.outcome() {
@@ -437,6 +478,13 @@ impl Core {
                     true
                 });
             }
+            Command::PutAfter { row, tracks } if !tracks.is_empty() => {
+                self.keep_search();
+                self.change_queue(Some("Added to the queue"), |queue| {
+                    queue.insert_after(Some(row), tracks);
+                    true
+                });
+            }
             Command::PlayItem(key) => {
                 if self.queue.jump(key) {
                     self.play_current(true);
@@ -470,8 +518,8 @@ impl Core {
                 if matches!(request, PageRequest::Collection(_)) {
                     self.keep_search();
                 }
-                if matches!(request, PageRequest::Search { .. }) && self.art.is_cold() {
-                    self.errands.greet(&self.art);
+                if matches!(request, PageRequest::Search { .. }) {
+                    self.expect_pictures();
                 }
                 self.pages.open(request, &self.store);
                 self.player.songs().expect();
@@ -488,6 +536,10 @@ impl Core {
                     self.listens.reach();
                 }
             }
+            Command::ExpectSearch => {
+                self.pages.expect_search();
+                self.expect_pictures();
+            }
             Command::Retry(request) => self.pages.retry(request, &self.store),
             Command::Close(request) => self.pages.close(&request),
             Command::Edit(edit) => self.edit(edit),
@@ -501,7 +553,15 @@ impl Core {
             | Command::Seek(_)
             | Command::Volume(_)
             | Command::Mute(_) => self.transport(&command),
-            Command::Sleep(after) => self.timer.set(after, Instant::now()),
+            Command::Original(on) => self.player.audio().original(on),
+            Command::Sleep(after) => {
+                let (now, wall) = (Instant::now(), SystemTime::now());
+                self.timer.set(after, now, wall, sung_store::until);
+            }
+            Command::OnBattery(on) => self.view.on_battery = on,
+            Command::SettingsOf(at) => self.settings_of(at),
+            Command::UsualSettings => self.usual_settings(),
+            Command::Follow(group, on) => self.follow(group, on),
             Command::Trim(id, trim) => {
                 self.player.set_trim(&id, trim);
                 self.facts_changed(
@@ -535,7 +595,10 @@ impl Core {
             }
             Command::More(request) => self.pages.more(&request),
             // Nothing to play or to add.
-            Command::Play { .. } | Command::PlayNext(_) | Command::Enqueue(_) => {}
+            Command::Play { .. }
+            | Command::PlayNext(_)
+            | Command::Enqueue(_)
+            | Command::PutAfter { .. } => {}
             command => self.keep(command),
         }
     }
@@ -543,6 +606,7 @@ impl Core {
     /// The buttons of the player.
     fn transport(&mut self, command: &Command) {
         match *command {
+            Command::Toggle if self.queue.current().is_none() => self.play_anything(),
             Command::Toggle => {
                 self.by_hand = true;
                 self.failures = 0;
@@ -571,7 +635,7 @@ impl Core {
             }
             Command::Seek(to) => self.player.seek(to),
             Command::Volume(volume) if volume.is_finite() => {
-                self.volume = volume.clamp(0.0, 1.0);
+                self.volume = volume.clamp(0.0, self.view.settings.sound.most());
                 self.muted = false;
                 self.set_volume();
             }
@@ -596,6 +660,13 @@ impl Core {
         }
     }
 
+    /// Reads what others and the person wrote down about colours.
+    fn look_at_colours(&mut self) {
+        if let Some(trouble) = self.palette.look() {
+            self.notices.say(NoticeKind::Problem, trouble);
+        }
+    }
+
     fn owes(&mut self, owes: bool) {
         if let Err(error) = self.cider.owes(owes) {
             self.notices.say(NoticeKind::Problem, error.to_string());
@@ -603,6 +674,13 @@ impl Core {
     }
 
     fn set(&mut self, setting: Setting) {
+        if let Setting::Sound(Shape::Forget(name)) = &setting {
+            let mut own = self.view.settings.sound.own.iter();
+            if let Some(gone) = own.find(|own| own.name == *name).cloned() {
+                let notice = self.notices.say(NoticeKind::Undoable, "Curve deleted");
+                self.undo.push(Change::Tone(gone), Some(notice));
+            }
+        }
         let mut settings = (*self.view.settings).clone();
         settings.apply(setting);
         self.take_settings(settings);
@@ -624,6 +702,47 @@ impl Core {
         self.store.set(settings);
     }
 
+    /// Goes back to settings of earlier. Those of now are kept first, to come back to.
+    fn settings_of(&mut self, at: u64) {
+        match self.store.settings_of(at) {
+            Ok(settings) => {
+                let before = Arc::clone(&self.view.settings);
+                self.store.keep_settings(Arc::clone(&before));
+                self.take_settings(Settings {
+                    // Nobody sees the first steps twice.
+                    welcomed: true,
+                    // With less room, songs would be deleted.
+                    kept_songs: before.kept_songs,
+                    desk: Desk {
+                        // The way out of this network is that of now.
+                        proxy: before.desk.proxy.clone(),
+                        ..settings.desk
+                    },
+                    ..settings
+                });
+                let text = "The settings are as they were then".to_owned();
+                self.notices.say(NoticeKind::Done, text);
+            }
+            Err(error) => {
+                self.notices.say(NoticeKind::Problem, error.to_string());
+            }
+        }
+    }
+
+    /// Sets every option back. The settings of now are kept before that.
+    fn usual_settings(&mut self) {
+        let before = Arc::clone(&self.view.settings);
+        let usual = before.usual();
+        if usual == *before {
+            return;
+        }
+        self.store.keep_settings(Arc::clone(&before));
+        self.take_settings(usual);
+        let text = "All settings are back to the usual";
+        let notice = self.notices.say(NoticeKind::Undoable, text);
+        self.undo.push(Change::Settings(before), Some(notice));
+    }
+
     /// Tells the player what was chosen.
     fn obey(&mut self, settings: &Settings) {
         let songs = self.player.songs();
@@ -633,12 +752,19 @@ impl Core {
         if songs.limit() != kept {
             self.errands.limit(songs, kept);
         }
-        self.player.set_even(settings.even_loudness);
+        let aim = settings.even_loudness.then_some(settings.sound.loudness);
+        self.player.set_aim(aim);
+        if self.volume > settings.sound.most() {
+            self.volume = settings.sound.most();
+            self.set_volume();
+        }
         self.local.set_watching(settings.watch_folders);
+        self.words.set_latin(settings.finds.looks.latin);
         self.films.wish(Wishes {
             films: settings.moving_covers,
             albums: settings.album_covers,
         });
+        self.videos.want(settings.stage.scene == Scene::Film);
         self.player.audio().device(settings.output.clone());
         self.player.set_manner(Manner {
             pace: Pace {
@@ -646,6 +772,7 @@ impl Core {
                 keep_pitch: settings.keep_pitch,
             },
             overlap: Duration::from_secs(settings.crossfade.into()),
+            by_ear: settings.sound.by_ear,
         });
     }
 
@@ -715,9 +842,34 @@ impl Core {
             return;
         }
         let worth = at >= BEGINNING && at + END <= length;
-        if self.marks.put(&track.id, worth.then_some(at)) {
+        let is_new = self.marks.put(&track.id, worth.then_some(at));
+        if is_new {
             self.store.save_marks(&self.marks.rows());
         }
+        let ended = at + END > length;
+        if ended && self.follows.heard(&track.id) {
+            self.keep_follows();
+        } else if is_new {
+            self.follows.renew(self.marks.rows());
+        }
+    }
+
+    /// Follows somebody, or does so no more.
+    fn follow(&mut self, group: Collection, on: bool) {
+        if self.follows.follow(group, on) {
+            let text = format!(
+                "You follow {} already, which is as many as there can be",
+                follows::MOST
+            );
+            self.notices.say(NoticeKind::Problem, text);
+            return;
+        }
+        self.keep_follows();
+    }
+
+    fn keep_follows(&mut self) {
+        self.follows.renew(self.marks.rows());
+        self.follows.save(&self.store);
     }
 
     fn current_row(&self) -> Option<Following> {
@@ -735,7 +887,7 @@ impl Core {
     fn begin(&mut self, by_hand: bool, at: Duration) {
         // It was for the song before.
         if self.timer.sleep() == Sleep::Song {
-            self.timer.set(SleepAfter::Off, Instant::now());
+            self.timer.end();
         }
         self.by_hand = by_hand;
         self.ended = false;
@@ -804,6 +956,13 @@ impl Core {
             Some(row) if self.player.row() == Some(row.item.key) => {}
             Some(_) if self.player.is_wanted() => self.play_current(false),
             Some(row) => self.player.cue(self.resumed(row.item)),
+        }
+    }
+
+    /// Opens the connections for the covers of a search, if they are closed by now.
+    fn expect_pictures(&mut self) {
+        if self.art.is_cold() {
+            self.errands.greet(&self.art);
         }
     }
 
@@ -904,6 +1063,13 @@ impl Core {
             if let Some(home) = self.pages.kept_home(&found.body).filter(|_| !self.private) {
                 self.store.save_home(&home);
             }
+            if let Some(explored) = self
+                .pages
+                .kept_explored(number, found)
+                .filter(|_| !self.private)
+            {
+                self.store.save_explored(explored);
+            }
         }
         if self.rest.take_if(|rest| rest.number == number).is_some() {
             match answer {
@@ -912,6 +1078,9 @@ impl Core {
             }
             return;
         }
+        let Some(answer) = self.found(number, answer) else {
+            return;
+        };
         let is_part = answer.as_ref().is_ok_and(|found| !found.is_last);
         if is_part && matches!(&self.pending, Some(pending) if pending.number == number) {
             // What is played is all of it.
@@ -983,7 +1152,7 @@ impl Core {
 
     /// The timer has stopped the music.
     fn slept(&mut self) {
-        self.timer.set(SleepAfter::Off, Instant::now());
+        self.timer.end();
         self.notices.say(NoticeKind::Done, "Sleep timer ended");
     }
 
@@ -1034,6 +1203,7 @@ impl Core {
             }
         };
         if by_name || self.queue.peek().is_none() {
+            let unwanted = &self.view.library.unwanted;
             let mut known: HashSet<_> = self
                 .queue
                 .view()
@@ -1043,7 +1213,7 @@ impl Core {
                 .collect();
             let new: Vec<_> = songs
                 .into_iter()
-                .filter(|track| known.insert(track.id.clone()))
+                .filter(|track| known.insert(track.id.clone()) && !unwanted.leaves_out(track))
                 .collect();
             if !new.is_empty() {
                 self.queue.append(new, Origin::Autoplay);
@@ -1097,6 +1267,7 @@ impl Core {
             sleep,
             self.local.wake_at(),
             self.listens.wake_at(),
+            self.follows.wake_at(),
         ];
         wakes.into_iter().flatten().min()
     }
@@ -1105,6 +1276,7 @@ impl Core {
     fn now(&self) -> Now {
         Now {
             time: Instant::now(),
+            wall: SystemTime::now(),
             song_ends: self.player.ends_at(),
             is_last: !self.player.is_followed(),
             is_going: self.player.is_going(),
@@ -1115,16 +1287,17 @@ impl Core {
     /// Stops the music if it is time, and lets it get quieter before that.
     fn tend_timer(&mut self) {
         let now = self.now();
+        self.timer.follow_the_wall(now);
         if self.timer.is_due(now.time) {
             if now.is_going {
                 self.player.pause();
                 self.slept();
             } else {
-                self.timer.set(SleepAfter::Off, now.time);
+                self.timer.end();
             }
         }
         if self.timer.sleep() == Sleep::Song && self.player.row().is_none() {
-            self.timer.set(SleepAfter::Off, now.time);
+            self.timer.end();
         }
         if let Some((to, over)) = self.timer.tend(self.now()) {
             self.player.audio().dim(to, over);
@@ -1149,10 +1322,12 @@ impl Core {
         self.tend_timer();
         self.local.tend();
         self.listens.tend();
+        self.follows.tend();
         while let Some(outcome) = self.player.outcome() {
             self.outcome(outcome);
         }
         self.player.prepare();
+        self.player.suit(&self.view.settings);
         let telling = self.player.telling();
         let reports = self
             .progress
@@ -1168,6 +1343,7 @@ impl Core {
         let sounds = self.player.clock().rate > 0.0;
         let song = self.films.follow(self.player.track(), sounds, &self.store);
         self.renew(song);
+        self.videos.follow(self.player.track());
         let player = PlayerView {
             track: self.player.track().cloned(),
             status: self.player.status().clone(),
@@ -1177,10 +1353,13 @@ impl Core {
             shuffle: self.queue.is_shuffled(),
             repeat: self.queue.repeat(),
             devices: Arc::clone(self.player.devices()),
+            outlet: Arc::clone(self.player.outlet()),
+            mono: self.player.is_mono(),
             sleep: self.timer.sleep(),
             trim: self.player.trim(),
             private: self.private,
             moving: self.films.view(),
+            video: self.videos.view(),
         };
         if *self.view.player != player {
             self.view.player = Arc::new(player);
@@ -1189,6 +1368,7 @@ impl Core {
         self.view.pages = self.pages.view();
         self.view.facts = self.facts.view();
         self.view.desktop_colour = self.palette.colour();
+        self.view.own_colours = self.palette.written();
         let scan = self.local.scan();
         let sources = &self.view.sources;
         if sources.cider != *self.cider.view()
@@ -1204,6 +1384,9 @@ impl Core {
             sources.cookies = self.cookies.since();
             sources.files.scan = scan;
             self.view.sources = Arc::new(sources);
+        }
+        if !Arc::ptr_eq(&self.view.follows, self.follows.view()) {
+            self.view.follows = Arc::clone(self.follows.view());
         }
         let notices = self.notices.view();
         if self.view.notices != notices {

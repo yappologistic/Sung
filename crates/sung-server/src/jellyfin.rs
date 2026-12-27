@@ -509,6 +509,7 @@ impl Jellyfin {
                     year: number(&about, "ProductionYear").map(|year| year.to_string().into()),
                     tracks,
                     discs,
+                    extra: Arc::default(),
                 })
             }
             CollectionKind::Artist => {
@@ -522,6 +523,7 @@ impl Jellyfin {
                     summary: summary(CollectionKind::Artist)?,
                     popular: Arc::default(),
                     shelves: shelf(self.collections(&rows, CollectionKind::Album)),
+                    extra: Arc::default(),
                 })
             }
             _ => PageBody::Playlist(Playlist {
@@ -529,6 +531,7 @@ impl Jellyfin {
                 editable: is_own(&about) || self.may_edit(remote, cancel)?,
                 more: More::End,
                 tracks: self.tracks(&self.entries(remote, cancel)?).into(),
+                show: None,
             }),
         };
         Ok(Answer { body, next: None })

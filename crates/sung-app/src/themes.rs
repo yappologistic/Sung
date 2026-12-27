@@ -3,7 +3,7 @@
 use rune::{Color, El, col, el, row, text};
 use sung_model::{Appearance, Command, Setting};
 use sung_theme::{Theme, metrics, metrics::sketch, motion, shape, space, state, type_scale};
-use sung_ui::ring_on;
+use sung_ui::{ring_on, weighed};
 
 use crate::App;
 use crate::settings::{Entry, entry_over};
@@ -87,7 +87,7 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
                     .child(face)
                     .child(ring_on(t, &key, shape::MEDIUM)),
             )
-            .child(text(name).font(type_scale::LABEL_LARGE).color(ink))
+            .child(text(name).font(weighed(type_scale::LABEL_LARGE)).color(ink))
             .on_press(move |app: &mut App| {
                 app.send(Command::Set(Setting::Appearance(theme)));
             })

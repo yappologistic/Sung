@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rune::{El, TextEdit, Tx, col, row};
-use sung_model::{CollectionId, Command, Edit, Rules, Source, Unheard};
+use sung_model::{CollectionId, Command, Edit, Rules, SmartOrder, Source, Unheard};
 use sung_theme::{Theme, metrics, space, type_scale};
 use sung_ui::{Button, Look, TextField, chip, dialog, paragraph, scrolls, switch};
 
@@ -20,10 +20,14 @@ pub(crate) const TITLE: usize = 120;
 pub(crate) struct Ruling {
     /// `None` makes a new one.
     id: Option<CollectionId>,
-    texts: [TextEdit; 8],
+    texts: [TextEdit; 12],
     source: Option<Source>,
     liked: bool,
     unheard: Unheard,
+    any: bool,
+    added: Option<u16>,
+    stars: Option<u8>,
+    order: SmartOrder,
 }
 
 /// The fields, in the order they are in.
@@ -37,6 +41,10 @@ enum Text {
     ToYear,
     Shortest,
     Longest,
+    Genre,
+    PlaysLeast,
+    PlaysMost,
+    Most,
 }
 
 impl Text {
@@ -50,6 +58,10 @@ impl Text {
             Self::ToYear => "To year",
             Self::Shortest => "From minutes",
             Self::Longest => "To minutes",
+            Self::Genre => "Words in the genre",
+            Self::PlaysLeast => "Played at least",
+            Self::PlaysMost => "Played at most",
+            Self::Most => "At most so many songs",
         }
     }
 }
@@ -66,6 +78,7 @@ impl Ruling {
         if let Some(smart) = known {
             let rules = &smart.rules;
             let number = |number: Option<u16>| number.map(|number| number.to_string());
+            let count = |number: Option<u32>| number.map(|number| number.to_string());
             let length = |seconds: Option<u32>| seconds.map(length);
             for (text, said) in [
                 (Text::Name, Some(smart.title.to_string())),
@@ -76,42 +89,32 @@ impl Ruling {
                 (Text::ToYear, number(rules.to_year)),
                 (Text::Shortest, length(rules.shortest)),
                 (Text::Longest, length(rules.longest)),
+                (Text::Genre, Some(rules.genre.to_string())),
+                (Text::PlaysLeast, count(rules.plays_least)),
+                (Text::PlaysMost, count(rules.plays_most)),
+                (Text::Most, number(rules.most)),
             ] {
                 put(form.edit(text), &said.unwrap_or_default(), false);
             }
             form.source = rules.source;
             form.liked = rules.liked;
             form.unheard = rules.unheard;
+            form.any = rules.any;
+            form.added = rules.added;
+            form.stars = rules.stars;
+            form.order = rules.order;
         }
         form
     }
 
+    #[expect(clippy::indexing_slicing, reason = "there is one for each")]
     fn edit(&mut self, text: Text) -> &mut TextEdit {
-        let [name, title, artist, album, from, to, shortest, longest] = &mut self.texts;
-        match text {
-            Text::Name => name,
-            Text::Title => title,
-            Text::Artist => artist,
-            Text::Album => album,
-            Text::FromYear => from,
-            Text::ToYear => to,
-            Text::Shortest => shortest,
-            Text::Longest => longest,
-        }
+        &mut self.texts[text as usize]
     }
 
+    #[expect(clippy::indexing_slicing, reason = "there is one for each")]
     fn typed(&self, text: Text) -> &TextEdit {
-        let [name, title, artist, album, from, to, shortest, longest] = &self.texts;
-        match text {
-            Text::Name => name,
-            Text::Title => title,
-            Text::Artist => artist,
-            Text::Album => album,
-            Text::FromYear => from,
-            Text::ToYear => to,
-            Text::Shortest => shortest,
-            Text::Longest => longest,
-        }
+        &self.texts[text as usize]
     }
 
     fn words(&self, text: Text) -> Arc<str> {
@@ -134,6 +137,13 @@ impl Ruling {
                 None => Err((text, "Minutes, as in 4 or 3:30")),
             },
         };
+        let count = |text| match self.typed(text).text.trim() {
+            "" => Ok(None),
+            typed => match typed.parse::<u16>() {
+                Ok(count) => Ok(Some(count)),
+                Err(_) => Err((text, "A number up to 65,535")),
+            },
+        };
         let rules = Rules {
             title: self.words(Text::Title),
             artist: self.words(Text::Artist),
@@ -145,13 +155,28 @@ impl Ruling {
             longest: long(Text::Longest)?,
             liked: self.liked,
             unheard: self.unheard,
+            any: self.any,
+            genre: self.words(Text::Genre),
+            added: self.added,
+            plays_least: count(Text::PlaysLeast)?.map(u32::from),
+            plays_most: count(Text::PlaysMost)?.map(u32::from),
+            stars: self.stars,
+            most: count(Text::Most)?,
+            order: self.order,
         };
+        if rules.most == Some(0) {
+            return Err((Text::Most, "One at least"));
+        }
         // Such a rule would be left out without a word.
         if matches!((rules.from_year, rules.to_year), (Some(from), Some(to)) if to < from) {
             return Err((Text::ToYear, "Before the first year"));
         }
         if matches!((rules.shortest, rules.longest), (Some(least), Some(most)) if most < least) {
             return Err((Text::Longest, "Less than the shortest"));
+        }
+        if matches!((rules.plays_least, rules.plays_most), (Some(least), Some(most)) if most < least)
+        {
+            return Err((Text::PlaysMost, "Less than the least"));
         }
         Ok(rules)
     }
@@ -232,6 +257,8 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
             }
         })
     });
+    let all = [(false, "All of these"), (true, "Any of these")];
+    let all = of(t, "Songs have", form.any, &all, |form, any| form.any = any);
     let unheard = [
         (Unheard::Any, "Any"),
         (Unheard::Days(7), "7 days"),
@@ -239,19 +266,57 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         (Unheard::Days(90), "90 days"),
         (Unheard::Days(365), "A year"),
         (Unheard::Never, "Never heard"),
-    ]
-    .map(|(unheard, name)| {
-        chip(
-            t,
-            &format!("rule unheard {name}"),
-            name,
-            form.unheard == unheard,
-        )
-        .on_press(move |app: &mut App| {
-            if let Some(form) = app.ruling() {
-                form.unheard = unheard;
-            }
+    ];
+    let unheard = of(
+        t,
+        "Not heard for",
+        form.unheard,
+        &unheard,
+        |form, unheard| {
+            form.unheard = unheard;
+        },
+    );
+    let added = [
+        (None, "Any time"),
+        (Some(7), "7 days"),
+        (Some(30), "30 days"),
+        (Some(90), "90 days"),
+        (Some(365), "A year"),
+    ];
+    let added = of(t, "Added in the last", form.added, &added, |form, added| {
+        form.added = added;
+    });
+    let stars = [
+        (None, "Any"),
+        (Some(1), "1 star"),
+        (Some(2), "2 stars"),
+        (Some(3), "3 stars"),
+        (Some(4), "4 stars"),
+        (Some(5), "5 stars"),
+    ];
+    // Where nobody gives any there is nothing to ask for.
+    let gives = app.now.settings.desk.stars || app.gives_stars() || form.stars.is_some();
+    let stars = gives.then(|| {
+        of(t, "At least", form.stars, &stars, |form, stars| {
+            form.stars = stars;
         })
+    });
+    let order = [
+        (SmartOrder::Title, "Title"),
+        (SmartOrder::Added, "Added last"),
+        (SmartOrder::MostPlayed, "Played most"),
+        (SmartOrder::LastHeard, "Heard last"),
+        (SmartOrder::LongestUnheard, "Not heard for longest"),
+        (SmartOrder::Newest, "Newest"),
+        (SmartOrder::Stars, "Most stars"),
+        (SmartOrder::Chance, "By chance, new each day"),
+    ];
+    let order: Vec<_> = order
+        .into_iter()
+        .filter(|(order, _)| *order != SmartOrder::Stars || gives || form.order == *order)
+        .collect();
+    let order = of(t, "In this order", form.order, &order, |form, order| {
+        form.order = order;
     });
     let liked = form.liked;
     let liked = tuning::in_dialog(
@@ -268,14 +333,21 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         .px(space::XL)
         .gap(space::L)
         .child(first.build())
+        .child(all)
         .child(field(Text::Title, TITLE).build())
         .child(field(Text::Artist, TITLE).build())
         .child(field(Text::Album, TITLE).build())
+        .child(field(Text::Genre, TITLE).build())
         .child(choices(t, "Source", sources.collect()))
         .child(pair(Text::FromYear, Text::ToYear, 4))
         .child(pair(Text::Shortest, Text::Longest, 6))
-        .child(choices(t, "Not heard for", unheard.into()))
-        .child(liked);
+        .child(added)
+        .child(unheard)
+        .child(pair(Text::PlaysLeast, Text::PlaysMost, 5))
+        .children(stars)
+        .child(liked)
+        .child(field(Text::Most, 5).build())
+        .child(order);
     let body = col()
         .w(tuning::room(app) + 2.0 * space::XL)
         .mx(-space::XL)
@@ -301,6 +373,27 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         .on_press(|app: &mut App| app.overlay = None);
     dialog(t, "dialog", title, scrolls(body), vec![cancel, save])
         .modal(true, |app: &mut App| app.overlay = None)
+}
+
+/// One of a few choices for a part of the form.
+fn of<T: Copy + PartialEq + 'static>(
+    t: &Theme,
+    title: &str,
+    now: T,
+    all: &[(T, &str)],
+    set: fn(&mut Ruling, T),
+) -> El {
+    let chips = all.iter().map(|(value, name)| {
+        let value = *value;
+        chip(t, &format!("rule {title} {name}"), name, now == value).on_press(
+            move |app: &mut App| {
+                if let Some(form) = app.ruling() {
+                    set(form, value);
+                }
+            },
+        )
+    });
+    choices(t, title, chips.collect())
 }
 
 /// A few choices as chips under their name, on as many lines as they need.
@@ -380,6 +473,10 @@ mod tests {
         assert_eq!(typed(&years), Err(Text::ToYear));
         let lengths = [(Text::Shortest, "4"), (Text::Longest, "3:59")];
         assert_eq!(typed(&lengths), Err(Text::Longest));
+        let plays = [(Text::PlaysLeast, "9"), (Text::PlaysMost, "3")];
+        assert_eq!(typed(&plays), Err(Text::PlaysMost));
+        assert_eq!(typed(&[(Text::PlaysLeast, "many")]), Err(Text::PlaysLeast));
+        assert_eq!(typed(&[(Text::Most, "0")]), Err(Text::Most));
         let rules = typed(&[(Text::Title, " rain "), (Text::Shortest, "4")]).unwrap();
         assert_eq!((&*rules.title, rules.shortest), ("rain", Some(240)));
     }

@@ -1,11 +1,12 @@
 //! Songs in the database.
 
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use sung_model::{ArtistRef, Source, Track};
+use sung_model::{ArtistRef, Source, Track, TrackId};
 
-use crate::StoreError;
+use crate::{StoreError, millis};
 
 /// Saves a song. Sources differ in how much they say: a search result may lack the length that
 /// an album page had, and a line of history only names the artist. So what was known and is
@@ -58,6 +59,26 @@ fn write(connection: &Connection, track: &Track, body: &str) -> Result<(), Store
     connection
         .prepare_cached("INSERT OR REPLACE INTO track (id, body) VALUES (?1, ?2)")?
         .execute(params![&*track.id.0, body])?;
+    Ok(())
+}
+
+/// Notes when a song came into the library, unless it was there already.
+pub(crate) fn arrive(connection: &Connection, id: &TrackId) -> Result<(), StoreError> {
+    connection
+        .prepare_cached("INSERT OR IGNORE INTO arrived (track_id, at) VALUES (?1, ?2)")?
+        .execute(params![&*id.0, millis(SystemTime::now())])?;
+    Ok(())
+}
+
+/// The same for a song that comes by a like or a playlist. A file without a note was there before
+/// any was made, and is as old as it says itself.
+pub(crate) fn arrive_beside(connection: &Connection, id: &TrackId) -> Result<(), StoreError> {
+    connection
+        .prepare_cached(
+            "INSERT OR IGNORE INTO arrived (track_id, at)
+             SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM file WHERE track_id = ?1)",
+        )?
+        .execute(params![&*id.0, millis(SystemTime::now())])?;
     Ok(())
 }
 

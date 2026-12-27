@@ -13,8 +13,11 @@
 //! what asked for it and ends when that is dropped.
 
 mod art;
+mod bench;
+mod blending;
 mod cache;
 mod cider;
+mod colours;
 mod cookies;
 mod core;
 mod covers;
@@ -23,6 +26,7 @@ mod errands;
 mod facts;
 mod fetch;
 mod films;
+mod follows;
 mod jobs;
 mod kept;
 mod later;
@@ -43,16 +47,18 @@ mod random;
 mod reading;
 mod reporting;
 mod server;
+mod shaping;
 mod sleep;
 mod stages;
 mod undo;
+mod videos;
 mod words;
 
 pub use art::{ArtError, Artwork};
 pub use engine::{Engine, Parts, StartError};
 pub use paths::Paths;
 pub use stages::show_stages;
-pub use sung_audio::{Speakers, Tape};
+pub use sung_audio::{Curve, PITCHES, Speakers, Tape};
 pub use sung_covers::Places;
 pub use sung_process::begin_again;
-pub use sung_store::Sight;
+pub use sung_store::{Sight, Way, proxy};

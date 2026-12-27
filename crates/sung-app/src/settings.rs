@@ -3,7 +3,7 @@
 
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el};
 use sung_assets::{CLOSE, SEARCH};
-use sung_model::{Command, Quality, Setting, fold, has_words};
+use sung_model::{Command, Quality, Setting, Staged, fold, has_words};
 use sung_theme::{Theme, metrics, motion, space};
 use sung_ui::{Button, Field, IconButton, Look, group, message, segmented, switch, switch_decided};
 
@@ -76,7 +76,7 @@ pub(crate) struct Group {
 }
 
 /// All there is on the page.
-fn groups(app: &App, room: f32) -> [Group; 7] {
+fn groups(app: &App, room: f32) -> [Group; 8] {
     [
         appearance(app, room),
         shelving::settings(app),
@@ -84,6 +84,7 @@ fn groups(app: &App, room: f32) -> [Group; 7] {
         verses::settings(app, room),
         crate::sources::settings(app),
         library(app),
+        crate::keeping::settings(app),
         crate::storage::settings(app),
     ]
 }
@@ -100,15 +101,35 @@ pub(crate) fn titles(app: &App) -> Vec<&'static str> {
         "Compact rows",
         "High contrast",
         "Reduce motion",
+        crate::lifting::NAME,
         "Moving covers",
         "Album covers for music videos",
+        "Stage",
+        "Backdrop",
+        "Open filling the screen",
+        "Glow behind the cover",
+        "Wave follows the music",
+        "Songs fly to their place",
+        "Bold text",
+        "Always show the focus",
+        "Weather",
+        "Mini player",
     ];
+    let moves = app.now.settings.moving_covers;
+    all.extend(moves.then_some(crate::stage::MINI_MOVES));
+    let pictured = app.now.settings.stage.backdrop == sung_model::Backdrop::Picture;
+    all.extend(pictured.then_some("Backdrop darkness"));
+    if app.now.settings.stage.backdrop.is_of_cover() {
+        all.extend(["Backdrop colours", "Behind every page"]);
+    }
     all.extend(shelving::has_start(app).then_some("Start page"));
     all.extend([
         "Shelves",
         "Quality",
         "Even loudness",
+        "Sound",
         "Crossfade",
+        "Blend by ear",
         "Keep playing",
         "Speed",
         "Volume step",
@@ -121,12 +142,16 @@ pub(crate) fn titles(app: &App) -> Vec<&'static str> {
         "Text size",
         "Hide lines that were sung",
         "Poster style",
-        "Music folders",
     ]);
+    all.extend(verses::LOOKS);
+    all.extend(["Music folders"]);
     all.extend([Kind::Server, Kind::Cider, Kind::Listens].map(Kind::title));
     all.extend(["YouTube cookies", "Export library", "Import library"]);
     let old = app.now.library.importable.is_some();
     all.extend(old.then_some("Copy from the old Sung"));
+    all.extend(crate::taste::TITLES);
+    all.extend(crate::earlier::TITLES);
+    all.extend(crate::keeping::TITLES);
     all.extend([
         "Keep songs for playing offline",
         "Kept songs",
@@ -310,43 +335,56 @@ pub(crate) fn choice(
 fn appearance(app: &App, room: f32) -> Group {
     let now = &app.now.settings;
     let wishes = app.wishes.get();
+    let mut rows = vec![
+        crate::themes::row_of(app, room),
+        sizing::row_of(app),
+        crate::colour::setting(app),
+        level::row_of(app, room),
+        toggle(app, "Compact rows", None, now.compact, Setting::Compact),
+        toggle_under(
+            app,
+            "High contrast",
+            wishes.more_contrast,
+            now.high_contrast,
+            Setting::HighContrast,
+        ),
+        toggle(app, "Bold text", None, now.stage.bold_text, |on| {
+            Setting::Stage(Staged::BoldText(on))
+        }),
+        toggle(
+            app,
+            "Always show the focus",
+            Some("Also after a click, on what was clicked"),
+            now.stage.focus_ring,
+            |on| Setting::Stage(Staged::FocusRing(on)),
+        ),
+        toggle_under(
+            app,
+            "Reduce motion",
+            wishes.less_motion,
+            now.reduce_motion,
+            Setting::ReduceMotion,
+        ),
+        crate::lifting::setting(app),
+        toggle(
+            app,
+            "Moving covers",
+            Some("From a file beside the music, or from Apple Music"),
+            now.moving_covers,
+            Setting::MovingCovers,
+        ),
+        toggle(
+            app,
+            "Album covers for music videos",
+            Some("Looked up at Apple Music"),
+            now.album_covers,
+            Setting::AlbumCovers,
+        ),
+    ];
+    rows.extend(crate::stage::rows(app, room));
     Group {
         title: "Appearance",
-        rows: vec![
-            crate::themes::row_of(app, room),
-            sizing::row_of(app),
-            crate::colour::setting(app),
-            level::row_of(app, room),
-            toggle(app, "Compact rows", None, now.compact, Setting::Compact),
-            toggle_under(
-                app,
-                "High contrast",
-                wishes.more_contrast,
-                now.high_contrast,
-                Setting::HighContrast,
-            ),
-            toggle_under(
-                app,
-                "Reduce motion",
-                wishes.less_motion,
-                now.reduce_motion,
-                Setting::ReduceMotion,
-            ),
-            toggle(
-                app,
-                "Moving covers",
-                Some("From a file beside the music, or from Apple Music"),
-                now.moving_covers,
-                Setting::MovingCovers,
-            ),
-            toggle(
-                app,
-                "Album covers for music videos",
-                Some("Looked up at Apple Music"),
-                now.album_covers,
-                Setting::AlbumCovers,
-            ),
-        ],
+        rows,
     }
 }
 
@@ -373,7 +411,9 @@ fn playback(app: &App, room: f32) -> Group {
             now.even_loudness,
             Setting::EvenLoudness,
         ),
+        crate::sounds::row_of(app),
         sliders::row_of(app, Slid::Crossfade, room),
+        crate::sounds::by_ear(app),
         toggle(
             app,
             "Keep playing",
@@ -417,6 +457,8 @@ fn private(app: &App) -> Entry {
 /// The library in a file, and the old one while there is one that was not copied.
 fn library(app: &App) -> Group {
     let rows = files::rows(app).into_iter().chain(old_library(app));
+    let rows = rows.chain(crate::earlier::rows(app));
+    let rows = rows.chain(crate::taste::settings(app));
     Group {
         title: "Library",
         rows: rows.collect(),

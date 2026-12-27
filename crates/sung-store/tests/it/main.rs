@@ -21,6 +21,8 @@ mod settings;
 mod share;
 mod smart;
 mod soak;
+mod table;
+mod taste;
 mod tidy;
 
 use std::path::Path;

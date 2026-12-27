@@ -49,6 +49,12 @@ fn what_is_missing_is_named() {
         let error = wait(|done| catalog.home(done)).unwrap_err();
         assert_eq!(error, Error::Old("ytmusicapi".to_owned()));
     }
+    // What `requests` says when it is sent through such a proxy without the library for it.
+    let text = "def YTMusic(**_): raise ValueError('Missing dependencies for SOCKS support.')\n";
+    fs::write(half.path().join("ytmusicapi.py"), text).unwrap();
+    let catalog = open(dir.path(), half.path().to_owned());
+    let error = wait(|done| catalog.home(done)).unwrap_err();
+    assert_eq!(error, Error::Missing("PySocks".to_owned()));
 }
 
 #[test]

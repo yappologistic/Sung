@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use sung_model::{Command, Frame, Moving, MovingChoice, Setting, Settings, Status};
+use rune::Key;
+use sung_model::{
+    Command, Frame, MiniShape, Moving, MovingChoice, Setting, Settings, Staged, Status,
+};
 use sung_testkit::State;
 
 use crate::rig::{NARROW, Rig, WIDE};
@@ -153,4 +156,69 @@ fn it_can_be_turned_off_for_all() {
     }
     rig.click("set Moving covers");
     assert_eq!(rig.asked(), [Command::Set(Setting::MovingCovers(false))]);
+}
+
+/// The mini player with this shape, and a film.
+fn small(shape: MiniShape) -> Rig {
+    let mut rig = Rig::mini(State::Moving, false);
+    rig.engine.change(|now| {
+        let settings = Arc::make_mut(&mut now.settings);
+        settings.apply(Setting::Stage(Staged::Mini(shape)));
+        settings.apply(Setting::Stage(Staged::MiniMoves(true)));
+    });
+    rig.wait(0.5);
+    rig
+}
+
+#[test]
+fn it_moves_in_the_mini_player_where_that_shows_the_cover() {
+    for shape in [MiniShape::Card, MiniShape::Square] {
+        let mut rig = small(shape);
+        let (cover, film) = (rig.find("mini cover").rect, rig.find("moving cover").rect);
+        assert_eq!(cover, film, "{shape:?}");
+        assert!((50..=70).contains(&asked(&mut rig)), "{shape:?}");
+        // Hidden behind another window or on another desktop it stands.
+        rig.runtime().set_live_visible(false);
+        rig.wait(0.1);
+        assert_eq!(asked(&mut rig), 0, "{shape:?}, hidden");
+        rig.runtime().set_live_visible(true);
+        rig.wait(0.1);
+        assert!(asked(&mut rig) > 0, "{shape:?}, seen again");
+        rig.engine
+            .change(|now| Arc::make_mut(&mut now.player).status = Status::Paused);
+        rig.wait(0.5);
+        assert_eq!(asked(&mut rig), 0, "{shape:?}, paused");
+        assert!(rig.has("moving cover"), "it stops where it is");
+        rig.engine
+            .change(|now| Arc::make_mut(&mut now.player).status = Status::Playing);
+        let off: [fn(&mut Settings); 3] = [
+            |settings| settings.moving_covers = false,
+            |settings| settings.reduce_motion = true,
+            |settings| settings.stage.mini_moves = false,
+        ];
+        for change in off {
+            let mut rig = small(shape);
+            rig.engine
+                .change(|now| change(Arc::make_mut(&mut now.settings)));
+            rig.wait(0.5);
+            assert!(!rig.has("moving cover") && rig.has("mini cover"));
+            assert_eq!(asked(&mut rig), 0);
+        }
+    }
+    for shape in [MiniShape::Strip, MiniShape::Words] {
+        let mut rig = small(shape);
+        assert!(!rig.has("moving cover"), "{shape:?}");
+        assert_eq!(asked(&mut rig), 0, "{shape:?}");
+    }
+}
+
+/// While the mini player is there the large window is hidden, and does not ask as well.
+#[test]
+fn only_the_window_that_is_there_asks_for_it() {
+    let mut rig = Rig::named("film", WIDE);
+    assert!(asked(&mut rig) > 0);
+    rig.ctrl(Key::Command('m'));
+    assert!(rig.runtime().state.is_mini());
+    rig.wait(0.1);
+    assert_eq!(asked(&mut rig), 0);
 }

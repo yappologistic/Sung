@@ -1,6 +1,6 @@
 //! What the helper writes, and the model's types made from it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -179,6 +179,7 @@ impl From<Search> for Part<model::SearchResults> {
             artists: all(from.artists).into(),
             playlists: all(from.playlists).into(),
             more: more(from.next),
+            ..model::SearchResults::default()
         };
         Self {
             what,
@@ -195,6 +196,8 @@ pub(crate) struct Album {
     year: Option<Arc<str>>,
     #[serde(deserialize_with = "rows")]
     tracks: Vec<Track>,
+    #[serde(default)]
+    extra: Extra,
 }
 
 impl From<Album> for model::Album {
@@ -205,6 +208,7 @@ impl From<Album> for model::Album {
             year: from.year,
             tracks: songs(from.tracks).into(),
             discs: Arc::default(),
+            extra: from.extra.into(),
         }
     }
 }
@@ -215,6 +219,15 @@ pub(crate) struct Playlist {
     #[serde(deserialize_with = "rows")]
     tracks: Vec<Track>,
     next: Option<u32>,
+    #[serde(default)]
+    show: Option<Show>,
+}
+
+/// What a podcast says, with a note for each of its episodes.
+#[derive(Debug, Deserialize)]
+struct Show {
+    about: Arc<str>,
+    notes: Vec<model::Note>,
 }
 
 impl From<Playlist> for Part<model::Playlist> {
@@ -224,6 +237,12 @@ impl From<Playlist> for Part<model::Playlist> {
             editable: false,
             more: more(from.next),
             tracks: songs(from.tracks).into(),
+            show: from.show.map(|show| {
+                Arc::new(model::Show {
+                    about: show.about,
+                    notes: show.notes.into(),
+                })
+            }),
         };
         Self {
             what,
@@ -239,6 +258,8 @@ pub(crate) struct Artist {
     #[serde(deserialize_with = "rows")]
     popular: Vec<Track>,
     shelves: Vec<Shelf>,
+    #[serde(default)]
+    extra: Extra,
 }
 
 impl From<Artist> for model::Artist {
@@ -247,6 +268,108 @@ impl From<Artist> for model::Artist {
             summary: from.summary.into(),
             popular: songs(from.popular).into(),
             shelves: all(from.shelves).into(),
+            extra: from.extra.into(),
+        }
+    }
+}
+
+/// What the helper says of an artist or an album beyond their songs.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub(crate) struct Extra {
+    about: Arc<str>,
+    audience: Arc<str>,
+    plays: HashMap<Arc<str>, Arc<str>>,
+    videos: Vec<Track>,
+    versions: Vec<Collection>,
+}
+
+impl From<Extra> for Arc<model::Extra> {
+    fn from(from: Extra) -> Self {
+        let plays = from.plays.into_iter();
+        Self::new(model::Extra {
+            about: crate::extra::about(&from.about),
+            audience: from.audience,
+            plays: Arc::new(plays.map(|(id, count)| (TrackId(id), count)).collect()),
+            videos: songs(from.videos).into(),
+            versions: all(from.versions).into(),
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Mood {
+    name: Arc<str>,
+    id: Arc<str>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Ranked {
+    #[serde(flatten)]
+    what: Collection,
+    #[serde(default)]
+    trend: String,
+}
+
+/// A page of what there is for everybody.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Explored {
+    Front {
+        #[serde(deserialize_with = "rows")]
+        albums: Vec<Collection>,
+        #[serde(deserialize_with = "rows")]
+        videos: Vec<Track>,
+        #[serde(deserialize_with = "rows")]
+        moods: Vec<Mood>,
+    },
+    Charts {
+        #[serde(deserialize_with = "rows")]
+        lists: Vec<Collection>,
+        #[serde(deserialize_with = "rows")]
+        artists: Vec<Ranked>,
+    },
+    Shelves(Vec<Shelf>),
+    Songs(Rows<Track>),
+}
+
+impl From<Explored> for model::Explored {
+    fn from(from: Explored) -> Self {
+        match from {
+            Explored::Front {
+                albums,
+                videos,
+                moods,
+            } => {
+                let moods = moods.into_iter().map(|mood| model::Mood {
+                    name: mood.name,
+                    // The library does not say it.
+                    colour: 0,
+                    id: mood.id,
+                });
+                Self::Front(Arc::new(model::Front {
+                    albums: all(albums).into(),
+                    videos: songs(videos).into(),
+                    moods: moods.collect(),
+                }))
+            }
+            Explored::Charts { lists, artists } => {
+                let artists = artists.into_iter().map(|artist| model::Ranked {
+                    trend: match &*artist.trend {
+                        "up" => model::Trend::Up,
+                        "down" => model::Trend::Down,
+                        _ => model::Trend::Same,
+                    },
+                    artist: artist.what.into(),
+                });
+                Self::Charts(Arc::new(model::Charts {
+                    lists: all(lists).into(),
+                    artists: artists.collect(),
+                    ..model::Charts::default()
+                }))
+            }
+            Explored::Shelves(shelves) => Self::Shelves(all(shelves).into()),
+            Explored::Songs(videos) => Self::Songs(songs(videos.0).into()),
         }
     }
 }
@@ -265,6 +388,7 @@ impl From<Line> for model::LyricLine {
             start: from.start.map(Duration::from_millis),
             end: from.end.map(Duration::from_millis),
             text: crate::answers::words(&from.text),
+            ..Self::default()
         }
     }
 }

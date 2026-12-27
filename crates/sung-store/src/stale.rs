@@ -30,10 +30,16 @@ pub(crate) enum Part {
     Sessions,
     /// The years of songs.
     Facts,
+    /// The note of this name.
+    Note,
+    /// The stars of songs. No id is said.
+    Stars,
+    /// What is not to play by itself. No id is said.
+    Avoided,
 }
 
 impl Part {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 11] = [
         Self::Song,
         Self::Member,
         Self::Liked,
@@ -42,6 +48,9 @@ impl Part {
         Self::Smart,
         Self::Sessions,
         Self::Facts,
+        Self::Note,
+        Self::Stars,
+        Self::Avoided,
     ];
 
     /// The number it has in the database.
@@ -51,7 +60,7 @@ impl Part {
 }
 
 /// Which tables say something about which part, and the column with the id. `''` is for all.
-const NOTED: [(&str, &str, Part); 11] = [
+const NOTED: [(&str, &str, Part); 14] = [
     ("track", "id", Part::Song),
     ("liked", "track_id", Part::Liked),
     ("liked", "track_id", Part::Member),
@@ -63,6 +72,9 @@ const NOTED: [(&str, &str, Part); 11] = [
     ("smart", "", Part::Smart),
     ("session", "", Part::Sessions),
     ("fact", "", Part::Facts),
+    ("note", "name", Part::Note),
+    ("stars", "", Part::Stars),
+    ("avoided", "", Part::Avoided),
 ];
 
 /// Lets a connection note what is written with it from now on. Each is noted once. That cannot be

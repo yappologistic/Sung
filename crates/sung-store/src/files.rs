@@ -8,9 +8,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sung_model::{
     Album, Art, Artist, ArtistRef, Collection, CollectionId, CollectionKind, Files, More,
     MusicFolder, PageBody, Playlist, Scan, SearchFilter, SearchResults, Shelf, Source, Track,
-    TrackId, View, fold, has_words,
+    TrackId, View, fold,
 };
 
+use crate::index::Index;
 use crate::library::songs;
 use crate::own::Own;
 use crate::{KnownFile, Marks, OwnFile, StoreError, tags, tracks};
@@ -122,6 +123,13 @@ pub(crate) fn put(
             }
         }
         tags::replace(connection, &track.id, &file.tags)?;
+        // One that was there before this was noted is as old as its file says.
+        let is_known = connection
+            .prepare_cached("SELECT 1 FROM file WHERE track_id = ?1")?
+            .exists([&*track.id.0])?;
+        if !is_known {
+            tracks::arrive(connection, &track.id)?;
+        }
         let group = |id: Option<&Arc<str>>| id.map(ToString::to_string);
         let folder = file.path.parent().map_or_default(text);
         let alone = !folders.iter().any(|folder| file.path.starts_with(folder));
@@ -218,6 +226,9 @@ pub(crate) fn view(connection: &Connection) -> Result<Files, StoreError> {
     Ok(Files {
         folders,
         songs: count(None)?,
+        genres: connection
+            .prepare_cached("SELECT 1 FROM file WHERE genre IS NOT NULL AND NOT hidden LIMIT 1")?
+            .exists([])?,
         scan: Scan::Idle,
         gone: Arc::new(
             gone.into_iter()
@@ -229,7 +240,10 @@ pub(crate) fn view(connection: &Connection) -> Result<Files, StoreError> {
 
 /// All of them by id. Those of the library are the ones it has, so that a page of a hundred thousand
 /// songs is neither read again nor there twice.
-fn all(connection: &Connection, own: &Mutex<Own>) -> Result<Vec<Arc<Track>>, StoreError> {
+pub(crate) fn all(
+    connection: &Connection,
+    own: &Mutex<Own>,
+) -> Result<Vec<Arc<Track>>, StoreError> {
     let mut statement = connection
         .prepare_cached("SELECT track_id FROM file WHERE NOT hidden ORDER BY track_id")?;
     let mut ids = statement.query([])?;
@@ -278,9 +292,11 @@ pub(crate) fn browse(
 pub(crate) fn find(
     connection: &Connection,
     own: &Mutex<Own>,
+    index: &mut Index,
     words: &str,
     filter: SearchFilter,
 ) -> Result<SearchResults, StoreError> {
+    index.renew(connection, own)?;
     let words = fold(words);
     let wants = |one| filter == SearchFilter::All || filter == one;
     let (some_songs, some_groups) = if filter == SearchFilter::All {
@@ -290,40 +306,20 @@ pub(crate) fn find(
     };
     let mut found = SearchResults::default();
     if wants(SearchFilter::Songs) {
-        let ranked = all(connection, own)?.into_iter().filter_map(|song| {
-            let title = fold(&song.title);
-            let album = song.album.as_ref().map_or("", |album| &album.title);
-            let line = fold(&format!("{} {album} {}", song.artist_line(), song.remote));
-            let every = words
-                .split(' ')
-                .all(|word| title.contains(word) || line.contains(word));
-            every.then(|| ((!has_words(&title, &words), title), song))
-        });
-        let mut ranked: Vec<_> = ranked.collect();
-        ranked.sort_by(|(rank, song), (other, song_other)| {
-            (rank, &song.id.0).cmp(&(other, &song_other.id.0))
-        });
-        ranked.truncate(some_songs);
-        found.tracks = ranked.into_iter().map(|(_, song)| song).collect();
+        found.tracks = index.songs(&words, some_songs).into();
     }
-    let named = |group: Group| -> Result<Arc<[Collection]>, StoreError> {
-        let mut all = groups(connection, group, None)?;
-        all.retain(|one| has_words(&fold(&one.title), &words));
-        all.truncate(some_groups);
-        Ok(all.into())
-    };
     if wants(SearchFilter::Albums) {
-        found.albums = named(Group::Album)?;
+        found.albums = index.groups(connection, Group::Album, &words, some_groups)?;
     }
     if wants(SearchFilter::Artists) {
-        found.artists = named(Group::Artist)?;
+        found.artists = index.groups(connection, Group::Artist, &words, some_groups)?;
     }
     Ok(found)
 }
 
 /// What files are put together by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Group {
+pub(crate) enum Group {
     Album,
     Artist,
     Genre,
@@ -403,7 +399,7 @@ impl Group {
 }
 
 /// Every group of a kind, or the albums of one artist, by title.
-fn groups(
+pub(crate) fn groups(
     connection: &Connection,
     group: Group,
     artist: Option<&str>,
@@ -465,6 +461,7 @@ pub(crate) fn page(
             summary,
             tracks: tracks.into(),
             discs: discs(connection, value, order)?,
+            extra: Arc::default(),
         }),
         Group::Artist => {
             let albums = groups(connection, Group::Album, Some(value))?;
@@ -479,6 +476,7 @@ pub(crate) fn page(
                     .then(|| shelf(albums))
                     .into_iter()
                     .collect(),
+                extra: Arc::default(),
             })
         }
         Group::Genre | Group::Folder => PageBody::Playlist(Playlist {
@@ -486,6 +484,7 @@ pub(crate) fn page(
             editable: false,
             tracks: tracks.into(),
             more: More::End,
+            show: None,
         }),
     }))
 }

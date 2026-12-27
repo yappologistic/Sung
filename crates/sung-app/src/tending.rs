@@ -174,7 +174,7 @@ pub(crate) fn said(app: &App, words: &str) -> El {
 }
 
 /// What stands there until there is an answer, or in place of one that does not come.
-fn unknown(app: &App, question: &Question) -> El {
+pub(crate) fn unknown(app: &App, question: &Question) -> El {
     match app.now.fact(question) {
         Some(Loadable::Failed(problem)) => said(app, &words::song_problem(problem)),
         _ => rune::col().w_full().center().child(loading(&app.theme())),

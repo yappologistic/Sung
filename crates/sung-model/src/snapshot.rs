@@ -11,9 +11,11 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::colours::OwnColours;
 use crate::{
-    Album, Answer, Artist, Collection, CollectionId, Command, Fact, Lyrics, Moving, PageRequest,
-    Playlist, Question, Session, Settings, Shelf, Smart, Sources, Track, TrackId,
+    Album, Answer, Artist, Collection, CollectionId, Command, Explored, Fact, Folder, Follows,
+    Lyrics, Moving, NotForMe, PageRequest, Playlist, Question, Session, Settings, Shelf, Smart,
+    Sources, Track, TrackId, Video,
 };
 
 /// Why something did not work, in terms the interface has words for.
@@ -157,7 +159,24 @@ pub struct Device {
     pub name: Arc<str>,
 }
 
+/// The output that is in use, as far as what is chosen for it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outlet {
+    /// Names it in [`Shape::Tone`](crate::Shape::Tone). Headphones in the jack of a computer have
+    /// another one than its loudspeakers, though both are one [`Device`]. Empty while the output
+    /// is not known.
+    pub key: Arc<str>,
+    /// What to show. Empty while it is not known.
+    pub name: Arc<str>,
+    /// It ends at somebody's ears, as far as the system says.
+    pub ears: bool,
+}
+
 /// The player itself.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is something of its own that is so or not"
+)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Player {
     /// The current song.
@@ -176,6 +195,11 @@ pub struct Player {
     pub repeat: Repeat,
     /// The outputs there are.
     pub devices: Arc<[Device]>,
+    /// The one in use.
+    pub outlet: Arc<Outlet>,
+    /// Both sides of the current song are the same, so that nothing is in its middle alone. This
+    /// is only looked for while something about the middle is chosen.
+    pub mono: bool,
     /// When it stops by itself.
     pub sleep: Sleep,
     /// How much louder than it is the current song plays because the person said so, in decibels.
@@ -184,6 +208,8 @@ pub struct Player {
     pub private: bool,
     /// Whether its cover moves.
     pub moving: Moving,
+    /// Whether it has a video.
+    pub video: Video,
 }
 
 impl Default for Player {
@@ -201,10 +227,17 @@ impl Default for Player {
             shuffle: false,
             repeat: Repeat::Off,
             devices: Arc::default(),
+            outlet: Arc::new(Outlet {
+                key: Arc::default(),
+                name: Arc::default(),
+                ears: false,
+            }),
+            mono: false,
             sleep: Sleep::Off,
             trim: 0.0,
             private: false,
             moving: Moving::None,
+            video: Video::None,
         }
     }
 }
@@ -225,6 +258,14 @@ pub struct Library {
     pub mixes: Arc<[Collection]>,
     /// What was pinned, in the order it was. At most [`Library::PINS`].
     pub pins: Arc<[Collection]>,
+    /// The folders some of the playlists are in, in the order they were made.
+    pub folders: Arc<[Folder]>,
+    /// What stands in the rail, in the order it was put there. At most [`Library::PINS`].
+    pub rail: Arc<[Collection]>,
+    /// How many stars songs were given here, for those that have any.
+    pub stars: Arc<HashMap<TrackId, u8>>,
+    /// What is left out of what plays by itself.
+    pub unwanted: Arc<NotForMe>,
     /// Queues that were put away, the one saved last first.
     pub sessions: Arc<[Session]>,
     /// Albums that have a song in the library.
@@ -251,6 +292,15 @@ impl Library {
         self.pins.iter().any(|group| group.id == *id)
     }
 
+    /// Whether there is anything in it that [`Command::Resume`] can begin with when the queue is
+    /// empty.
+    pub fn has_music(&self) -> bool {
+        let songs = [&self.history, &self.liked];
+        let groups = [&self.mixes, &self.playlists, &self.albums];
+        songs.iter().any(|songs| !songs.is_empty())
+            || groups.iter().any(|groups| !groups.is_empty())
+    }
+
     /// Whether a song is liked here. Ask [`Snapshot::likes`], which knows the server as well.
     pub fn likes(&self, id: &TrackId) -> bool {
         self.liked.iter().any(|track| track.id == *id)
@@ -260,6 +310,9 @@ impl Library {
 /// What a search found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SearchResults {
+    /// What the letters are likely to become, the likeliest first and without themselves. Only a
+    /// search for everything online knows some.
+    pub words: Arc<[Arc<str>]>,
     /// The best match, when the source names one.
     pub top: Option<Collection>,
     /// Songs.
@@ -272,6 +325,17 @@ pub struct SearchResults {
     pub playlists: Arc<[Collection]>,
     /// Whether [`Command::More`] brings more.
     pub more: More,
+}
+
+impl SearchResults {
+    /// Whether what was found is on its way, and there is nothing of it to be shown.
+    pub fn is_awaited(&self) -> bool {
+        let groups = [&self.albums, &self.artists, &self.playlists];
+        self.more == More::Coming
+            && self.top.is_none()
+            && self.tracks.is_empty()
+            && groups.iter().all(|groups| groups.is_empty())
+    }
 }
 
 /// Whether a list goes on.
@@ -299,6 +363,8 @@ pub enum PageBody {
     Playlist(Playlist),
     /// An artist.
     Artist(Artist),
+    /// For [`PageRequest::Explore`].
+    Explored(Explored),
 }
 
 /// A page that was asked for.
@@ -356,11 +422,21 @@ pub struct Snapshot {
     pub sources: Arc<Sources>,
     /// Answers to what was asked and is still wanted.
     pub facts: Arc<HashMap<Question, Answer>>,
+    /// Whom the person follows, and what was heard of long recordings.
+    pub follows: Arc<Follows>,
     /// Messages, the oldest first.
     pub notices: Arc<[Notice]>,
     /// The colour of the desktop as `0xRRGGBB`, if it names one: the main colour of Noctalia's
     /// palette, followed as it changes.
     pub desktop_colour: Option<u32>,
+    /// The computer runs on its battery, as far as that was asked for. See
+    /// [`Self::saves_power`].
+    pub on_battery: bool,
+    /// When the settings were kept that can be gone back to, in milliseconds since 1970, the
+    /// latest first.
+    pub kept_settings: Arc<[u64]>,
+    /// What the person wrote down in `colours.toml`, if there is that file, followed as it changes.
+    pub own_colours: Option<OwnColours>,
 }
 
 impl Snapshot {
@@ -374,8 +450,18 @@ impl Snapshot {
             && Arc::ptr_eq(&self.settings, &other.settings)
             && Arc::ptr_eq(&self.sources, &other.sources)
             && Arc::ptr_eq(&self.facts, &other.facts)
+            && Arc::ptr_eq(&self.follows, &other.follows)
             && Arc::ptr_eq(&self.notices, &other.notices)
             && self.desktop_colour == other.desktop_colour
+            && self.on_battery == other.on_battery
+            && self.own_colours == other.own_colours
+            && Arc::ptr_eq(&self.kept_settings, &other.kept_settings)
+    }
+
+    /// Whether power is to be saved now: what only moves for show rests, and so does what costs
+    /// more than it needs to.
+    pub fn saves_power(&self) -> bool {
+        self.settings.desk.save_power && self.on_battery
     }
 
     /// Whether a song is liked, here or on the server that it is from.

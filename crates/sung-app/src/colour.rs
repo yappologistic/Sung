@@ -1,7 +1,7 @@
 //! Where the colour of buttons and bars comes from.
 
 use rune::{Color, El, col, icon, row};
-use sung_assets::{DISC, MINI};
+use sung_assets::{DISC, FILE, MINI};
 use sung_model::{Colour, Command, Setting};
 use sung_theme::hct::Rgb;
 use sung_theme::{ACCENTS, Theme, metrics, shape, space, type_scale};
@@ -9,16 +9,43 @@ use sung_ui::{paragraph, swatch};
 
 use crate::App;
 use crate::parts::picture;
+use crate::picking;
 use crate::settings::{Entry, row_key};
 
 /// The colour in effect, if there is one, and whether the person chose it. `cover` is that of the
-/// song that is on.
-pub(crate) fn source(app: &App, cover: Option<Rgb>) -> Option<(Rgb, bool)> {
+/// song that is on, and what is written down differs between a `dark` window and a light one.
+pub(crate) fn source(app: &App, cover: Option<Rgb>, dark: bool) -> Option<(Rgb, bool)> {
     match app.now.settings.colour {
         Colour::Plain => None,
         Colour::Cover => cover.map(|cover| (cover, false)),
         Colour::Own(rgb) => Some((Rgb::from_u32(rgb), true)),
         Colour::Desktop => app.now.desktop_colour.map(|rgb| (Rgb::from_u32(rgb), true)),
+        Colour::File => {
+            let own = app.now.own_colours.as_ref()?;
+            own.shades(dark)
+                .accent
+                .map(|rgb| (Rgb::from_u32(rgb), true))
+        }
+    }
+}
+
+/// `theme` in the colour in effect.
+pub(crate) fn wear(app: &App, theme: &Theme, cover: Option<Rgb>) -> Theme {
+    let written = app
+        .now
+        .own_colours
+        .filter(|_| app.now.settings.colour == Colour::File);
+    let theme = written.map_or(*theme, |own| {
+        let shades = own.shades(theme.dark);
+        theme.with_own(
+            shades.surface.map(Rgb::from_u32),
+            shades.text.map(Rgb::from_u32),
+        )
+    });
+    match source(app, cover, theme.dark) {
+        Some((seed, true)) => theme.with_accent(seed),
+        Some((seed, false)) => theme.with_cover(seed),
+        None => theme,
     }
 }
 
@@ -28,6 +55,7 @@ fn name(colour: Colour) -> &'static str {
         Colour::Plain => "None",
         Colour::Cover => "From the cover, for play and the seek bar",
         Colour::Desktop => "From the desktop",
+        Colour::File => "From your colours.toml",
         Colour::Own(rgb) => ACCENTS
             .iter()
             .find_map(|(name, one)| (*one == rgb).then_some(*name))
@@ -35,13 +63,17 @@ fn name(colour: Colour) -> &'static str {
     }
 }
 
-/// All there is to choose from. The desktop's is offered while it has one, and one that is not in
+/// All there is to choose from. The desktop's is offered while it has one, what is written down
+/// while there is the file, and one that is not in
 /// the list, from an older Sung, for as long as it is chosen.
 fn choices(app: &App) -> Vec<Colour> {
     let now = app.now.settings.colour;
     let mut all = vec![Colour::Plain, Colour::Cover];
     if app.now.desktop_colour.is_some() || now == Colour::Desktop {
         all.push(Colour::Desktop);
+    }
+    if app.now.own_colours.is_some() || now == Colour::File {
+        all.push(Colour::File);
     }
     all.extend(ACCENTS.map(|(_, rgb)| Colour::Own(rgb)));
     if !all.contains(&now) {
@@ -84,6 +116,12 @@ fn swatches(app: &App) -> El {
                 let ink = app.now.desktop_colour.map_or(quiet, of);
                 ("desktop".to_owned(), ink, Some(glyph(&MINI, ink.1)))
             }
+            Colour::File => {
+                let own = app.now.own_colours;
+                let accent = own.and_then(|own| own.shades(t.dark).accent);
+                let ink = accent.map_or(quiet, of);
+                ("file".to_owned(), ink, Some(glyph(&FILE, ink.1)))
+            }
             Colour::Own(rgb) => (format!("{rgb:06x}"), of(rgb), None),
         };
         let key = format!("colour {key}");
@@ -100,6 +138,7 @@ fn swatches(app: &App) -> El {
         .label("Colour")
         .focus_group()
         .children(discs)
+        .child(picking::button(t))
 }
 
 /// The line in Settings.
@@ -117,4 +156,5 @@ pub(crate) fn setting(app: &App) -> Entry {
         Some(now),
         sung_ui::setting_over(t, "Colour", None, body).key(row_key("Colour")),
     )
+    .with(&["Any colour"])
 }

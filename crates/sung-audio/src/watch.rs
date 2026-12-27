@@ -29,7 +29,7 @@ use pipewire::spa::utils::Id;
 use pipewire::spa::utils::dict::DictRef;
 use pipewire::types::ObjectType;
 
-use crate::plugs::{Plugs, Pulled};
+use crate::plugs::{Ends, Plugs, Pulled};
 
 /// The kinds of nodes that sound can go to.
 const OUTPUTS: [&str; 2] = ["Audio/Sink", "Audio/Duplex"];
@@ -49,6 +49,17 @@ pub enum Change {
         /// Whether it was the system's choice.
         system: bool,
     },
+    /// Sound goes somewhere else.
+    Route(Route),
+}
+
+/// Where sound goes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Route {
+    /// The [`Device::id`](crate::Device::id) of the output the system chose.
+    pub system: Option<Arc<str>>,
+    /// Those of the outputs that are heard in headphones now, as far as they say so.
+    pub ears: Vec<Arc<str>>,
 }
 
 /// Watches until it is dropped.
@@ -137,6 +148,8 @@ fn watch(
 struct Follower<F> {
     changed: Rc<F>,
     plugs: Rc<RefCell<Plugs>>,
+    /// What was last told.
+    ends: Rc<RefCell<Ends>>,
     /// The cards and the system's choice, each behind its listener, which has to go first. They
     /// are kept because they fall silent when dropped, and each goes with its object.
     heard: RefCell<HashMap<u32, Box<dyn Any>>>,
@@ -150,8 +163,11 @@ impl<F: Fn(Change) + 'static> Follower<F> {
             ObjectType::Node if class.is_some_and(|class| OUTPUTS.contains(&class)) => {
                 let name = prop(*NODE_NAME).unwrap_or_default();
                 let card = prop(*DEVICE_ID).and_then(|id| id.parse().ok());
-                self.plugs.borrow_mut().sink_came(object.id, name, card);
+                let part = prop("card.profile.device").and_then(|part| part.parse().ok());
+                let mut plugs = self.plugs.borrow_mut();
+                plugs.sink_came(object.id, name, card, part);
                 (self.changed)(Change::Outputs);
+                tell_ends(&*self.changed, &plugs, &self.ends);
             }
             ObjectType::Device if class == Some("Audio/Device") => {
                 if let Ok(card) = registry.bind::<Device, _>(object) {
@@ -173,6 +189,7 @@ impl<F: Fn(Change) + 'static> Follower<F> {
 
     fn listen_to_card(&self, id: u32, card: &Device) -> DeviceListener {
         let (plugs, changed) = (Rc::clone(&self.plugs), Rc::clone(&self.changed));
+        let ends = Rc::clone(&self.ends);
         card.add_listener_local()
             .param(move |_, kind, _, _, pod| {
                 let route = pod.filter(|_| kind == ParamType::Route).and_then(route);
@@ -181,19 +198,22 @@ impl<F: Fn(Change) + 'static> Follower<F> {
                     for pulled in pulled {
                         tell(&*changed, pulled);
                     }
+                    tell_ends(&*changed, &plugs.borrow(), &ends);
                 }
             })
             .register()
     }
 
     fn listen_to_choice(&self, choice: &Metadata) -> MetadataListener {
-        let plugs = Rc::clone(&self.plugs);
+        let (plugs, changed) = (Rc::clone(&self.plugs), Rc::clone(&self.changed));
+        let ends = Rc::clone(&self.ends);
         choice
             .add_listener_local()
             .property(move |_, key, _, value| {
                 // Without a key everything was taken back.
                 if key.is_none_or(|key| key == "default.audio.sink") {
                     plugs.borrow_mut().system_uses(value.and_then(named));
+                    tell_ends(&*changed, &plugs.borrow(), &ends);
                 }
                 0
             })
@@ -207,15 +227,31 @@ impl<F: Fn(Change) + 'static> Follower<F> {
             tell(&*self.changed, pulled);
             (self.changed)(Change::Outputs);
         }
+        tell_ends(&*self.changed, &self.plugs.borrow(), &self.ends);
     }
 }
 
 fn tell(changed: &impl Fn(Change), Pulled { sink, system }: Pulled) {
-    let id = cpal::DeviceId::new(cpal::HostId::PipeWire, &sink);
-    changed(Change::Pulled {
-        id: id.to_string().into(),
-        system,
-    });
+    let id = id_of(&sink);
+    changed(Change::Pulled { id, system });
+}
+
+/// Says where sound goes, if that is another place than before.
+fn tell_ends(changed: &impl Fn(Change), plugs: &Plugs, before: &RefCell<Ends>) {
+    let now = plugs.ends();
+    if *before.borrow() != now {
+        changed(Change::Route(Route {
+            system: now.system.as_deref().map(id_of),
+            ears: now.ears.iter().map(|sink| id_of(sink)).collect(),
+        }));
+        *before.borrow_mut() = now;
+    }
+}
+
+/// The name cpal has for a sink.
+fn id_of(sink: &str) -> Arc<str> {
+    let id = cpal::DeviceId::new(cpal::HostId::PipeWire, sink);
+    id.to_string().into()
 }
 
 /// The part of the card and the name out of a route, if it is one for sound that goes out.
@@ -268,6 +304,7 @@ fn follow(
     let follower = Rc::new(Follower {
         changed: Rc::clone(changed),
         plugs: Rc::default(),
+        ends: Rc::default(),
         heard: RefCell::default(),
     });
     let _objects = registry

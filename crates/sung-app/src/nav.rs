@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use sung_model::{Collection, CollectionId, PageRequest, Source, View};
+use sung_model::{Collection, CollectionId, Explore, PageRequest, Source, View};
 
-/// The three places the navigation goes to. Each keeps its own way back.
+/// The four places the navigation goes to. Each keeps its own way back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Destination {
     /// What to play now.
@@ -14,11 +14,13 @@ pub enum Destination {
     Search,
     /// What is kept.
     Library,
+    /// What there is to be found, the same for everybody.
+    Discover,
 }
 
 impl Destination {
     /// All of them, in order.
-    pub const ALL: [Self; 3] = [Self::Home, Self::Search, Self::Library];
+    pub const ALL: [Self; 4] = [Self::Home, Self::Search, Self::Library, Self::Discover];
 
     /// Its name.
     pub fn name(self) -> &'static str {
@@ -26,6 +28,7 @@ impl Destination {
             Self::Home => "Home",
             Self::Search => "Search",
             Self::Library => "Library",
+            Self::Discover => "Discover",
         }
     }
 }
@@ -51,20 +54,43 @@ pub enum Page {
         /// Which part.
         view: View,
     },
+    /// A part of what there is to discover.
+    Explore {
+        /// Which.
+        what: Explore,
+        /// Its heading.
+        title: Arc<str>,
+    },
+    /// The artists and podcasts that are followed.
+    Following,
     /// What was listened to.
     Statistics,
     /// The queues that were put away.
     Sessions,
+    /// How the music sounds.
+    Sound,
     /// Settings.
     Settings,
 }
 
 impl Page {
+    /// Whether it is Settings, or a page that a row of Settings opens.
+    pub fn is_of_settings(&self) -> bool {
+        matches!(self, Self::Settings | Self::Sound)
+    }
+
     /// What has to be loaded for it.
     pub fn request(&self) -> Option<PageRequest> {
         match self {
             Self::Root(Destination::Home) => Some(PageRequest::Home),
-            Self::Root(_) | Self::Statistics | Self::Sessions | Self::Settings => None,
+            Self::Root(Destination::Discover) => Some(PageRequest::Explore(Explore::Front)),
+            Self::Explore { what, .. } => Some(PageRequest::Explore(what.clone())),
+            Self::Root(_)
+            | Self::Statistics
+            | Self::Following
+            | Self::Sessions
+            | Self::Sound
+            | Self::Settings => None,
             Self::Shelf { from, .. } => Some(from.clone()),
             Self::Collection(id) => Some(PageRequest::Collection(id.clone())),
             Self::Source { source, view } => Some(PageRequest::Browse {
@@ -143,22 +169,27 @@ impl Visit {
 /// longer than this forgets the first of them.
 const DEPTH: usize = 32;
 
-/// The three ways back.
+/// The four ways back.
 #[derive(Clone, Debug)]
 pub struct Nav {
     at: Destination,
-    stacks: [Vec<Visit>; 3],
+    stacks: [Vec<Visit>; 4],
     next: u64,
 }
 
 impl Default for Nav {
     fn default() -> Self {
         let root = |at: Destination, number| vec![Visit::new(Page::Root(at), number)];
-        let [home, search, library] = Destination::ALL;
+        let [home, search, library, discover] = Destination::ALL;
         Self {
             at: Destination::Home,
-            stacks: [root(home, 0), root(search, 1), root(library, 2)],
-            next: 3,
+            stacks: [
+                root(home, 0),
+                root(search, 1),
+                root(library, 2),
+                root(discover, 3),
+            ],
+            next: 4,
         }
     }
 }
@@ -170,20 +201,22 @@ impl Nav {
     }
 
     fn stack(&self) -> &Vec<Visit> {
-        let [home, search, library] = &self.stacks;
+        let [home, search, library, discover] = &self.stacks;
         match self.at {
             Destination::Home => home,
             Destination::Search => search,
             Destination::Library => library,
+            Destination::Discover => discover,
         }
     }
 
     fn stack_mut(&mut self) -> &mut Vec<Visit> {
-        let [home, search, library] = &mut self.stacks;
+        let [home, search, library, discover] = &mut self.stacks;
         match self.at {
             Destination::Home => home,
             Destination::Search => search,
             Destination::Library => library,
+            Destination::Discover => discover,
         }
     }
 
@@ -322,7 +355,7 @@ impl Nav {
     /// and whether anything changed. Settings belong to no destination, so they are not what is
     /// found on coming back. `flies` is that of [`Self::back`].
     pub fn go(&mut self, to: Destination, flies: bool) -> (Option<Visit>, bool) {
-        if self.at != to && *self.page() == Page::Settings {
+        while self.at != to && self.page().is_of_settings() {
             self.stack_mut().pop();
         }
         let changed = if self.at == to {

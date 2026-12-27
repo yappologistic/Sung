@@ -22,11 +22,20 @@ pub(crate) struct Pulled {
     pub(crate) system: bool,
 }
 
+/// Where sound goes: which output the system chose, and which are at somebody's ears.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Ends {
+    pub(crate) system: Option<String>,
+    /// In the order of their names.
+    pub(crate) ears: Vec<String>,
+}
+
 #[derive(Debug)]
 struct Sink {
     name: String,
-    /// The number of its card, if it has one.
+    /// The number of its card, if it has one, and the part of it.
     card: Option<u32>,
+    part: Option<i32>,
 }
 
 /// The sinks, the cards and the system's choice. As large as the computer has outputs.
@@ -39,9 +48,28 @@ pub(crate) struct Plugs {
 }
 
 impl Plugs {
-    pub(crate) fn sink_came(&mut self, id: u32, name: &str, card: Option<u32>) {
+    pub(crate) fn sink_came(&mut self, id: u32, name: &str, card: Option<u32>, part: Option<i32>) {
         let name = name.to_owned();
-        self.sinks.insert(id, Sink { name, card });
+        self.sinks.insert(id, Sink { name, card, part });
+    }
+
+    /// Where sound goes now.
+    pub(crate) fn ends(&self) -> Ends {
+        let at_ears = |sink: &&Sink| {
+            let mut routes = self.routes.iter();
+            routes.any(|((card, part), route)| {
+                sink.card == Some(*card)
+                    && sink.part.is_none_or(|own| own == *part)
+                    && at_ears(route)
+            })
+        };
+        let ears = self.sinks.values().filter(at_ears);
+        let mut ears: Vec<_> = ears.map(|sink| sink.name.clone()).collect();
+        ears.sort();
+        Ends {
+            system: self.system.clone(),
+            ears,
+        }
     }
 
     /// Something went. `None` if it was no sink.
@@ -60,10 +88,6 @@ impl Plugs {
     /// headphones until then.
     pub(crate) fn routed(&mut self, card: u32, part: i32, route: &str) -> Vec<Pulled> {
         let before = self.routes.insert((card, part), route.to_owned());
-        let at_ears = |route: &str| {
-            let route = route.to_lowercase();
-            EARS.iter().any(|name| route.contains(name))
-        };
         if !before.is_some_and(|before| before != route && at_ears(&before)) || at_ears(route) {
             return Vec::new();
         }
@@ -78,6 +102,12 @@ impl Plugs {
     }
 }
 
+/// Whether a route with this name ends there.
+fn at_ears(route: &str) -> bool {
+    let route = route.to_lowercase();
+    EARS.iter().any(|name| route.contains(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -86,8 +116,8 @@ mod tests {
 
     fn laptop() -> Plugs {
         let mut plugs = Plugs::default();
-        plugs.sink_came(52, "built-in", Some(CARD));
-        plugs.sink_came(71, "headset", Some(64));
+        plugs.sink_came(52, "built-in", Some(CARD), Some(3));
+        plugs.sink_came(71, "headset", Some(64), None);
         plugs.system_uses(Some("built-in".to_owned()));
         assert_eq!(plugs.routed(CARD, 3, "analog-output-speaker"), []);
         plugs
@@ -124,12 +154,30 @@ mod tests {
         assert_eq!(plugs.gone(99), None);
         assert_eq!(plugs.gone(71), Some(pulled("headset", false)));
         assert_eq!(plugs.gone(71), None);
-        plugs.sink_came(80, "headset", Some(64));
+        plugs.sink_came(80, "headset", Some(64), None);
         plugs.system_uses(Some("headset".to_owned()));
         assert_eq!(plugs.gone(80), Some(pulled("headset", true)));
         // Its card went, so what it said before counts no more when the number is used again.
         plugs.routed(CARD, 3, "[Out] Headphones");
         plugs.gone(CARD);
         assert_eq!(plugs.routed(CARD, 3, "[Out] Speaker"), []);
+    }
+
+    #[test]
+    fn headphones_are_known_where_they_are() {
+        let mut plugs = laptop();
+        let ends = |plugs: &Plugs| (plugs.ends().system.unwrap_or_default(), plugs.ends().ears);
+        assert_eq!(ends(&plugs), ("built-in".into(), vec![]));
+        // Another part of the same card, such as the screen's loudspeakers.
+        plugs.sink_came(53, "screen", Some(CARD), Some(7));
+        plugs.routed(CARD, 3, "analog-output-headphones");
+        assert_eq!(ends(&plugs), ("built-in".into(), vec!["built-in".into()]));
+        plugs.routed(64, 1, "headset-output");
+        plugs.system_uses(Some("headset".to_owned()));
+        let both = vec!["built-in".into(), "headset".into()];
+        assert_eq!(ends(&plugs), ("headset".into(), both));
+        plugs.routed(CARD, 3, "analog-output-speaker");
+        plugs.gone(71);
+        assert_eq!(ends(&plugs), ("headset".into(), vec![]));
     }
 }

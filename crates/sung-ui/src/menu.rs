@@ -4,6 +4,9 @@ use rune::{Color, El, HasPopup, ScrollFade, ScrollSpec, col, el, icon, row, text
 use sung_assets::{CHEVRON, Glyph};
 use sung_theme::{metrics, shape, space, state, type_scale};
 
+use crate::focus::told;
+use crate::weight::weighed;
+
 /// One line of a menu.
 #[expect(
     clippy::struct_excessive_bools,
@@ -96,6 +99,8 @@ pub struct Inks {
     pub press: Color,
     /// Under the choice in force, and what stands on it.
     pub chosen: (Color, Color),
+    /// See [`Theme::shows_focus`](sung_theme::Theme::shows_focus).
+    pub shows_focus: bool,
 }
 
 /// The space around the lines, which makes the corners of a line and of the menu one pair.
@@ -199,7 +204,7 @@ pub fn menu(
             })
             .child(
                 text(&item.label)
-                    .font(type_scale::BODY_LARGE)
+                    .font(weighed(type_scale::BODY_LARGE))
                     .color(shade(full))
                     .truncate()
                     .grow(1.0),
@@ -218,7 +223,7 @@ pub fn menu(
         if let Some(now) = item.now {
             line = line.child(
                 text(now)
-                    .font(type_scale::LABEL_LARGE)
+                    .font(weighed(type_scale::LABEL_LARGE))
                     .color(shade(quiet))
                     .a11y_hidden(),
             );
@@ -229,7 +234,7 @@ pub fn menu(
                 .has_popup(HasPopup::Menu)
                 .child(icon(arrow, metrics::GLYPH_SMALL).color(shade(quiet)));
         }
-        list = list.child(line);
+        list = list.child(told(inks.shows_focus, line));
     }
     col()
         .w_full()

@@ -13,7 +13,7 @@ use rusty_glass::Group;
 use sung_assets::{CLOSE, PLAY_NEXT, PLUS, QUEUE, REMOVE};
 use sung_model::{Command, Edit, Track, TrackId};
 use sung_theme::{metrics, motion, space, type_scale};
-use sung_ui::IconButton;
+use sung_ui::{IconButton, weighed};
 
 use crate::App;
 use crate::app::{Face, Overlay, Side, Tab};
@@ -96,6 +96,11 @@ impl App {
     pub(crate) fn is_chosen(&self, of: &Of, row: u64) -> bool {
         let chosen = self.chosen.as_ref();
         chosen.is_some_and(|chosen| chosen.of == *of && chosen.rows.contains(&row))
+    }
+
+    /// How many rows are chosen.
+    pub(crate) fn chosen_count(&self) -> usize {
+        self.chosen.as_ref().map_or(0, |chosen| chosen.rows.len())
     }
 
     /// A press on a row. Returns whether it was about choosing, and not about playing.
@@ -250,7 +255,7 @@ impl App {
     }
 
     /// The songs chosen, in the order they are shown.
-    fn chosen_songs(&self) -> Vec<Arc<Track>> {
+    pub(crate) fn chosen_songs(&self) -> Vec<Arc<Track>> {
         let Some(chosen) = &self.chosen else {
             return Vec::new();
         };
@@ -430,6 +435,14 @@ impl App {
             }
             Page::Root(Destination::Library) => of(&self.beside()?),
             Page::Collection(id) if id.kind != CollectionKind::Artist => of(id),
+            Page::Source { source, view } => {
+                let (source, view) = (*source, *view);
+                let list = List::Page(PageRequest::Browse { source, view });
+                if !crate::arranging::can(&list) {
+                    return None;
+                }
+                list
+            }
             _ => return None,
         };
         Some(Of::List(list))
@@ -503,7 +516,7 @@ pub(crate) fn piece(app: &App, group: &mut Group) -> Option<El> {
     let says = text(shown)
         .key(format!("chosen {says}"))
         .label(says)
-        .font(type_scale::tabular(type_scale::LABEL_LARGE))
+        .font(weighed(type_scale::tabular(type_scale::LABEL_LARGE)))
         .color(t.on_surface)
         .absolute(0.0, 0.0)
         .w(count)

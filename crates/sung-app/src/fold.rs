@@ -48,7 +48,7 @@ pub struct Fold {
     parts: &'static [Part],
     /// The width of the title and artist.
     pub title: f32,
-    /// The width of the seek slider without its times. 0 when it is not there.
+    /// The width of the seek slider with its two times. 0 when it is not there.
     pub seek: f32,
 }
 
@@ -97,7 +97,7 @@ pub fn fold(width: f32) -> Fold {
     let mut rest = room - title;
     if parts.contains(&Part::Seek) {
         let grown = rest.min(metrics::SEEK_MOST - metrics::SEEK_LEAST);
-        seek = metrics::SEEK_LEAST + grown - 2.0 * metrics::SEEK_TIME;
+        seek = metrics::SEEK_LEAST + grown;
         rest -= grown;
     }
     Fold {

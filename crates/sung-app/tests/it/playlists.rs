@@ -358,6 +358,7 @@ fn a_smart_playlist_is_made_of_what_was_typed() {
         rig.typed("Old rain");
         rig.click("rule Title");
         rig.typed("rain");
+        rig.reach("rule FromYear");
         rig.click("rule FromYear");
         rig.typed("19");
         rig.wait(0.3);
@@ -370,6 +371,7 @@ fn a_smart_playlist_is_made_of_what_was_typed() {
         // It may still become a year.
         assert!(rig.says("Four digits, as in 1994"));
         assert_eq!(alerts(&mut rig), 0);
+        rig.reach("rule Album");
         rig.click("rule Album");
         rig.wait(0.3);
         assert_eq!(alerts(&mut rig), 1);
@@ -377,8 +379,10 @@ fn a_smart_playlist_is_made_of_what_was_typed() {
         rig.wait(0.3);
         assert!(rig.has("dialog"), "19 is no year");
         assert!(rig.says("Four digits, as in 1994"));
+        rig.reach("rule FromYear");
         rig.click("rule FromYear");
         rig.typed("94");
+        rig.reach("rule Longest");
         rig.click("rule Longest");
         rig.typed("3:30");
         rig.wait(0.3);

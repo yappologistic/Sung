@@ -22,6 +22,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+use rustix::pipe::fcntl_setpipe_size;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
 pub use again::begin_again;
@@ -57,6 +58,7 @@ pub struct Program {
     command: Command,
     name: String,
     wants_input: bool,
+    room: Option<usize>,
     most: Option<Duration>,
 }
 
@@ -73,6 +75,7 @@ impl Program {
             command: Command::new(program),
             name,
             wants_input: false,
+            room: None,
             most: None,
         }
     }
@@ -103,6 +106,14 @@ impl Program {
     #[must_use]
     pub fn with_input(mut self) -> Self {
         self.wants_input = true;
+        self
+    }
+
+    /// Lets it write this many bytes before somebody has to read them, in place of the 64 KiB there
+    /// are otherwise. The system may give less, and up to 1 MiB to anybody.
+    #[must_use]
+    pub fn with_room(mut self, bytes: usize) -> Self {
+        self.room = Some(bytes);
         self
     }
 
@@ -139,6 +150,10 @@ impl Program {
             })?;
         let (input, output, errors) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take());
+        if let Some((output, room)) = output.as_ref().zip(self.room) {
+            // Refused where a person has very many pipes open. Then it waits more often.
+            let _ = fcntl_setpipe_size(output, room);
+        }
         // From here on dropping `running` cleans up.
         let mut running = Running {
             group: Arc::new(Mutex::new(Group { child, ended: None })),

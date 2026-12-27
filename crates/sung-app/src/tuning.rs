@@ -6,11 +6,12 @@ use std::time::Instant;
 use rune::{Drag, El, HasPopup, Tx, col, text};
 use sung_model::{Command, Repeat, Setting, Sleep, SleepAfter, Status, Track};
 use sung_theme::{metrics, shape, space, type_scale};
-use sung_ui::{Button, Item, Look, Slider, dialog, paragraph, segmented, switch};
+use sung_ui::{Button, Item, Look, Slider, dialog, paragraph, segmented, switch, weighed};
 
 use crate::App;
 use crate::app::Overlay;
 use crate::dial::Dial;
+use crate::overlays::Act;
 use crate::settings::{Entry, choice, entry, toggle};
 use crate::verses;
 
@@ -54,7 +55,7 @@ impl Default for Tuning {
 }
 
 /// A speed in percent as people say it: 1.25×.
-fn speed_words(percent: f32) -> String {
+pub(crate) fn speed_words(percent: f32) -> String {
     let words = format!("{:.2}", percent / 100.0);
     let words = words.trim_end_matches('0').trim_end_matches('.');
     format!("{words}×")
@@ -161,6 +162,12 @@ pub(crate) fn sleep_lines(app: &App) -> Vec<(Item, Command)> {
     lines
 }
 
+/// The line for any other time.
+pub(crate) fn other_time() -> (Item, Act) {
+    let item = Item::bare("sleep other", "Another time").leads();
+    (item, Act::Rest)
+}
+
 /// The dialog with the slider.
 pub(crate) fn dial(app: &App, tune: &Tune) -> El {
     let t = &app.theme();
@@ -204,7 +211,7 @@ pub(crate) fn dial(app: &App, tune: &Tune) -> El {
             app.tune(&given, value, tx);
         });
     let reading = text(said)
-        .font(type_scale::tabular(type_scale::HEADLINE_MEDIUM))
+        .font(weighed(type_scale::tabular(type_scale::HEADLINE_MEDIUM)))
         .color(t.on_surface)
         .align(rune::Align::Center)
         .w_full()
@@ -235,6 +242,7 @@ pub(crate) fn dial(app: &App, tune: &Tune) -> El {
             body.child(reading)
                 .child(slider)
                 .child(quick.mt(space::S))
+                .child(crate::sounds::edits(app))
                 .child(
                     in_dialog(app, switch(t, "keep pitch", "Keep the pitch", None, keep)).on_press(
                         move |app: &mut App| {
@@ -387,7 +395,7 @@ impl App {
                     | Overlay::Verses { .. }
                     | Overlay::FindLine(_)
             )
-        );
+        ) || matches!(&self.overlay, Some(Overlay::Finds(asks)) if asks.is_of_song());
         if other && about {
             self.overlay = None;
         }

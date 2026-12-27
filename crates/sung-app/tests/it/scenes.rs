@@ -2,7 +2,10 @@
 
 use rune::{Key, KeyEvent, Mods, Runtime};
 use sung_app::{App, Bell};
-use sung_model::{Colour, Layout, Setting, Settings, Snapshot};
+use sung_model::{
+    Backdrop, Colour, Column, Columns, Crossfeed, Layout, LineSpace, Loudness, Room,
+    Scene as Scenery, Season, Setting, Settings, Shape, Snapshot, SongEdit, Staged, Tone,
+};
 use sung_testkit::{State, snapshot};
 
 use crate::fake::Fake;
@@ -28,6 +31,8 @@ pub(crate) enum Step {
     Reach(&'static str),
     /// The desktop asks for more contrast, less movement and nothing to see through.
     Desktop,
+    /// The page asks to fill the screen, and the desktop lets it.
+    Fill,
     /// Chooses this file in the dialog of the desktop.
     File(&'static str),
     /// Waits, in seconds.
@@ -49,7 +54,7 @@ pub(crate) struct Scene {
     pub(crate) steps: &'static [Step],
 }
 
-use Step::{Click, Ctrl, File, Menu, Over, Type, Wait, Wheel};
+use Step::{Click, Ctrl, File, Fill, Menu, Over, Type, Wait, Wheel};
 
 /// The interface as large as the window has room for.
 const fn large(name: &'static str, steps: &'static [Step]) -> Scene {
@@ -70,6 +75,34 @@ const fn scene(name: &'static str, state: State, steps: &'static [Step]) -> Scen
     }
 }
 
+/// The now playing page set up in another way.
+const fn staged(name: &'static str, set: fn(&mut Settings), steps: &'static [Step]) -> Scene {
+    Scene {
+        name,
+        state: State::Playing,
+        set,
+        steps,
+    }
+}
+
+/// A picture of the person's own behind the page, as soft as that.
+pub(crate) fn picture(settings: &mut Settings, softness: u8) {
+    settings
+        .stage
+        .apply(Staged::Picture(Some("/pictures/cover:7".into())));
+    settings.stage.apply(Staged::Softness(softness));
+}
+
+/// The same with the video of the song.
+const fn screened(name: &'static str, steps: &'static [Step]) -> Scene {
+    Scene {
+        name,
+        state: State::Video,
+        set: |now| now.stage.scene = Scenery::Film,
+        steps,
+    }
+}
+
 /// What turns the covers of a page into rows.
 fn rows(page: &str) -> Setting {
     let layout = Layout {
@@ -77,6 +110,53 @@ fn rows(page: &str) -> Setting {
         ..Layout::default()
     };
     Setting::Layout(page.into(), layout)
+}
+
+/// A tone for the output that is in use in every state.
+fn tone(tone: Tone) -> Setting {
+    Setting::Sound(Shape::Tone("Speakers".into(), tone))
+}
+
+/// Everything about the sound changed.
+fn shaped(settings: &mut Settings) {
+    let own = [
+        ("Kitchen", [2, 5, 9, 4, 0, -3, -6, 0, 5, 9]),
+        (
+            "The old headphones with the long cable",
+            [0, 0, 4, 8, 4, 0, -8, -12, -4, 0],
+        ),
+    ];
+    for (name, tone) in own {
+        settings.apply(Setting::Sound(Shape::Keep(name.into(), tone)));
+    }
+    settings.apply(tone(own[1].1));
+    for shape in [
+        Shape::Crossfeed("Speakers".into(), Crossfeed::Light),
+        Shape::Edit(SongEdit::SlowedWide),
+        Shape::Room(Room::Hall),
+        Shape::Singer(true),
+        Shape::Loudness(Loudness::Loud),
+        Shape::Highest(80),
+        Shape::Facts(true),
+    ] {
+        settings.apply(Setting::Sound(shape));
+    }
+    settings.even_loudness = true;
+}
+
+const REACH_SOUND: Step = Step::Reach("set Sound");
+const OPEN_SOUND: Step = Click(&["set Sound"]);
+const SOUND: &[Step] = &[SETTINGS, REACH_SOUND, OPEN_SOUND];
+
+/// Gives a list these columns beside those it has by itself.
+fn columns(list: &str, more: &[Column]) -> Setting {
+    let usual = Columns::default();
+    let more = more.iter().filter(|one| !usual.has(**one));
+    let layout = Layout {
+        columns: more.fold(usual, |columns, one| columns.turned(*one)),
+        ..Layout::default()
+    };
+    Setting::Layout(list.into(), layout)
 }
 
 const FULL: Step = Step::Press(Press::Full);
@@ -93,12 +173,131 @@ const CIDER: Step = Click(&["settings Cider"]);
 const LISTENS: Step = Click(&["settings Listens"]);
 const FOLDERS: Step = Click(&["settings folders"]);
 const LIBRARY: Step = Ctrl('3');
+/// In the library the albums are the third of its lists.
+const ALBUMS: Step = Click(&["library tabs/2"]);
+const INSIDE: Step = Click(&["menu inside"]);
+/// Opens the rail, or a folder where there is none.
+const RAIL: Step = Click(&["rail menu", "folder 1"]);
 /// The menu of the library, in whichever pane that is.
 const MORE: Step = Click(&["library more", "list more"]);
+/// A podcast that is followed, on Home.
+const PODCAST: &str = "home New episodes OnlinePlaylist MPSPPLshow0";
 /// A song whose file is gone.
 const GONE: &str = "song local_youtube:song2";
 
+/// Words that move in every way they can.
+const ALIVE: fn(&mut Settings) = |settings| {
+    let looks = &mut settings.finds.looks;
+    (looks.follow, looks.light, looks.rise) = (true, true, true);
+    looks.voices = true;
+};
+
 pub(crate) const SCENES: &[Scene] = &[
+    staged("records", |now| now.stage.scene = Scenery::Records, &[FULL]),
+    staged(
+        "records-browsed",
+        |now| now.stage.scene = Scenery::Records,
+        &[FULL, TAB, Wait(1.0)],
+    ),
+    staged(
+        "records-queue",
+        |now| now.stage.scene = Scenery::Records,
+        &[FULL, Click(&["faces/2"])],
+    ),
+    staged("words", |now| now.stage.scene = Scenery::Words, &[FULL]),
+    Scene {
+        name: "words-by-word",
+        state: State::WordByWord,
+        set: |settings| {
+            settings.stage.scene = Scenery::Words;
+            settings.finds.looks.by_word = true;
+        },
+        steps: &[FULL],
+    },
+    staged("horizon", |now| now.stage.scene = Scenery::Horizon, &[FULL]),
+    staged(
+        "horizon-lyrics",
+        |now| now.stage.scene = Scenery::Horizon,
+        &[FULL, Click(&["faces/1"])],
+    ),
+    staged("wide", |now| now.stage.scene = Scenery::Wide, &[FULL]),
+    staged(
+        "wide-lyrics",
+        |now| now.stage.scene = Scenery::Wide,
+        &[FULL, Click(&["faces/1"])],
+    ),
+    screened("video", &[FULL]),
+    screened("video-lyrics", &[FULL, Click(&["faces/1"])]),
+    screened("video-filled", &[FULL, Fill]),
+    screened("video-resting", &[FULL, Fill, Wait(4.0)]),
+    screened(
+        "video-stages",
+        &[FULL, Click(&["page stages", "playing more"])],
+    ),
+    screened(
+        "video-actions",
+        &[Step::Press(Press::Actions), Type("watch")],
+    ),
+    staged("filled", |_| {}, &[FULL, Fill]),
+    staged(
+        "resting",
+        |now| now.stage.scene = Scenery::Records,
+        &[FULL, Fill, Wait(4.0)],
+    ),
+    staged("drift", |now| now.stage.backdrop = Backdrop::Drift, &[FULL]),
+    staged(
+        "behind",
+        |now| (now.stage.backdrop, now.stage.everywhere) = (Backdrop::Drift, true),
+        &[],
+    ),
+    staged(
+        "behind-album",
+        |now| {
+            (now.stage.backdrop, now.stage.everywhere) = (Backdrop::Cover, true);
+            now.stage.strength = 100;
+        },
+        &[
+            Ctrl('3'),
+            Click(&["library tabs/2"]),
+            Click(&["albums Album"]),
+            Ctrl('y'),
+        ],
+    ),
+    staged(
+        "vivid",
+        |now| (now.stage.backdrop, now.stage.strength) = (Backdrop::Cover, 100),
+        &[FULL],
+    ),
+    staged("picture", |now| picture(now, 0), &[FULL]),
+    staged("picture-soft", |now| picture(now, 60), &[FULL, Wait(1.0)]),
+    staged(
+        "settings-picture",
+        |now| picture(now, 60),
+        &[Ctrl(','), Ctrl('f'), Type("backdrop")],
+    ),
+    staged("soft", |now| now.stage.backdrop = Backdrop::Cover, &[FULL]),
+    staged(
+        "black",
+        |now| (now.stage.scene, now.stage.backdrop) = (Scenery::Records, Backdrop::Black),
+        &[FULL],
+    ),
+    staged("snow", |now| now.stage.season = Season::Snow, &[]),
+    staged("petals", |now| now.stage.season = Season::Petals, &[FULL]),
+    staged(
+        "leaves",
+        |now| (now.stage.season, now.stage.scene) = (Season::Leaves, Scenery::Records),
+        &[FULL],
+    ),
+    staged(
+        "fireflies",
+        |now| (now.stage.season, now.stage.scene) = (Season::Fireflies, Scenery::Words),
+        &[FULL],
+    ),
+    staged(
+        "stages",
+        |_| {},
+        &[FULL, Click(&["page stages", "playing more"])],
+    ),
     scene("home", State::Playing, &[]),
     scene("home-paused", State::Paused, &[]),
     scene("home-idle", State::Idle, &[]),
@@ -111,6 +310,85 @@ pub(crate) const SCENES: &[Scene] = &[
     scene("home-end", State::Playing, &[Wheel(4000.0)]),
     scene("home-focus", State::Playing, &[TAB, TAB, TAB, TAB, TAB]),
     scene("cover-hover", State::Playing, &[Over("tile")]),
+    scene("discover", State::Playing, &[Ctrl('4')]),
+    scene(
+        "discover-charts",
+        State::Playing,
+        &[Ctrl('4'), Step::Reach("charts country")],
+    ),
+    scene(
+        "discover-country",
+        State::Playing,
+        &[
+            Ctrl('4'),
+            Step::Reach("charts country"),
+            Click(&["charts country"]),
+        ],
+    ),
+    scene("discover-end", State::Playing, &[Ctrl('4'), Wheel(4000.0)]),
+    scene("discover-loading", State::Loading, &[Ctrl('4')]),
+    scene("discover-offline", State::Offline, &[Ctrl('4')]),
+    scene(
+        "discover-mood",
+        State::Playing,
+        &[Ctrl('4'), Click(&["mood mood0"])],
+    ),
+    scene(
+        "discover-albums",
+        State::Playing,
+        &[Ctrl('4'), Click(&["New albums and singles all"])],
+    ),
+    scene(
+        "discover-videos",
+        State::Playing,
+        &[
+            Ctrl('4'),
+            Step::Reach("New videos all"),
+            Click(&["New videos all"]),
+        ],
+    ),
+    scene(
+        "podcasts",
+        State::Playing,
+        &[
+            Ctrl('k'),
+            Type("glass"),
+            Click(&["search kinds/6", "search kinds/5"]),
+            Wait(1.0),
+        ],
+    ),
+    scene(
+        "podcast",
+        State::Following,
+        &[Step::Reach(PODCAST), Click(&[PODCAST])],
+    ),
+    scene(
+        "podcast-episode",
+        State::Following,
+        &[
+            Step::Reach(PODCAST),
+            Click(&[PODCAST]),
+            Step::Reach("episode 0 episode0/about"),
+            Click(&["episode 0 episode0/about"]),
+        ],
+    ),
+    scene("home-follows", State::Following, &[]),
+    scene(
+        "following",
+        State::Following,
+        &[Ctrl('3'), MORE, Click(&["following"])],
+    ),
+    scene(
+        "following-nobody",
+        State::Playing,
+        &[Ctrl('3'), MORE, Click(&["following"])],
+    ),
+    Scene {
+        name: "home-lifted",
+        state: State::Playing,
+        set: |settings| settings.finds.lift = true,
+        steps: &[Over("home Pinned Playlist"), Wait(0.6)],
+    },
     scene("search", State::Playing, &[Ctrl('k')]),
     scene(
         "results",
@@ -128,6 +406,98 @@ pub(crate) const SCENES: &[Scene] = &[
         &[Ctrl('k'), Type("glass"), Wait(1.0)],
     ),
     scene("library", State::Playing, &[Ctrl('3')]),
+    scene(
+        "inside",
+        State::Playing,
+        &[
+            LIBRARY,
+            ALBUMS,
+            Step::Reach("albums Album album3"),
+            Menu("albums Album album3"),
+            INSIDE,
+        ],
+    ),
+    scene(
+        "inside-edge",
+        State::Playing,
+        &[
+            LIBRARY,
+            ALBUMS,
+            Step::Reach("albums Album album1"),
+            Menu("albums Album album1"),
+            INSIDE,
+        ],
+    ),
+    scene(
+        "inside-long",
+        State::Playing,
+        &[
+            Step::Reach("home Mixes OnlinePlaylist mix3"),
+            Menu("home Mixes OnlinePlaylist mix3"),
+            INSIDE,
+        ],
+    ),
+    scene(
+        "inside-waiting",
+        State::Playing,
+        &[
+            LIBRARY,
+            ALBUMS,
+            Wheel(9000.0),
+            Step::Reach("albums Album album22"),
+            Menu("albums Album album22"),
+            INSIDE,
+        ],
+    ),
+    scene(
+        "inside-failed",
+        State::Offline,
+        &[
+            LIBRARY,
+            ALBUMS,
+            Step::Reach("albums Album album2"),
+            Menu("albums Album album2"),
+            INSIDE,
+        ],
+    ),
+    scene(
+        "inside-offered",
+        State::Playing,
+        &[
+            LIBRARY,
+            ALBUMS,
+            Step::Reach("albums Album album2"),
+            Over("albums Album album2"),
+            Wait(0.6),
+        ],
+    ),
+    scene("filed", State::Filed, &[Ctrl('3'), RAIL]),
+    scene("folder-menu", State::Filed, &[Ctrl('3'), Menu("folder 1")]),
+    scene(
+        "folder-group-menu",
+        State::Filed,
+        &[
+            Ctrl('3'),
+            Step::Reach("list Playlist playlist4"),
+            Menu("list Playlist playlist4"),
+        ],
+    ),
+    scene(
+        "folder-pick",
+        State::Filed,
+        &[
+            Ctrl('3'),
+            Step::Reach("list Playlist playlist4"),
+            Menu("list Playlist playlist4"),
+            Step::Reach("menu folder"),
+            Click(&["menu folder"]),
+        ],
+    ),
+    scene(
+        "folder-name",
+        State::Filed,
+        &[Ctrl('3'), Menu("folder 1"), Click(&["menu rename folder"])],
+    ),
     Scene {
         name: "albums-rows",
         state: State::Playing,
@@ -196,6 +566,39 @@ pub(crate) const SCENES: &[Scene] = &[
         "sort-menu",
         State::Playing,
         &[Ctrl('3'), Click(&["library tabs/1"]), Click(&["sort list"])],
+    ),
+    scene(
+        "columns-menu",
+        State::Playing,
+        &[
+            Ctrl('3'),
+            Click(&["library tabs/1"]),
+            Click(&["columns", "sort list"]),
+        ],
+    ),
+    Scene {
+        name: "columns",
+        state: State::Playing,
+        set: |settings| {
+            let some = [Column::Year, Column::Genre, Column::Plays, Column::Heard];
+            settings.apply(columns("Liked", &some));
+        },
+        steps: &[
+            Ctrl('3'),
+            Click(&["library tabs/1"]),
+            Click(&["column 5", "find in list"]),
+        ],
+    },
+    Scene {
+        name: "columns-all",
+        state: State::Playing,
+        set: |settings| settings.apply(columns("Liked", &Column::ALL)),
+        steps: &[Ctrl('3'), Click(&["library tabs/1"])],
+    },
+    scene(
+        "genres",
+        State::Files,
+        &[Ctrl('3'), Click(&["library tabs/4"])],
     ),
     scene(
         "finding",
@@ -291,6 +694,15 @@ pub(crate) const SCENES: &[Scene] = &[
         ],
     ),
     scene(
+        "sound-menu",
+        State::Tuned,
+        &[
+            Menu("player"),
+            Step::Reach("menu sound"),
+            Click(&["menu sound"]),
+        ],
+    ),
+    scene(
         "trim",
         State::Tuned,
         &[
@@ -379,6 +791,78 @@ pub(crate) const SCENES: &[Scene] = &[
             Step::Reach("list Playlist smart:1"),
             Menu("list Playlist smart:1"),
             Click(&["menu rules"]),
+        ],
+    ),
+    scene(
+        "rules-end",
+        State::Playing,
+        &[
+            Ctrl('3'),
+            Click(&["library more", "list more"]),
+            Click(&["menu smart"]),
+            Step::Reach("rule PlaysLeast"),
+        ],
+    ),
+    Scene {
+        name: "playing-stars",
+        state: State::Playing,
+        set: |settings| settings.desk.stars = true,
+        steps: &[FULL, Click(&["page stars"])],
+    },
+    Scene {
+        name: "explicit",
+        state: State::Playing,
+        set: |settings| settings.desk.mark_explicit = true,
+        steps: &[Ctrl('3'), Click(&["library tabs/1"]), Ctrl('l')],
+    },
+    scene(
+        "unwanted",
+        State::Playing,
+        &[
+            SETTINGS,
+            Step::Reach("show unwanted"),
+            Click(&["show unwanted"]),
+        ],
+    ),
+    scene(
+        "earlier",
+        State::Playing,
+        &[
+            SETTINGS,
+            Step::Reach("show earlier"),
+            Click(&["show earlier"]),
+        ],
+    ),
+    Scene {
+        name: "usual",
+        state: State::Playing,
+        set: |settings| settings.compact = true,
+        steps: &[
+            SETTINGS,
+            Step::Reach("usual settings"),
+            Click(&["usual settings"]),
+        ],
+    },
+    scene(
+        "proxy",
+        State::Playing,
+        &[
+            SETTINGS,
+            Step::Reach("change proxy"),
+            Click(&["change proxy"]),
+            Type("socks5://10.0.0.2"),
+        ],
+    ),
+    scene(
+        "sleep-other",
+        State::Playing,
+        &[
+            FULL,
+            Click(&["playing more"]),
+            Step::Reach("menu sleep"),
+            Click(&["menu sleep"]),
+            Click(&["sleep other"]),
+            Type("23:30"),
         ],
     ),
     scene(
@@ -516,12 +1000,22 @@ pub(crate) const SCENES: &[Scene] = &[
     scene(
         "files",
         State::Files,
-        &[LIBRARY, MORE, Click(&["menu Local"])],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu Local"),
+            Click(&["menu Local"]),
+        ],
     ),
     scene(
         "files-reading",
         State::FilesReading,
-        &[LIBRARY, MORE, Click(&["menu Local"])],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu Local"),
+            Click(&["menu Local"]),
+        ],
     ),
     scene(
         "files-folders",
@@ -529,6 +1023,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Local"),
             Click(&["menu Local"]),
             Click(&["source kinds 5/4"]),
         ],
@@ -539,6 +1034,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Local"),
             Click(&["menu Local"]),
             Click(&["source kinds 5/3"]),
         ],
@@ -549,6 +1045,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Local"),
             Click(&["menu Local"]),
             Click(&["source more"]),
         ],
@@ -559,6 +1056,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Local"),
             Click(&["menu Local"]),
             Click(&["find here"]),
             Type("glass"),
@@ -569,12 +1067,24 @@ pub(crate) const SCENES: &[Scene] = &[
     scene(
         "song-menu-gone",
         State::Files,
-        &[LIBRARY, MORE, Click(&["menu Local"]), Menu(GONE)],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu Local"),
+            Click(&["menu Local"]),
+            Step::Reach(GONE),
+            Menu(GONE),
+        ],
     ),
     scene(
         "server",
         State::Server,
-        &[LIBRARY, MORE, Click(&["menu Subsonic"])],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu Subsonic"),
+            Click(&["menu Subsonic"]),
+        ],
     ),
     scene(
         "server-albums",
@@ -582,6 +1092,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Subsonic"),
             Click(&["menu Subsonic"]),
             Click(&["source kinds 4/1"]),
         ],
@@ -592,6 +1103,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Subsonic"),
             Click(&["menu Subsonic"]),
             Click(&["source kinds 4/1"]),
             Click(&["Subsonic albums Album"]),
@@ -603,6 +1115,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Subsonic"),
             Click(&["menu Subsonic"]),
             Click(&["Subsonic Liked songs"]),
         ],
@@ -613,6 +1126,7 @@ pub(crate) const SCENES: &[Scene] = &[
         &[
             LIBRARY,
             MORE,
+            Step::Reach("menu Subsonic"),
             Click(&["menu Subsonic"]),
             Click(&["source more"]),
         ],
@@ -620,22 +1134,42 @@ pub(crate) const SCENES: &[Scene] = &[
     scene(
         "server-loading",
         State::ServerLoading,
-        &[LIBRARY, MORE, Click(&["menu Subsonic"])],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu Subsonic"),
+            Click(&["menu Subsonic"]),
+        ],
     ),
     scene(
         "server-absent",
         State::ServerAbsent,
-        &[LIBRARY, MORE, Click(&["menu Subsonic"])],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu Subsonic"),
+            Click(&["menu Subsonic"]),
+        ],
     ),
     scene(
         "cider",
         State::Cider,
-        &[LIBRARY, MORE, Click(&["menu AppleMusic"])],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu AppleMusic"),
+            Click(&["menu AppleMusic"]),
+        ],
     ),
     scene(
         "cider-absent",
         State::CiderAbsent,
-        &[LIBRARY, MORE, Click(&["menu AppleMusic"])],
+        &[
+            LIBRARY,
+            MORE,
+            Step::Reach("menu AppleMusic"),
+            Click(&["menu AppleMusic"]),
+        ],
     ),
     Scene {
         name: "ring",
@@ -681,6 +1215,25 @@ pub(crate) const SCENES: &[Scene] = &[
         ],
     },
     scene("accent", State::DesktopColour, &[]),
+    scene("own-colours", State::OwnColours, &[]),
+    scene("own-colours-page", State::OwnColours, &[FULL]),
+    Scene {
+        name: "any-colour",
+        state: State::Playing,
+        set: |settings| {
+            settings.colour = Colour::Own(0x3a_7bd5);
+            for colour in [0x7a_2f3b, 0xe0_a458, 0x2f_6b4f, 0x63_3fdb, 0x3a_7bd5] {
+                settings.stage.apply(Staged::Recent(colour));
+            }
+        },
+        steps: &[Ctrl(','), Click(&["colour any"])],
+    },
+    staged(
+        "glow",
+        |now| (now.stage.glow, now.stage.lively_wave) = (true, true),
+        &[FULL],
+    ),
+    staged("bold", |now| now.stage.bold_text = true, &[]),
     scene("accent-settings", State::Dressed, &[Ctrl(',')]),
     scene(
         "rating",
@@ -707,6 +1260,149 @@ pub(crate) const SCENES: &[Scene] = &[
     scene("lyrics", State::Playing, &[Ctrl('y')]),
     scene("lyrics-plain", State::PlainLyrics, &[Ctrl('y')]),
     scene("lyrics-none", State::NoLyrics, &[Ctrl('y')]),
+    Scene {
+        name: "artist-videos",
+        state: State::Playing,
+        set: |settings| settings.finds.plays = true,
+        steps: &[
+            Ctrl('3'),
+            Click(&["library tabs/3"]),
+            Click(&["artists Artist"]),
+            Step::Reach("Videos strip"),
+        ],
+    },
+    scene(
+        "artist-about",
+        State::Playing,
+        &[
+            Ctrl('3'),
+            Click(&["library tabs/3"]),
+            Click(&["artists Artist"]),
+            Step::Reach("about"),
+        ],
+    ),
+    scene(
+        "artist-about-all",
+        State::Playing,
+        &[
+            Ctrl('3'),
+            Click(&["library tabs/3"]),
+            Click(&["artists Artist"]),
+            Step::Reach("about"),
+            Click(&["about"]),
+        ],
+    ),
+    Scene {
+        name: "album-plays",
+        state: State::Playing,
+        set: |settings| settings.finds.plays = true,
+        steps: &[
+            Ctrl('3'),
+            Click(&["library tabs/2"]),
+            Click(&["albums Album"]),
+        ],
+    },
+    scene(
+        "album-about",
+        State::Playing,
+        &[
+            Ctrl('3'),
+            Click(&["library tabs/2"]),
+            Click(&["albums Album"]),
+            Step::Reach("about"),
+        ],
+    ),
+    scene("lyrics-by-word", State::WordByWord, &[Ctrl('y')]),
+    scene("lyrics-by-word-full", State::WordByWord, &[FULL, Ctrl('y')]),
+    Scene {
+        name: "lyrics-alive",
+        state: State::WordByWord,
+        set: ALIVE,
+        steps: &[Ctrl('y')],
+    },
+    Scene {
+        name: "lyrics-alive-full",
+        state: State::TwoVoices,
+        set: ALIVE,
+        steps: &[FULL, Ctrl('y')],
+    },
+    scene("lyrics-silenced", State::Silenced, &[Ctrl('y')]),
+    Scene {
+        name: "lyrics-letters",
+        state: State::OtherLetters,
+        set: |settings| settings.finds.looks.latin = true,
+        steps: &[Ctrl('y')],
+    },
+    Scene {
+        name: "lyrics-looks",
+        state: State::WordByWord,
+        set: |settings| {
+            let looks = &mut settings.finds.looks;
+            (looks.centred, looks.fade, looks.times) = (true, true, true);
+            looks.space = LineSpace::Wide;
+        },
+        steps: &[Ctrl('y'), Over("lyric 7")],
+    },
+    Scene {
+        name: "lyrics-voices",
+        state: State::TwoVoices,
+        set: |settings| settings.finds.looks.voices = true,
+        steps: &[Ctrl('y')],
+    },
+    Scene {
+        name: "lyrics-voices-looks",
+        state: State::TwoVoices,
+        set: |settings| {
+            settings.lyrics_poster = true;
+            let looks = &mut settings.finds.looks;
+            (looks.voices, looks.centred, looks.fade) = (true, true, true);
+        },
+        steps: &[Ctrl('y')],
+    },
+    Scene {
+        name: "lyrics-poster-by-word",
+        state: State::WordByWord,
+        set: |settings| {
+            settings.lyrics_poster = true;
+            settings.finds.looks.centred = true;
+        },
+        steps: &[FULL, Ctrl('y')],
+    },
+    scene("lyrics-line", State::Playing, &[Ctrl('y'), Menu("lyric 8")]),
+    scene(
+        "lyrics-marked",
+        State::Playing,
+        &[
+            Ctrl('y'),
+            Menu("lyric 7"),
+            Click(&["line mark"]),
+            Menu("lyric 8"),
+            Click(&["line mark"]),
+        ],
+    ),
+    scene(
+        "lyrics-others",
+        State::Playing,
+        &[
+            FULL,
+            SONG,
+            Step::Reach("menu lyrics"),
+            Click(&["menu lyrics"]),
+            Click(&["words others"]),
+        ],
+    ),
+    scene(
+        "lyrics-others-last",
+        State::Playing,
+        &[
+            FULL,
+            SONG,
+            Step::Reach("menu lyrics"),
+            Click(&["menu lyrics"]),
+            Click(&["words others"]),
+            Click(&["other 1"]),
+        ],
+    ),
     // Its place is one where nothing is sung.
     scene(
         "lyrics-pause",
@@ -796,6 +1492,40 @@ pub(crate) const SCENES: &[Scene] = &[
         steps: &[],
     },
     scene("settings", State::Playing, &[Ctrl(',')]),
+    scene("sound", State::Playing, SOUND),
+    Scene {
+        name: "sound-shaped",
+        state: State::Playing,
+        set: shaped,
+        steps: &[SETTINGS, REACH_SOUND, OPEN_SOUND, Over("tone 6")],
+    },
+    Scene {
+        name: "sound-end",
+        state: State::Mono,
+        set: shaped,
+        steps: &[SETTINGS, REACH_SOUND, OPEN_SOUND, Wheel(4000.0)],
+    },
+    scene("sound-afar", State::Cider, SOUND),
+    Scene {
+        name: "sound-told",
+        state: State::Playing,
+        set: shaped,
+        steps: &[FULL],
+    },
+    Scene {
+        name: "sound-save",
+        state: State::Playing,
+        set: |settings| settings.apply(tone([2, 5, 9, 4, 0, -3, -6, 0, 5, 9])),
+        steps: &[
+            SETTINGS,
+            REACH_SOUND,
+            OPEN_SOUND,
+            Step::Reach("tone save"),
+            Click(&["tone save"]),
+            Type("Kitchen"),
+        ],
+    },
+    large("sound-large", SOUND),
     scene(
         "arrange",
         State::Playing,
@@ -806,6 +1536,17 @@ pub(crate) const SCENES: &[Scene] = &[
         ],
     ),
     scene("settings-tuned", State::Tuned, &[Ctrl(','), Wheel(500.0)]),
+    scene(
+        "settings-desktop",
+        State::Playing,
+        &[Ctrl(','), Step::Reach("settings keys")],
+    ),
+    Scene {
+        name: "closing",
+        state: State::Playing,
+        set: |settings| settings.desk.ask_closing = true,
+        steps: &[Ctrl('q')],
+    },
     scene("settings-end", State::Private, &[Ctrl(','), Wheel(900.0)]),
     scene(
         "settings-storage",
@@ -840,6 +1581,16 @@ pub(crate) const SCENES: &[Scene] = &[
     scene("home-private", State::Private, &[]),
     scene("playing-private", State::Private, &[FULL]),
     scene("keys", State::Playing, &[Type("?")]),
+    scene(
+        "keys-listening",
+        State::Playing,
+        &[Type("?"), Click(&["key next"])],
+    ),
+    scene(
+        "keys-taken",
+        State::Playing,
+        &[Type("?"), Click(&["key next"]), Ctrl('l')],
+    ),
     scene("undo", State::Undo, &[]),
     scene("notice", State::Notice, &[]),
     scene("offer", State::Offer, &[]),
@@ -887,6 +1638,11 @@ pub(crate) fn named(runtime: &Runtime<App>, names: &[&str]) -> Option<(f32, f32)
     Some((x + w / 2.0, y + h / 2.0))
 }
 
+/// The name of a row of a pane where there is only room for the pane as a page.
+fn in_a_page(name: &str) -> String {
+    format!("page {name}")
+}
+
 /// Does one step. `frame` draws one, that many seconds after the last.
 pub(crate) fn act(runtime: &mut Runtime<App>, step: Step) -> Result<f64, String> {
     let place = |runtime: &Runtime<App>, names: &[&str]| {
@@ -904,14 +1660,14 @@ pub(crate) fn act(runtime: &mut Runtime<App>, step: Step) -> Result<f64, String>
             runtime.pointer_leave();
         }
         Menu(name) => {
-            let (x, y) = place(runtime, &[name])?;
+            let (x, y) = place(runtime, &[name, &in_a_page(name)])?;
             runtime.pointer_move(x, y);
             runtime.secondary_down(x, y);
             runtime.secondary_up(x, y);
             runtime.pointer_leave();
         }
         Over(name) => {
-            let (x, y) = place(runtime, &[name])?;
+            let (x, y) = place(runtime, &[name, &in_a_page(name)])?;
             runtime.pointer_move(x, y);
         }
         Ctrl(letter) => runtime.key(key(Key::Command(letter), true)),
@@ -921,6 +1677,10 @@ pub(crate) fn act(runtime: &mut Runtime<App>, step: Step) -> Result<f64, String>
             let mut key = key(Key::Command('p'), true);
             key.mods.shift = true;
             runtime.key(key);
+        }
+        Fill => {
+            runtime.key(key(Key::Text("f".into()), false));
+            runtime.set_full_screen(true);
         }
         Type(text) => {
             for letter in text.chars() {
@@ -955,5 +1715,6 @@ pub(crate) fn act(runtime: &mut Runtime<App>, step: Step) -> Result<f64, String>
         }
         Wait(seconds) => return Ok(seconds),
     }
-    Ok(0.6)
+    // The panes have arrived after 0.6, and in the frame after that nothing glides.
+    Ok(0.7)
 }

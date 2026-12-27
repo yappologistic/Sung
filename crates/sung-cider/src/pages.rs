@@ -43,9 +43,10 @@ pub fn page(
             }?;
             Ok(Answer { body, next: None })
         }
-        PageRequest::Home | PageRequest::Search { .. } | PageRequest::Own { .. } => {
-            Err(Trouble::Gone)
-        }
+        PageRequest::Home
+        | PageRequest::Search { .. }
+        | PageRequest::Own { .. }
+        | PageRequest::Explore(_) => Err(Trouble::Gone),
     })
 }
 
@@ -105,8 +106,8 @@ fn find(
     }
     let types = match filter {
         SearchFilter::All => "songs,albums,artists",
-        // It has no videos to look for by themselves.
-        SearchFilter::Songs | SearchFilter::Videos => "songs",
+        // It has no videos or podcasts to look for by themselves.
+        SearchFilter::Songs | SearchFilter::Videos | SearchFilter::Podcasts => "songs",
         SearchFilter::Albums => "albums",
         SearchFilter::Artists => "artists",
         SearchFilter::Playlists => "playlists",
@@ -214,6 +215,7 @@ fn album(api: &Api, id: &str, cancel: &Cancel) -> Result<PageBody, Trouble> {
         year,
         tracks: tracks.into(),
         discs: Album::on_discs(discs.into_iter()),
+        extra: Arc::default(),
     }))
 }
 
@@ -227,6 +229,7 @@ fn playlist(api: &Api, id: &str, cancel: &Cancel) -> Result<PageBody, Trouble> {
         editable: false,
         more: More::End,
         tracks: tracks(api, &path, cancel)?,
+        show: None,
     }))
 }
 
@@ -248,5 +251,6 @@ fn artist(api: &Api, id: &str, cancel: &Cancel) -> Result<PageBody, Trouble> {
         summary,
         popular: Arc::default(),
         shelves: shelf.into_iter().collect(),
+        extra: Arc::default(),
     }))
 }

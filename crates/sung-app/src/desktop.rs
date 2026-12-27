@@ -1,11 +1,13 @@
 //! The engine together with the desktop's player controls.
 
-use sung_desktop::{Board, Identity, Mpris};
-use sung_model::{Bands, Command, Frame, Snapshot};
+use std::time::Duration;
+
+use sung_desktop::{Board, Identity, Mpris, Order};
+use sung_model::{Bands, Command, Frame, Showing, Snapshot};
 use sung_state::Sight;
 use sung_ui::Fetch;
 
-use crate::Engine;
+use crate::{Bell, Engine};
 
 const IDENTITY: Identity = Identity {
     bus_name: "sung_next",
@@ -13,10 +15,20 @@ const IDENTITY: Identity = Identity {
     desktop_entry: crate::window::ID,
 };
 
-/// Has the player that is on the session bus, or on the one at `bus`, do `command`. Returns
-/// whether there is one and it did.
-pub fn pass_on(command: &Command, bus: Option<&str>) -> bool {
-    sung_desktop::pass_on(IDENTITY, bus, command)
+/// Has the player that is on the session bus, or on the one at `bus`, do it. Returns whether there
+/// is one and it did.
+pub fn pass_on(order: &Order, bus: Option<&str>) -> bool {
+    sung_desktop::pass_on(IDENTITY, bus, order)
+}
+
+/// One line of JSON about what plays, for whoever asks from outside.
+pub fn status(bus: Option<&str>) -> String {
+    sung_desktop::status(IDENTITY, bus)
+}
+
+/// Writes such a line at every change until nobody reads it any more.
+pub fn follow(bus: Option<&str>, out: &mut impl std::io::Write) -> std::io::Result<()> {
+    sung_desktop::follow(IDENTITY, bus, out)
 }
 
 /// Says in a notification of the desktop that there will be no window, and why. Whoever starts the
@@ -44,9 +56,9 @@ pub struct OnDesktop {
 
 impl OnDesktop {
     /// Puts `engine` on the session bus, or on the one at `bus`. `board` is where the engine
-    /// writes down its state. Without a bus, or with the name taken by a second window,
-    /// everything but the media keys works.
-    pub fn new(engine: sung_state::Engine, bus: Option<&str>, board: Board) -> Self {
+    /// writes down its state, and `bell` reaches the window. Without a bus, or with the name taken
+    /// by a second window, everything but the media keys works.
+    pub fn new(engine: sung_state::Engine, bus: Option<&str>, board: Board, bell: Bell) -> Self {
         let (asked, art) = (engine.clone(), engine.art());
         board.begin(&engine.snapshot());
         let mpris = Mpris::start(
@@ -54,6 +66,7 @@ impl OnDesktop {
             bus,
             board,
             move |command| asked.send(command),
+            move |wish| bell.wish(wish),
             move |picture| art.file(picture),
         );
         Self {
@@ -76,12 +89,24 @@ impl Engine for OnDesktop {
         self.engine.pictures()
     }
 
+    fn has_card(&self) -> bool {
+        crate::Drawing::here().has_card()
+    }
+
     fn bands(&self) -> Bands {
         self.engine.bands()
     }
 
     fn frame(&self) -> Option<Frame> {
         self.engine.frame()
+    }
+
+    fn watch(&self, at: Duration, rate: f32) -> Option<Showing> {
+        self.engine.watch(at, rate)
+    }
+
+    fn is_north(&self) -> bool {
+        crate::zone::is_north()
     }
 
     fn sight(&self) -> Option<Sight> {

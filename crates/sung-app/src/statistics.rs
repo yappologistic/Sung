@@ -7,7 +7,7 @@ use sung_model::{
     Calendar, Collection, Date, Day, Fact, Heard, Origin, Question, Span, Statistics, Track,
 };
 use sung_theme::{Theme, metrics, motion, space, state, type_scale};
-use sung_ui::{Row, blank, heading, line, playing_bars, ring_on, segmented};
+use sung_ui::{Row, blank, heading, line, playing_bars, ring_on, segmented, weighed};
 
 use sung_assets::CHART;
 
@@ -437,7 +437,7 @@ fn songs(app: &App, heard: &Arc<[Heard<Arc<Track>>]>, margin: f32) -> Option<El>
         let picture = cover(app, track.art.as_ref(), metrics::ROW_COVER)
             .children(on.then(|| playing_bars(metrics::ROW_COVER, sung_theme::shape::SMALL)));
         let time = text(words::listened(song.time))
-            .font(type_scale::tabular(type_scale::LABEL_MEDIUM))
+            .font(weighed(type_scale::tabular(type_scale::LABEL_MEDIUM)))
             .color(t.on_surface_variant);
         let all = Arc::clone(heard);
         let menu = Arc::clone(track);

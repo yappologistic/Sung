@@ -89,9 +89,13 @@ impl App {
         let before = (self.layout.get(), self.scale.get());
         self.layout.set(self.lay_out(sight.width, sight.height));
         self.scale.set(sight.scale);
-        for (covers, size) in self.first_covers(&self.new_shelves()) {
+        let [lists @ .., (song, size)] = self.first_covers(&self.new_shelves());
+        for (covers, size) in lists {
             let covers = covers.iter().map(|cover| &**cover);
             self.covers.ahead(covers, size, sight.scale);
+        }
+        for cover in song {
+            self.covers.song(&cover, size, sight.scale);
         }
         self.layout.set(before.0);
         self.scale.set(before.1);
@@ -134,7 +138,8 @@ impl App {
         self.first.hoped.take().is_some()
     }
 
-    /// The covers Home begins with if these are its shelves, those that matter least first.
+    /// The covers Home begins with if these are its shelves, those that matter least first. The last
+    /// is that of the song that is on.
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -153,7 +158,7 @@ impl App {
             .take(in_sight(layout.height, shelf_height(self)));
         let shelves = of(seen.flat_map(|shelf| shelf.items.iter().take(across)));
         let lists = if layout.rail > metrics::RAIL {
-            of(library.playlists.iter().take(crate::view::PINNED))
+            of(crate::filing::rail_covers(library).iter())
         } else {
             Vec::new()
         };

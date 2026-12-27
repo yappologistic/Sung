@@ -11,6 +11,7 @@ use sung_model::{
 use sung_store::{Dirs, SavedHome, Store};
 
 use crate::rig::{PATIENCE, Rig, album, queued, texts};
+use crate::server::{GREETED, greetings};
 
 fn search(query: &str) -> PageRequest {
     PageRequest::Search {
@@ -354,25 +355,26 @@ fn home_is_shown_at_once_and_fetched_again_when_it_is_old() {
 /// the covers of a search are asked for within a second of its first letter.
 #[test]
 fn the_connections_for_covers_are_open_before_a_search_finds_any() {
-    let mut rig = Rig::new();
-    let greetings = |rig: &Rig| {
-        let requests = rig.requests.lock();
-        requests
-            .iter()
-            .filter(|path| *path == "/generate_204")
-            .count()
-    };
-    rig.send(Command::Open(PageRequest::Home));
-    rig.until(|now| now.page(&PageRequest::Home).is_some());
-    assert_eq!(greetings(&rig), 0, "nobody searches");
-    for query in ["g", "gl", "gla"] {
-        rig.send(Command::Open(search(query)));
+    // The field is on screen and nothing is typed, or somebody comes with a letter at once.
+    for first in [Command::ExpectSearch, Command::Open(search("g"))] {
+        let mut rig = Rig::new();
+        rig.send(Command::Open(PageRequest::Home));
+        rig.until(|now| now.page(&PageRequest::Home).is_some());
+        assert_eq!(greetings(&rig.requests), 0, "nobody searches");
+        rig.send(first);
+        let begun = Instant::now();
+        while greetings(&rig.requests) < GREETED {
+            assert!(
+                begun.elapsed() < PATIENCE,
+                "{} came",
+                greetings(&rig.requests)
+            );
+            rig.pass(Duration::from_millis(10));
+        }
+        for query in ["gl", "gla"] {
+            rig.send(Command::Open(search(query)));
+        }
+        rig.pass(Duration::from_millis(100));
+        assert_eq!(greetings(&rig.requests), GREETED, "once is enough");
     }
-    let begun = Instant::now();
-    while greetings(&rig) < 8 {
-        assert!(begun.elapsed() < PATIENCE, "{} came", greetings(&rig));
-        rig.pass(Duration::from_millis(10));
-    }
-    rig.pass(Duration::from_millis(100));
-    assert_eq!(greetings(&rig), 8, "once is enough");
 }

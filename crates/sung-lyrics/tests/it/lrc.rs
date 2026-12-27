@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
 use sung_lyrics::{parse, shift};
+use sung_model::LyricLine;
 
 /// Start and end in milliseconds, and the words.
 fn read(text: &str) -> Vec<(u128, u128, String)> {
@@ -39,11 +40,101 @@ fn an_offset_moves_everything_and_nothing_starts_before_the_song() {
     assert_eq!(lines[1].start, Some(Duration::from_millis(700)));
 }
 
+/// The words of a line as they light up, with the milliseconds at which each part does.
+fn beats(text: &str) -> Vec<(u128, String)> {
+    let lines = parse(text, None);
+    let line = lines.first().unwrap();
+    let parts = line.beats.iter().scan(0, |from, beat| {
+        let part = line.text.get(*from..beat.end).unwrap().to_owned();
+        *from = beat.end;
+        Some((beat.start.as_millis(), part))
+    });
+    parts.collect()
+}
+
+fn part(at: u128, text: &str) -> (u128, String) {
+    (at, text.to_owned())
+}
+
 #[test]
-fn a_translation_joins_its_line_and_word_times_are_dropped() {
+fn a_translation_joins_its_line_and_words_keep_their_times() {
     let text = "[00:01.00]<00:01.00>un <00:01.50>deux\n[00:01.00]one two\n[00:03.00]a < b";
     let words: Vec<String> = read(text).into_iter().map(|line| line.2).collect();
     assert_eq!(words, ["un deux\none two", "a < b"]);
+    assert_eq!(beats(text), [part(1000, "un "), part(1500, "deux")]);
+}
+
+#[test]
+fn times_stand_before_a_word_or_a_syllable_or_after_the_last_one() {
+    // Spaces on both sides of a time are one, and a time after the last word ends it.
+    let text = "[00:01.00]<00:01.00> Ha<00:01.20>le <00:01.40> lu <00:02.00>";
+    assert_eq!(read(text)[0].2, "Hale lu");
+    let parts = [part(1000, "Ha"), part(1200, "le "), part(1400, "lu")];
+    assert_eq!(beats(text), parts);
+    // What has none before it begins with the line.
+    let text = "[00:01.00]one <00:01.70>two";
+    assert_eq!(beats(text), [part(1000, "one "), part(1700, "two")]);
+}
+
+#[test]
+fn a_line_without_times_for_its_words_gets_none() {
+    for text in [
+        "[00:01.00]one two",
+        "[00:01.00]<00:01.00>one two",
+        // Backwards.
+        "[00:01.00]<00:03.00>one <00:02.00>two",
+        "[00:01.00]one <b> two",
+        "one two",
+    ] {
+        assert_eq!(beats(text), [], "{text}");
+    }
+}
+
+#[test]
+fn the_times_of_words_move_with_their_line() {
+    // A chorus is written once, and an offset has everything sooner.
+    let text = "[offset:+500]\n[00:01.00][01:01.00]<00:01.00>one <00:01.50>two";
+    let mut lines = parse(text, None);
+    let starts = |lines: &[LyricLine]| -> Vec<u128> {
+        let beats = lines.iter().flat_map(|line| line.beats.iter());
+        beats.map(|beat| beat.start.as_millis()).collect()
+    };
+    assert_eq!(starts(&lines), [500, 1000, 60_500, 61_000]);
+    shift(&mut lines, -700);
+    assert_eq!(starts(&lines), [0, 300, 59_800, 60_300]);
+}
+
+/// Whatever is between them, the parts together are the line, and no time is made up.
+#[test]
+fn any_line_is_the_sum_of_its_parts() {
+    let pieces = [
+        "<00:01.00>",
+        "<00:02.10>",
+        "<00:01.50>",
+        " ",
+        "one",
+        "é",
+        "<",
+        ">",
+        "日本",
+        "<x>",
+    ];
+    // Every row of five of these.
+    for number in 0..pieces.len().pow(5) {
+        let picked = (0..5).map(|place| pieces[number / pieces.len().pow(place) % pieces.len()]);
+        let words: String = picked.collect();
+        let text = format!("[00:01.00]{words}");
+        for line in parse(&text, None) {
+            let mut ends = line.beats.iter().map(|beat| beat.end);
+            assert!(ends.clone().is_sorted_by(|a, b| a < b), "{words}");
+            assert!(ends.clone().all(|end| line.text.is_char_boundary(end)));
+            assert!(line.beats.is_sorted_by_key(|beat| beat.start), "{words}");
+            if let Some(end) = ends.next_back() {
+                assert_eq!(end, line.text.len(), "{words}");
+                assert!(line.beats.len() <= words.matches("<00:").count() + 1);
+            }
+        }
+    }
 }
 
 #[test]

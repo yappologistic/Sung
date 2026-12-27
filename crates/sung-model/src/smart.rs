@@ -43,12 +43,89 @@ pub struct Rules {
     pub liked: bool,
     /// Not heard for some time.
     pub unheard: Unheard,
+    /// One of these is enough, and not all of them.
+    pub any: bool,
+    /// Words in the name of its kind of music.
+    pub genre: Arc<str>,
+    /// Came into the library in the last so many days.
+    pub added: Option<u16>,
+    /// Played at least so many times.
+    pub plays_least: Option<u32>,
+    /// Played at most so many times. Ignored if it is less than `plays_least`.
+    pub plays_most: Option<u32>,
+    /// Given at least so many stars.
+    pub stars: Option<u8>,
+    /// At most so many songs: the first in their order.
+    pub most: Option<u16>,
+    /// The order they are in.
+    pub order: SmartOrder,
+}
+
+/// What comes first in a playlist that fills itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SmartOrder {
+    /// By title.
+    #[default]
+    Title,
+    /// What came into the library last.
+    Added,
+    /// What was played most.
+    MostPlayed,
+    /// What was heard last.
+    LastHeard,
+    /// What was not heard for longest, or never.
+    LongestUnheard,
+    /// What has the most stars.
+    Stars,
+    /// What came out last.
+    Newest,
+    /// Mixed, and another way each day.
+    Chance,
 }
 
 impl Rules {
     /// Whether nothing was chosen, so that every song would do.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// Whether what was liked makes a difference.
+    pub fn ask_likes(&self) -> bool {
+        self.liked
+    }
+
+    /// Whether what was heard makes a difference.
+    pub fn ask_plays(&self) -> bool {
+        self.unheard != Unheard::Any
+            || self.plays_least.is_some()
+            || self.plays_most.is_some()
+            || matches!(
+                self.order,
+                SmartOrder::MostPlayed | SmartOrder::LastHeard | SmartOrder::LongestUnheard
+            )
+    }
+
+    /// Whether stars make a difference.
+    pub fn ask_stars(&self) -> bool {
+        self.stars.is_some() || self.order == SmartOrder::Stars
+    }
+
+    /// Whether what files and sources say beyond the songs makes a difference.
+    pub fn ask_tags(&self) -> bool {
+        self.from_year.is_some()
+            || self.to_year.is_some()
+            || !self.genre.is_empty()
+            || self.order == SmartOrder::Newest
+    }
+
+    /// Whether more has to be known about the songs than they say. See [`Table`](crate::Table).
+    pub fn ask_table(&self) -> bool {
+        self.ask_stars()
+            || self.ask_tags()
+            || self.added.is_some()
+            || self.plays_least.is_some()
+            || self.plays_most.is_some()
+            || matches!(self.order, SmartOrder::MostPlayed | SmartOrder::Added)
     }
 }
 

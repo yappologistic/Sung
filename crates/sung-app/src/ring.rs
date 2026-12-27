@@ -44,14 +44,24 @@ const REST: f32 = 0.002;
 
 /// Where something is on its spring and how fast it goes.
 #[derive(Clone, Copy, Debug, Default)]
-struct Pose {
-    at: f32,
-    speed: f32,
+pub(crate) struct Pose {
+    pub(crate) at: f32,
+    pub(crate) speed: f32,
 }
 
 impl Pose {
+    /// At rest here.
+    pub(crate) fn resting(at: f32) -> Self {
+        Self { at, speed: 0.0 }
+    }
+
+    /// At rest here.
+    pub(crate) const fn still(at: f32) -> Self {
+        Self { at, speed: 0.0 }
+    }
+
     /// Goes on for `seconds`. Returns whether it still moves.
-    fn go(&mut self, spring: rune::Spring, to: f32, seconds: f32) -> bool {
+    pub(crate) fn go(&mut self, spring: rune::Spring, to: f32, seconds: f32) -> bool {
         let (at, speed) = spring.sample(self.at, self.speed, to, seconds);
         let moves = (at - to).abs() > REST || speed.abs() > 10.0 * REST;
         *self = if moves {
@@ -134,6 +144,7 @@ impl App {
     /// Whether the now playing page is open and shows the cover.
     pub(crate) fn cover_shown(&self) -> bool {
         match self.full {
+            _ if self.is_staged() => false,
             None => false,
             Some(Face::Cover) => true,
             Some(_) => self.layout.get().class.panes() > 1,
@@ -158,7 +169,7 @@ impl App {
             self.ring.due = None;
             return false;
         }
-        if self.still() {
+        if self.rests() {
             return self.ring.calm();
         }
         let plays = ringed && self.now.player.status == Status::Playing;

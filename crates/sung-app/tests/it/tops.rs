@@ -112,6 +112,30 @@ fn there_is_one_choice_in_the_library() {
     assert!(rig.offers("library tabs/0"));
 }
 
+/// Another kind of thing is shown at once, not after the playlist has been left by hand.
+#[test]
+fn a_kind_chosen_beside_an_open_playlist_is_shown() {
+    let mut rig = Rig::named("playlist", WIDE);
+    rig.click("library tabs/2");
+    rig.wait(0.8);
+    assert!(!rig.offers("page more"), "the playlist still stands there");
+    assert!(!rig.keys().contains(&"list".to_owned()));
+    assert_eq!(rig.is_on("library tabs/2"), Some(true));
+}
+
+/// A genre is not one of the playlists, so they do not stand beside it.
+#[test]
+fn no_playlists_stand_beside_a_genre() {
+    let mut rig = Rig::named("genres", WIDE);
+    rig.click("genres OnlinePlaylist local_genre:Jazz");
+    rig.wait(0.8);
+    assert!(rig.offers("play page"), "it did not open");
+    assert!(!rig.keys().contains(&"list".to_owned()));
+    rig.click("back");
+    rig.wait(0.8);
+    assert_eq!(rig.is_on("library tabs/4"), Some(true));
+}
+
 /// Nothing is drawn over a page that lies at its beginning.
 #[test]
 fn a_page_fades_only_beneath_something() {

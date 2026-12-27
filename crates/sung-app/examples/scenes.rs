@@ -130,9 +130,17 @@ fn draw(
     while quiet < 4 {
         park_timeout(Duration::from_millis(30));
         run(&mut stepper, 0.2)?;
-        quiet = if engine.drawing() == 0 { quiet + 1 } else { 0 };
+        let is_quiet = engine.drawing() == 0 && !is_coming(&stepper);
+        quiet = if is_quiet { quiet + 1 } else { 0 };
     }
     stepper.read_rgba_buffer()
+}
+
+/// Whether something says by its key that it is made on a thread of its own and not there yet.
+fn is_coming(stepper: &HeadlessStepper<App>) -> bool {
+    let all = stepper.runtime().elements();
+    let mut keys = all.iter().filter_map(|element| element.key.as_deref());
+    keys.any(|key| key.ends_with(" coming"))
 }
 
 fn run(stepper: &mut HeadlessStepper<App>, seconds: f64) -> Result<(), String> {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Colour;
+use crate::{Colour, Columns, Desk, DeskChoice, Find, Finds, Shape, Shaping, Staged, Staging};
 
 /// Light or dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +76,35 @@ pub enum SortBy {
     Album,
     /// How long it is.
     Length,
+    /// When it came out.
+    Year,
+    /// What kind of music it is.
+    Genre,
+    /// When it came into the library.
+    Added,
+    /// How often it was played.
+    Plays,
+    /// When it was heard last.
+    Heard,
+    /// How many stars it was given.
+    Stars,
+    /// Where it comes from.
+    Source,
+}
+
+impl SortBy {
+    /// Whether it is about something the songs do not say. See [`Table`](crate::Table).
+    pub fn needs_table(self) -> bool {
+        matches!(
+            self,
+            Self::Year | Self::Genre | Self::Added | Self::Plays | Self::Heard | Self::Stars
+        )
+    }
+
+    /// Whether the most or the latest comes first, because that is what is looked for.
+    pub fn falls(self) -> bool {
+        matches!(self, Self::Added | Self::Plays | Self::Heard | Self::Stars)
+    }
 }
 
 /// The order a list is shown in.
@@ -106,6 +135,9 @@ pub struct Layout {
     /// The order of its songs.
     #[serde(skip_serializing_if = "Sort::is_own")]
     pub sort: Sort,
+    /// The columns of its songs in a wide window.
+    #[serde(skip_serializing_if = "Columns::is_usual")]
+    pub columns: Columns,
 }
 
 /// Everything a person can choose.
@@ -116,6 +148,8 @@ pub struct Layout {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    /// About Discover, podcasts, followed artists and words.
+    pub finds: Finds,
     /// Light or dark.
     pub appearance: Appearance,
     /// How much of a glass there is to the glass, in percent: 0 is a solid surface, 100 the
@@ -167,6 +201,8 @@ pub struct Settings {
     /// For how many seconds one song fades into the next: 0 to 12. Songs of one album, and songs
     /// that were added by themselves, follow without a gap instead.
     pub crossfade: u8,
+    /// How it all sounds.
+    pub sound: Shaping,
     /// Fade out before the sleep timer ends the music.
     pub sleep_fade: bool,
     /// Go on where a recording of 20 minutes or more was left.
@@ -197,11 +233,16 @@ pub struct Settings {
     /// Whether the first steps were gone through or passed over. Only `false` where Sung was never
     /// used before.
     pub welcomed: bool,
+    /// About the desktop, the library and the keyboard.
+    pub desk: Desk,
+    /// How the page of what plays is set up, and what else there is to look at.
+    pub stage: Staging,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            finds: Finds::default(),
             appearance: Appearance::System,
             glass: 50,
             reduce_motion: false,
@@ -224,6 +265,7 @@ impl Default for Settings {
             speed: 100,
             keep_pitch: true,
             crossfade: 0,
+            sound: Shaping::default(),
             sleep_fade: true,
             resume_long: true,
             pause_on_disconnect: false,
@@ -238,6 +280,8 @@ impl Default for Settings {
             watch_folders: true,
             output: None,
             welcomed: true,
+            desk: Desk::default(),
+            stage: Staging::default(),
         }
     }
 }
@@ -246,6 +290,8 @@ impl Default for Settings {
 /// at once cannot undo each other.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Setting {
+    /// See [`Settings::finds`].
+    Finds(Find),
     /// See [`Settings::appearance`].
     Appearance(Appearance),
     /// See [`Settings::glass`]. More than 100 is 100.
@@ -294,6 +340,8 @@ pub enum Setting {
     KeepPitch(bool),
     /// See [`Settings::crossfade`]. More than 12 is 12.
     Crossfade(u8),
+    /// See [`Settings::sound`].
+    Sound(Shape),
     /// See [`Settings::sleep_fade`].
     SleepFade(bool),
     /// See [`Settings::resume_long`].
@@ -322,9 +370,35 @@ pub enum Setting {
     Output(Option<Arc<str>>),
     /// See [`Settings::welcomed`].
     Welcomed(bool),
+    /// See [`Settings::desk`].
+    Desk(DeskChoice),
+    /// See [`Settings::stage`].
+    Stage(Staged),
 }
 
 impl Settings {
+    /// Every option as it is where nobody has chosen anything, the keys included. What a person
+    /// made or put in here, and what something would be lost with, stays: the way out of their
+    /// network, and room for the songs that are kept. The first steps do not come again.
+    #[must_use]
+    pub fn usual(&self) -> Self {
+        let usual = Self::default();
+        Self {
+            // With less room, songs would be deleted.
+            kept_songs: self.kept_songs.max(usual.kept_songs),
+            desk: Desk {
+                proxy: self.desk.proxy.clone(),
+                ..Desk::default()
+            },
+            // The curves with a name were made by hand.
+            sound: Shaping {
+                own: Arc::clone(&self.sound.own),
+                ..Shaping::default()
+            },
+            ..usual
+        }
+    }
+
     /// The sizes the interface can be drawn at, in percent. The steps are those of a browser's
     /// zoom. The largest is as far as text has to grow (WCAG 2.2, 1.4.4).
     pub const SIZES: [u8; 7] = [90, 100, 110, 125, 150, 175, 200];
@@ -365,16 +439,20 @@ impl Settings {
     /// Brings every number within its limits. `settings.toml` can be edited by hand.
     #[must_use]
     pub fn bounded(mut self) -> Self {
+        self.finds = self.finds.bounded();
         self.glass = self.glass.min(100);
         self.interface_size = self.interface_size.map(nearest_interface);
         self.side_width = side_width(self.side_width);
         self.speed = nearest_speed(self.speed);
         self.crossfade = self.crossfade.min(12);
+        self.sound = self.sound.bounded();
         self.volume_step = self.volume_step.clamp(1, 10);
         self.kept_songs = nearest_size(self.kept_songs);
         self.lyrics_size = self.lyrics_size.clamp(20, 32);
         self.home_order = titles(&self.home_order);
         self.home_hidden = titles(&self.home_hidden);
+        self.desk = self.desk.bounded();
+        self.stage = self.stage.bounded();
         if self.layouts.len() > Self::LAYOUTS {
             let first = self.layouts.iter().take(Self::LAYOUTS);
             self.layouts = Arc::new(
@@ -389,6 +467,7 @@ impl Settings {
     /// Makes one choice.
     pub fn apply(&mut self, setting: Setting) {
         match setting {
+            Setting::Finds(choice) => self.finds.apply(choice),
             Setting::Appearance(value) => self.appearance = value,
             Setting::Glass(value) => self.glass = value.min(100),
             Setting::ReduceMotion(value) => self.reduce_motion = value,
@@ -426,6 +505,7 @@ impl Settings {
             Setting::Speed(value) => self.speed = nearest_speed(value),
             Setting::KeepPitch(value) => self.keep_pitch = value,
             Setting::Crossfade(value) => self.crossfade = value.min(12),
+            Setting::Sound(shape) => self.shape(shape),
             Setting::SleepFade(value) => self.sleep_fade = value,
             Setting::ResumeLong(value) => self.resume_long = value,
             Setting::PauseOnDisconnect(value) => self.pause_on_disconnect = value,
@@ -440,6 +520,8 @@ impl Settings {
             Setting::WatchFolders(value) => self.watch_folders = value,
             Setting::Output(value) => self.output = value,
             Setting::Welcomed(value) => self.welcomed = value,
+            Setting::Desk(choice) => self.desk.apply(choice),
+            Setting::Stage(choice) => self.stage.apply(choice),
         }
     }
 

@@ -3,6 +3,7 @@
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -66,6 +67,34 @@ impl Moving {
     }
 }
 
+/// Whether the current song has a video, to be watched in place of its cover.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Video {
+    /// It has none, as far as is known.
+    #[default]
+    None,
+    /// It may have one. That is only looked for when somebody wants to watch it.
+    Maybe,
+    /// It is being looked for.
+    Looking,
+    /// There is one.
+    There,
+}
+
+/// What the video of the current song shows at a moment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Showing {
+    /// The picture that is on.
+    pub frame: Frame,
+    /// The moment of the song it belongs to.
+    pub at: Duration,
+    /// Whether that is the moment that was asked for. It is not while the video is read from
+    /// another place.
+    pub is_right: bool,
+    /// The moment of the next picture, if that is there already.
+    pub next: Option<Duration>,
+}
+
 /// What moves the cover of one song. See [`Command::MoveCover`](crate::Command::MoveCover).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MovingChoice {
@@ -90,15 +119,20 @@ pub enum Colour {
     /// What the desktop uses, see [`Snapshot::desktop_colour`](crate::Snapshot::desktop_colour).
     /// Without one it is [`Colour::Plain`].
     Desktop,
+    /// What the person wrote down for the whole window, see
+    /// [`Snapshot::own_colours`](crate::Snapshot::own_colours). Without the file it is
+    /// [`Colour::Plain`].
+    File,
 }
 
-/// Written as `"plain"`, `"cover"`, `"desktop"` or `"#rrggbb"`.
+/// Written as `"plain"`, `"cover"`, `"desktop"`, `"file"` or `"#rrggbb"`.
 impl Serialize for Colour {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Plain => serializer.serialize_str("plain"),
             Self::Cover => serializer.serialize_str("cover"),
             Self::Desktop => serializer.serialize_str("desktop"),
+            Self::File => serializer.serialize_str("file"),
             Self::Own(rgb) => serializer.collect_str(&format_args!("#{:06x}", rgb & 0xff_ffff)),
         }
     }
@@ -110,6 +144,7 @@ impl<'de> Deserialize<'de> for Colour {
         Ok(match &*text {
             "cover" => Self::Cover,
             "desktop" => Self::Desktop,
+            "file" => Self::File,
             // Anything else that is not a colour is plain, as everywhere at first.
             other => other
                 .strip_prefix('#')
@@ -132,6 +167,7 @@ mod tests {
             (Colour::Plain, "\"plain\""),
             (Colour::Cover, "\"cover\""),
             (Colour::Desktop, "\"desktop\""),
+            (Colour::File, "\"file\""),
             (Colour::Own(0x00_12_ab), "\"#0012ab\""),
         ] {
             assert_eq!(serde_json::to_string(&colour).unwrap(), text);

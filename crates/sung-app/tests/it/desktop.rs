@@ -6,7 +6,7 @@ use std::process::{Child, Command as Program, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use sung_app::{Board, OnDesktop};
+use sung_app::{Bell, Board, OnDesktop};
 use sung_model::{Command, Origin, Source, Status, Track, TrackId};
 use sung_state::{Engine, Parts, Paths, Tape};
 use zbus::{OwnedVariant, block_on};
@@ -112,7 +112,7 @@ fn the_controls_follow_the_music_while_the_window_is_never_drawn() {
     let told = board.clone();
     let engine = Engine::start_with(Paths::under(home.path()), parts, move |now| told.put(now));
     let engine = engine.unwrap();
-    let app = OnDesktop::new(engine.clone(), Some(bus.address()), board);
+    let app = OnDesktop::new(engine.clone(), Some(bus.address()), board, Bell::default());
     let client = zbus::connection::Builder::address(bus.address()).build();
     let client = block_on(client).unwrap();
     let status = || String::try_from(get(&client, "PlaybackStatus")).unwrap();

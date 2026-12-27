@@ -1,9 +1,11 @@
-//! Covers that move: a short film without sound in place of the picture, on the now playing page.
+//! Covers that move: a short film without sound in place of the picture, on the now playing page
+//! and in the mini player.
 //!
 //! The engine finds it, reads it and says which picture is on. Here it is drawn over the cover that
 //! stands still, which is there from the beginning and stays when the film does not come. As with
-//! the ring, being asked is what makes it move, and it is asked only while the page shows the cover
-//! and the song plays. A pause leaves it at the picture it had.
+//! the ring, being asked is what makes it move, and it is asked only while the cover is seen and the
+//! song plays. A pause leaves it at the picture it had. Only one of the two windows is on the screen
+//! at a time, so there is one film and one picture of it for both.
 
 use std::sync::Arc;
 
@@ -32,6 +34,20 @@ pub(crate) struct Animated {
     pixels: Pixels,
     /// Whose it is, and the number of the picture that is on.
     on: Option<(TrackId, u64)>,
+    /// How it goes on, for what can wait for its next picture.
+    pub(crate) runs: Runs,
+}
+
+/// Whether the film brings pictures of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Runs {
+    /// There is none, or it stands.
+    #[default]
+    Not,
+    /// It goes on, and its last picture is still on.
+    On,
+    /// It has just brought one.
+    Next,
 }
 
 impl std::fmt::Debug for Animated {
@@ -62,11 +78,15 @@ impl Animated {
 }
 
 impl App {
-    /// Goes on with the film. Returns whether it appears or goes.
+    /// Goes on with the film, for the window that is on the screen. Returns whether it appears or
+    /// goes.
     pub(crate) fn animate(&mut self, clock: f64, key: WakeKey, tx: &mut Tx) -> bool {
         let player = &self.now.player;
         let of = player.track.as_ref().map(|track| track.id.clone());
-        let wanted = self.now.settings.moving_covers && !self.still();
+        let settings = &self.now.settings;
+        let here = !self.mini.open || settings.stage.mini_moves;
+        let wanted = settings.moving_covers && here && !self.rests();
+        self.animated.runs = Runs::Not;
         let looking = wanted && player.moving == Moving::Looking;
         let of = of.filter(|_| wanted && player.moving.is_there());
         let whose = self.animated.on.as_ref().map(|(whose, _)| whose);
@@ -75,7 +95,12 @@ impl App {
             // The last song's, or one that is not wanted any more. Its picture is let go of too.
             self.animated = Animated::default();
         }
-        let seen = self.cover_shown() && tx.window_visible();
+        let shown = if self.mini.open {
+            self.mini.has_cover()
+        } else {
+            self.cover_shown() || self.is_cover_wide()
+        };
+        let seen = shown && tx.window_visible();
         let runs = seen && player.status == Status::Playing;
         if looking && runs {
             tx.wake_at_key(key, clock + LOOK);
@@ -86,7 +111,16 @@ impl App {
         };
         tx.wake_at_key(key, clock + STEP);
         let frame = self.engine.frame();
-        frame.is_some_and(|frame| self.animated.take(&of, &frame)) | other
+        let number = |film: &Animated| film.on.as_ref().map(|(_, number)| *number);
+        let was = number(&self.animated);
+        let first = frame.is_some_and(|frame| self.animated.take(&of, &frame));
+        let now = number(&self.animated);
+        self.animated.runs = match now {
+            None => Runs::Not,
+            Some(_) if now == was => Runs::On,
+            Some(_) => Runs::Next,
+        };
+        first | other
     }
 
     /// The film, to lie over the cover it belongs to.

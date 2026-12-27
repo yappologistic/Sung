@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use sung_audio::{About, Stop};
+use sung_lyrics::Lrclib;
 use sung_model::{
     Answer, CollectionId, Details, Fact, Fault, Loadable, PageBody, Problem, Question, Source,
     Storage, Track, TrackId, Untidy,
@@ -32,6 +33,8 @@ pub(crate) struct Sources {
     pub(crate) films: Arc<DiskCache>,
     /// Knows how its songs are rated.
     pub(crate) server: Connection,
+    /// Knows other words for a song.
+    pub(crate) lrclib: Arc<Lrclib>,
     /// The Python of the catalogue's helper, and where it looks for modules first.
     pub(crate) python: PathBuf,
     pub(crate) modules: Option<PathBuf>,
@@ -42,6 +45,8 @@ pub(crate) struct Sources {
 pub(crate) struct Known {
     /// The song, if it is anywhere to be seen.
     pub(crate) track: Option<Arc<Track>>,
+    /// How many stars it was given here.
+    pub(crate) stars: Option<u8>,
     /// What the person adds to its level.
     pub(crate) trim: f32,
     /// The file it was kept in.
@@ -144,7 +149,7 @@ impl Facts {
         self.last_number += 1;
         let number = self.last_number;
         let known = match question {
-            Question::Details(id) => known(id),
+            Question::Details(id) | Question::Words(id) => known(id),
             _ => Known::default(),
         };
         let (stop, cancel) = (Stop::new(), Cancel::new());
@@ -211,9 +216,21 @@ fn answer(
             let mut details = details(id, store, known, stop)?;
             // Without an answer the line is left out. A server that is away is not waited for.
             if from.server.owns(&details.track) {
-                details.rating = from.server.rating(&details.track, cancel).ok().flatten();
+                let theirs = from.server.rating(&details.track, cancel).ok().flatten();
+                details.rating = theirs.or(details.rating);
             }
             Fact::Details(Box::new(details))
+        }
+        Question::Table => Fact::Table(Arc::new(store.table().map_err(said)?)),
+        Question::Words(_) => {
+            let found = known.track.map(|track| from.lrclib.others(&track, cancel));
+            let found = found
+                .unwrap_or(Ok(Vec::new()))
+                .map_err(|error| match error {
+                    sung_net::Error::Offline(_) => Problem::Offline,
+                    other => Problem::Other(other.to_string().into()),
+                })?;
+            Fact::Words(found.into())
         }
         Question::Storage => {
             let (songs, song_count) = from.songs.used();
@@ -300,7 +317,7 @@ fn details(id: &TrackId, store: &Store, known: Known, stop: &Stop) -> Result<Det
         loudness: loudness.map(|measured| measured.integrated),
         trim: known.trim,
         plays,
-        rating: None,
+        rating: known.stars,
         last_played,
     })
 }

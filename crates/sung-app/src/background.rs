@@ -36,7 +36,7 @@ impl std::fmt::Debug for Background {
 
 impl Background {
     /// Follows the cover at `address`. Does nothing until the picture is there, and then its
-    /// work, well under a millisecond on a cover this small, once per song and appearance. Until
+    /// work, a millisecond or two on a cover this small, once per song and appearance. Until
     /// then the last song's colours stay.
     pub(crate) fn follow(&mut self, address: Option<&str>, image: Option<&Image>, dark: bool) {
         let Some((address, image)) = address.zip(image) else {
@@ -60,7 +60,7 @@ impl Background {
         self.seed = wash::seed(&rgba);
         self.under = wash::brightness(&rgba, columns, rows, TRANSPORT);
         self.pixels = wash::wash(&rgba, columns, rows, dark).map(|wash| {
-            #[expect(clippy::cast_possible_truncation, reason = "48")]
+            #[expect(clippy::cast_possible_truncation, reason = "384")]
             let side = wash::SIDE as u32;
             let pixels = Pixels::new();
             pixels.set(side, side, wash);

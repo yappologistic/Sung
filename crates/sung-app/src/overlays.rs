@@ -8,8 +8,8 @@ use sung_assets::{
     PLAY, PLAY_NEXT, PLUS, QUEUE, RADIO, REMOVE, SETTINGS, SHUFFLE, SPEAKER, TRASH, TUNE, VOLUME,
 };
 use sung_model::{
-    Art, Collection, CollectionId, CollectionKind, Command, Edit, Loadable, PageBody, PageRequest,
-    Setting, Source, Track,
+    Art, Collection, CollectionId, CollectionKind, Command, Edit, FolderEdit, Loadable, PageBody,
+    PageRequest, Setting, Shape, Source, Track,
 };
 use sung_theme::{metrics, space, type_scale};
 use sung_ui::{Button, Field, Item, Look, Row, dialog, line, scrolls};
@@ -24,10 +24,13 @@ use crate::connect::{self, Kind};
 use crate::covering;
 use crate::details::details;
 use crate::files::{self, Purpose};
+use crate::filing;
+use crate::finds::Asks;
 use crate::folders;
 use crate::menus::{self, Lines, Title};
 use crate::nav::{Destination, Page};
 use crate::parts::{cover, id_key};
+use crate::picking;
 use crate::player::glyph;
 use crate::rules;
 use crate::search::put;
@@ -35,6 +38,7 @@ use crate::sessions;
 use crate::shelving;
 use crate::sizing;
 use crate::songs::List;
+use crate::sounds;
 use crate::sources;
 use crate::tending::{self, Tidying};
 use crate::tuning::{self, Tune};
@@ -58,15 +62,24 @@ pub(crate) enum Act {
     Send(Command),
     Open(Page),
     Go(Destination),
+    /// Opens a group where it stands. The key is that of its tile, card or row, if it has one.
+    Inside(Box<Collection>, Option<String>),
     Pick(Vec<Arc<Track>>),
+    /// Asks which folder a playlist goes to.
+    Filing(CollectionId),
     Rename(CollectionId),
     Copy(String),
+    /// Marks the words up to a line, or none.
+    Mark(Option<usize>),
+    Others(Arc<Track>),
     Rules(Option<CollectionId>),
     Tidy(CollectionId),
     Versions(CollectionId),
     Picture(CollectionId),
     Tune(Tune),
     Sleep,
+    /// Asks when the music is to stop.
+    Rest,
     Part(Part, Arc<Track>),
     Show(Side),
     Full(Face),
@@ -74,10 +87,24 @@ pub(crate) enum Act {
     /// Shows the setting with this name.
     Setting(&'static str),
     Sort(List, By),
+    /// Show a column or take it away. None gives the list those it has by itself.
+    Column(List, Option<sung_model::Column>),
     /// Draws everything a step larger, or smaller.
     Resize(bool),
     Mini,
     Ring,
+    /// Opens the choice of how the now playing page is set up.
+    Stages,
+    /// Has the page fill the screen, or gives the screen back.
+    Fill,
+    /// Chooses how it is set up.
+    Stage(sung_model::Scene),
+    /// What lies behind it.
+    Backdrop(sung_model::Backdrop),
+    /// What falls in the window.
+    Weather(sung_model::Season),
+    /// The shape of the mini player.
+    Shape(sung_model::MiniShape),
     Film(Arc<Track>),
     Verses(Arc<Track>),
     FindLine,
@@ -111,11 +138,19 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
-        Some(Overlay::Group { id, at }) => {
+        Some(Overlay::Group { id, at, key }) => {
             let found = group(app, id);
             let lines = Lines {
                 title: Title::about(found.art.as_ref(), &found.title, found.detail.to_string()),
-                lines: group_lines(app, &found),
+                lines: group_lines(app, &found, key.as_deref()),
+            };
+            return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
+        }
+        Some(Overlay::Folder { id, at }) => {
+            let folder = app.now.library.folders.iter().find(|one| one.id == *id);
+            let lines = Lines {
+                title: Title::named(folder.map_or("", |folder| &folder.name)),
+                lines: filing::folder_lines(*id),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
@@ -127,9 +162,11 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
         Some(Overlay::Outputs(at)) => {
+            let mut lines = output_lines(app);
+            lines.push(sounds::way("Tone for this output"));
             let lines = Lines {
                 title: Title::named("Output"),
-                lines: output_lines(app),
+                lines,
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
@@ -139,6 +176,7 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
                 title: Title::named("Sleep timer"),
                 lines: lines
                     .map(|(item, command)| (item, Act::Send(command)))
+                    .chain([tuning::other_time()])
                     .collect(),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
@@ -182,6 +220,7 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
             };
             return menus::draw(app, cx, Some((&unfold, lines))).unwrap_or_default();
         }
+        Some(Overlay::Finds(asks)) => return crate::finds::asks(app, cx, asks),
         Some(Overlay::Queue(at)) => {
             let lines = Lines {
                 title: Title::named("Queue"),
@@ -193,6 +232,13 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
             let lines = Lines {
                 title: Title::named("Sort"),
                 lines: arranging::lines(app, list),
+            };
+            return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
+        }
+        Some(Overlay::Columns(list, at)) => {
+            let lines = Lines {
+                title: Title::named("Columns"),
+                lines: crate::columns::choice(app, list),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
@@ -226,13 +272,20 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
         Some(Overlay::Connect(form)) => Some(connect::dialog_of(app, form)),
+        Some(Overlay::Colour(picking)) => Some(picking::dialog_of(app, picking)),
         Some(Overlay::Folders) => Some(folders::dialog_of(app)),
         Some(Overlay::Details(track)) => Some(details(app, track)),
         Some(Overlay::Cover { art, title }) => Some(viewer::view(app, cx, art, title)),
         Some(Overlay::Asking(asking)) => Some(asking::ask(app, asking)),
+        Some(Overlay::Resting(edit)) => Some(crate::resting::draw(app, edit)),
+        Some(Overlay::Earlier) => Some(crate::earlier::draw(app)),
+        Some(Overlay::Proxy(edit)) => Some(crate::proxy::draw(app, edit)),
+        Some(Overlay::Unwanted) => Some(crate::taste::dialog_of(app)),
+        Some(Overlay::Closing) => Some(crate::keeping::ask(app)),
         Some(Overlay::Told(title, words)) => Some(asking::told(app, title, words)),
         Some(Overlay::Tune(tune)) => Some(tuning::dial(app, tune)),
         Some(Overlay::Pick(tracks)) => Some(pick(app, tracks)),
+        Some(Overlay::File(id)) => Some(filing::pick(app, id)),
         Some(Overlay::Name { what, edit }) => Some(name(app, what, edit)),
         Some(Overlay::Actions(acting)) => Some(actions::draw(app, acting)),
         Some(Overlay::FindLine(edit)) => Some(verses::find(app, edit)),
@@ -241,7 +294,7 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         Some(Overlay::Versions(id)) => Some(tending::versions(app, id)),
         Some(Overlay::Crop(cropping)) => Some(covering::dialog_of(app, cropping)),
         Some(Overlay::Rules(form)) => Some(rules::dialog_of(app, form)),
-        Some(Overlay::Keys) => Some(crate::keys::help(app)),
+        Some(Overlay::Keys(page)) => Some(crate::rebinding::draw(app, page)),
     };
     let leaving = menus::draw(app, cx, None).unwrap_or_default();
     let leaving = leaving.into_iter().chain(viewer::going_back(app, cx));
@@ -352,6 +405,7 @@ fn song_lines(
     if !on {
         lines.extend(cover_line(track.art.as_ref(), &track.title));
     }
+    lines.extend(crate::taste::song_lines(app, track, on));
     lines.extend(sources::song_lines(app, track));
     if on {
         let part = |key: &str, glyph, label: &str, part| {
@@ -377,6 +431,7 @@ fn sound_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
     vec![
         (speed, Act::Tune(Tune::Speed)),
         (trim, Act::Tune(Tune::Trim(Arc::clone(track)))),
+        sounds::way("Tone and more"),
     ]
 }
 
@@ -387,6 +442,7 @@ fn view_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
         let ring = Item::new("menu visualiser", &sung_assets::BARS, "Visualiser");
         let ring = ring.now(if app.is_ringed() { "On" } else { "Off" });
         lines.push((ring, Act::Ring));
+        lines.extend(crate::stage::line(app));
     }
     lines.extend(animated::line(app, track));
     lines.extend(cover_line(track.art.as_ref(), &track.title));
@@ -439,10 +495,17 @@ pub(crate) fn group(app: &App, id: &CollectionId) -> Collection {
                 .chain(found.playlists.iter())
                 .find(|group| group.id == *id)
                 .cloned(),
-            PageBody::Album(album) => (album.summary.id == *id).then(|| album.summary.clone()),
+            PageBody::Album(album) => {
+                let mut all = std::iter::once(&album.summary).chain(&*album.extra.versions);
+                all.find(|group| group.id == *id).cloned()
+            }
             PageBody::Playlist(list) => (list.summary.id == *id).then(|| list.summary.clone()),
             PageBody::Artist(artist) if artist.summary.id == *id => Some(artist.summary.clone()),
             PageBody::Artist(artist) => on(&artist.shelves),
+            PageBody::Explored(page) => {
+                let mut groups = page.groups().flatten();
+                groups.find(|group| group.id == *id).cloned()
+            }
         }
     });
     from_page.unwrap_or_else(|| Collection {
@@ -465,7 +528,7 @@ fn copy_line(link: String) -> (Item, Act) {
     )
 }
 
-fn group_lines(app: &App, found: &Collection) -> Vec<(Item, Act)> {
+fn group_lines(app: &App, found: &Collection, key: Option<&str>) -> Vec<(Item, Act)> {
     let (id, title) = (&found.id, &found.title);
     let play = |shuffle| {
         Act::Send(Command::PlayCollection {
@@ -477,6 +540,8 @@ fn group_lines(app: &App, found: &Collection) -> Vec<(Item, Act)> {
         item("play", &PLAY, "Play", play(false)),
         item("shuffle", &SHUFFLE, "Shuffle", play(true)),
     ];
+    lines.extend(key.and_then(|key| crate::inside::line_of(found, key)));
+    lines.extend(crate::following::line(app, found));
     // Its songs are only known once its page has been open.
     let tracks = List::Page(PageRequest::Collection(id.clone())).tracks(app);
     let tracks = if id.kind == CollectionKind::Liked {
@@ -499,10 +564,13 @@ fn group_lines(app: &App, found: &Collection) -> Vec<(Item, Act)> {
             item("pin", &PIN_OUTLINE, "Pin to Home", act)
         };
         lines.push((line.apart(), act));
+        lines.extend(filing::lines(app, found));
+        lines.extend(crate::taste::artist_line(app, found));
     }
     if let Some((line, act)) = cover_line(found.art.as_ref(), title) {
         lines.push((line.apart(), act));
     }
+    lines.extend(crate::about::line(app, id));
     lines.extend(id.link().map(copy_line));
     if sources::is_theirs(app, id) {
         let (rename, act) = item("rename", &SETTINGS, "Rename", Act::Rename(id.clone()));
@@ -610,6 +678,7 @@ pub(crate) fn library_lines(app: &App) -> Vec<(Item, Act)> {
             Act::Name(Naming::New(Vec::new())),
         ),
         item("smart", &TUNE, "New smart playlist", Act::Rules(None)),
+        filing::new_line(),
         item(
             "statistics",
             &sung_assets::CHART,
@@ -634,9 +703,11 @@ pub(crate) fn library_lines(app: &App) -> Vec<(Item, Act)> {
         (line, Act::Source(source))
     });
     lines.extend(places);
+    lines.push(crate::following::lead());
     let page = match app.tab {
         Tab::Albums => "albums",
         Tab::Artists => "artists",
+        Tab::Genres => sources::GENRES_LAYOUT,
         Tab::Playlists | Tab::Songs => return lines,
     };
     let (line, act) = app.layout_line(page);
@@ -746,6 +817,10 @@ fn name(app: &App, what: &Naming, edit: &TextEdit) -> El {
         Naming::Rename(_) => ("Rename playlist", "Rename"),
         Naming::Session => ("Save queue", "Save"),
         Naming::RenameSession(_) => ("Rename saved queue", "Rename"),
+        Naming::Tone(_) => ("Save curve", "Save"),
+        Naming::RenameTone(_) => ("Rename curve", "Rename"),
+        Naming::Folder(_) => ("New folder", "Create"),
+        Naming::RenameFolder(_) => ("Rename folder", "Rename"),
     };
     let field = Field::new(t, "name", edit, "Name").build(|input| {
         input
@@ -757,7 +832,7 @@ fn name(app: &App, what: &Naming, edit: &TextEdit) -> El {
             })
             .on_submit(|app: &mut App, _: &mut Tx| app.name_given())
     });
-    let ready = !edit.text.trim().is_empty();
+    let ready = !edit.text.trim().is_empty() && sounds::may_be_named(app, what, &edit.text);
     let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
         .build()
         .on_press(|app: &mut App| app.overlay = None);
@@ -791,9 +866,22 @@ impl App {
                 }
             }
             Act::Go(to) => self.go(to, tx),
+            Act::Inside(group, key) => self.look_inside(&group, key.as_deref(), tx),
+            Act::Filing(id) => self.overlay = Some(Overlay::File(id)),
             Act::Pick(tracks) => self.overlay = Some(Overlay::Pick(tracks)),
             Act::Sort(list, by) => self.sort(&list, by, tx),
+            Act::Column(list, column) => {
+                match column {
+                    Some(column) => self.turn_column(&list, column),
+                    None => self.usual_columns(&list),
+                }
+                self.overlay = from;
+            }
             Act::Copy(text) => tx.copy(text),
+            Act::Mark(line) => self.mark(line),
+            Act::Others(track) => {
+                self.overlay = Some(Overlay::Finds(Asks::Others { track, shown: 0 }));
+            }
             Act::Rename(id) => self.ask_name(Naming::Rename(id)),
             Act::Rules(id) => self.ask_rules(id.as_ref()),
             Act::Tidy(id) => self.overlay = Some(Overlay::Tidy(Tidying::new(id))),
@@ -801,6 +889,7 @@ impl App {
             Act::Picture(id) => covering::choose(id, tx),
             Act::Tune(tune) => self.overlay = Some(Overlay::Tune(tune)),
             Act::Sleep => self.sleep_menu(from),
+            Act::Rest => self.overlay = Some(Overlay::Resting(Box::default())),
             Act::Part(part, track) => {
                 let at = menus::instead_of(from);
                 self.overlay = Some(Overlay::Part { part, track, at });
@@ -814,11 +903,22 @@ impl App {
                     self.beneath = from.and_then(Overlay::before);
                 }
             }
-            Act::Keys => self.overlay = Some(Overlay::Keys),
+            Act::Keys => {
+                self.overlay = Some(Overlay::Keys(crate::rebinding::Rebinding::default()));
+            }
             Act::Setting(title) => self.seek_setting(title, tx),
             Act::Resize(up) => self.resize(up),
             Act::Mini => self.turn_mini(tx),
             Act::Ring => self.toggle_ring(),
+            Act::Stages => self.toggle_stages(tx),
+            Act::Fill => self.turn_filling(tx),
+            Act::Stage(scene) => {
+                self.set_scene(scene);
+                self.show_full(Face::Cover, tx);
+            }
+            Act::Backdrop(backdrop) => self.pick_backdrop(backdrop, tx),
+            Act::Shape(shape) => self.set_mini_shape(shape),
+            Act::Weather(season) => self.set_season(season),
             Act::Film(track) => self.film_menu(track, from),
             Act::Verses(track) => self.verses_menu(track, from),
             Act::FindLine => self.overlay = Some(Overlay::FindLine(Box::default())),
@@ -848,7 +948,17 @@ impl App {
                 let name = self.session(*id).map(|session| Arc::clone(&session.name));
                 put(&mut edit, name.as_deref().unwrap_or_default(), true);
             }
-            Naming::New(_) | Naming::NewThere(_) | Naming::Session => {}
+            Naming::RenameTone(name) => put(&mut edit, name, true),
+            Naming::RenameFolder(id) => {
+                let folders = &self.now.library.folders;
+                let folder = folders.iter().find(|folder| folder.id == *id);
+                put(&mut edit, folder.map_or("", |folder| &folder.name), true);
+            }
+            Naming::New(_)
+            | Naming::NewThere(_)
+            | Naming::Session
+            | Naming::Tone(_)
+            | Naming::Folder(_) => {}
         }
         self.overlay = Some(Overlay::Name { what, edit });
     }
@@ -859,7 +969,7 @@ impl App {
             return;
         };
         let title: Arc<str> = edit.text.trim().into();
-        if title.is_empty() {
+        if title.is_empty() || !sounds::may_be_named(self, what, &title) {
             return;
         }
         let command = match what.clone() {
@@ -868,6 +978,10 @@ impl App {
             Naming::Rename(id) => Command::Edit(Edit::RenamePlaylist { id, title }),
             Naming::Session => Command::SaveSession(sessions::name(&title)),
             Naming::RenameSession(id) => Command::RenameSession(id, sessions::name(&title)),
+            Naming::Tone(tone) => sounds::set(Shape::Keep(title, tone)),
+            Naming::RenameTone(name) => sounds::set(Shape::Rename(name, title)),
+            Naming::Folder(list) => Command::Edit(Edit::Folder(FolderEdit::New(title, list))),
+            Naming::RenameFolder(id) => Command::Edit(Edit::Folder(FolderEdit::Rename(id, title))),
         };
         self.overlay = None;
         self.send(command);

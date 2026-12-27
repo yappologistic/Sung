@@ -77,6 +77,23 @@ impl Song {
         let is_known = !names::plain(artist).is_empty() && !names::title(&song.title).is_empty();
         is_known.then_some(song)
     }
+
+    /// Whether a video says that it is this song by this artist. It may name the artist in front of
+    /// the title too, and several of them where the song has only the first.
+    pub fn is_shown_by(&self, video: &Track) -> bool {
+        let (artist, wanted) = (names::plain(&self.artist), names::title(&self.title));
+        let by = names::plain(names::artist(&video.artist_line()));
+        let title = names::title(&video.title);
+        let bare = title.strip_prefix(&*artist).map(str::trim_start);
+        let is_theirs = by == artist || {
+            let first = video.artists.first();
+            first.is_some_and(|first| names::plain(&first.name) == artist)
+        };
+        !artist.is_empty()
+            && !wanted.is_empty()
+            && is_theirs
+            && (title == wanted || bare == Some(&*wanted))
+    }
 }
 
 /// An album in the shop.

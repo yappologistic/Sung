@@ -213,7 +213,10 @@ fn an_artist_is_there_before_the_long_list_of_songs() {
     let wanted = wanted("artist");
     for part in [first, last] {
         assert_eq!(group(&part.what.summary), wanted["summary"]);
-        assert_eq!(json!(shelves(&part.what.shelves)), wanted["shelves"]);
+        // The library behind the helper leaves lists of playlists out.
+        let mut of_groups = part.what.shelves.to_vec();
+        of_groups.retain(|shelf| !shelf.title.contains("list") && &*shelf.title != "Featured on");
+        assert_eq!(json!(shelves(&of_groups)), wanted["shelves"]);
     }
     // The songs that were there first stay where they are, and now have their lengths.
     let ids = |part: &Part<sung_model::Artist>| -> Vec<_> {
@@ -266,4 +269,41 @@ fn what_is_not_there_is_said_without_the_helper() {
     assert_eq!(list.unwrap_err(), Error::Unavailable);
     let artist = wait(|done| catalog.artist("UCnone", done));
     assert_eq!(artist.unwrap_err(), Error::Unavailable);
+}
+
+/// Which of the videos was made for its song is said where the video is played. The one of those
+/// that has it is told apart, and the others are there too.
+#[test]
+fn videos_say_whether_they_were_made_for_the_song() {
+    let answer = |name: &str| {
+        let mut answer: Value = serde_json::from_str(&real("videos")).unwrap();
+        let rows = "/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/\
+                    sectionListRenderer/contents/0/musicShelfRenderer/contents";
+        let rows = answer.pointer_mut(rows).unwrap().as_array_mut().unwrap();
+        for (row, kind) in rows.iter_mut().zip(["UGC", "OMV"]) {
+            let plays = "/musicResponsiveListItemRenderer/overlay/musicItemThumbnailOverlayRenderer/\
+                         content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint";
+            row.pointer_mut(plays).unwrap()["watchEndpointMusicSupportedConfigs"] = json!({
+                "watchEndpointMusicConfig": {"musicVideoType": format!("MUSIC_VIDEO_TYPE_{kind}")},
+            });
+        }
+        match name {
+            "videos x" => Reply::Json(answer.to_string()),
+            "videos nothing" => Reply::Json(real("none")),
+            "videos odd" => Reply::Json("{}".into()),
+            _ => Reply::Status(429),
+        }
+    };
+    let site = Site::new(move |ask| answer(&ask.name));
+    let dir = tempfile::tempdir().unwrap();
+    let catalog = open_at(&site, dir.path(), None);
+    let find = |words: &str| wait(|done| catalog.videos(words, done));
+    let videos = find("x").unwrap();
+    let official: Vec<_> = videos.iter().map(|video| video.is_official).collect();
+    assert_eq!(official, [false, true, false]);
+    let ids: Vec<_> = videos.iter().map(|video| &*video.track.id.0).collect();
+    assert_eq!(ids, ["3Vz-oMrXkRs", "ZWmrfgj0MZI", "u7K72X4eo_s"]);
+    assert!(videos.iter().all(|video| video.track.duration.is_some()));
+    assert_eq!(find("nothing"), Ok(Vec::new()));
+    assert!(find("odd").is_err() && find("much").is_err());
 }

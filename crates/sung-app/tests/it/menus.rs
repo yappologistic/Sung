@@ -125,6 +125,13 @@ fn the_menu_of_the_song_that_is_on_fits_the_window() {
             let [_, y, _, h] = rig.find(line).rect;
             assert!(y >= top && y + h <= top + high, "{line} of {scene}");
         }
+        // Where there is room for it, there is one line more.
+        let mut tall = Rig::named(scene, Screen::new(1200.0, 860.0));
+        let [_, top, _, high] = tall.find("menu glass").rect;
+        for line in ["menu unwanted", "menu sleep"] {
+            let [_, y, _, h] = tall.find(line).rect;
+            assert!(y >= top && y + h <= top + high, "{line} of a tall {scene}");
+        }
         // It is not offered to be played instead of itself.
         assert!(!rig.has("menu play now"), "{scene}");
         for (line, first) in [("menu sound", "menu speed"), ("menu view", "menu film")] {

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use sung_model::{Edit, PageBody, Rules, Source, Tags, Track, TrackId, Unheard};
+use sung_model::{Edit, PageBody, Rules, SmartOrder, Source, Tags, Track, TrackId, Unheard};
 use sung_store::{Play, Store};
 
 use crate::{next_library, open, song, titles};
@@ -251,4 +251,350 @@ fn mixes_are_of_what_was_liked_forgotten_or_never_heard() {
     assert_eq!(titles(&page(0))[..3], ["0", "1", "2"]);
     assert_eq!(titles(&page(1))[..3], ["11", "10", "9"]);
     assert_eq!(titles(&page(2)), ["0", "1"]);
+}
+
+/// The songs of a list that fills itself with these rules.
+fn filled(
+    store: &Store,
+    inbox: &std::sync::mpsc::Receiver<sung_store::Event>,
+    rules: Rules,
+) -> Vec<String> {
+    let lists = |library: &sung_model::Library| library.smart.first().map(|smart| smart.id.clone());
+    store.edit(Edit::SaveSmart {
+        id: None,
+        title: "Now".into(),
+        rules,
+    });
+    let library = next_library(inbox);
+    let id = lists(&library).unwrap();
+    let Some(PageBody::Playlist(page)) = store.collection(&id).unwrap() else {
+        panic!("no page");
+    };
+    // What the tile says is what is in it.
+    let list = library.playlists.iter().find(|list| list.id == id).unwrap();
+    assert_eq!(page.summary, *list);
+    store.edit(Edit::DeletePlaylist(id));
+    next_library(inbox);
+    page.tracks
+        .iter()
+        .map(|song| song.id.0.to_string())
+        .collect()
+}
+
+/// A few songs: what was played how often, stars, and genres.
+fn some(store: &Store, inbox: &std::sync::mpsc::Receiver<sung_store::Event>) {
+    let all: Vec<_> = ["a", "b", "c", "d", "e", "f"]
+        .into_iter()
+        .map(|id| song(id, id, if id < "d" { "Ann" } else { "Zoe" }, None))
+        .collect();
+    let genres = [
+        ("a", "Free Jazz", 1960),
+        ("b", "Jazz", 1999),
+        ("c", "Dub", 1980),
+    ];
+    store.keep_tags(
+        genres
+            .map(|(id, genre, year)| {
+                let tags = Tags {
+                    genre: Some(genre.into()),
+                    year: Some(year),
+                    ..Tags::default()
+                };
+                (TrackId(id.into()), tags)
+            })
+            .into(),
+    );
+    store.edit(Edit::CreatePlaylist {
+        title: "All".into(),
+        tracks: all.clone(),
+    });
+    for (first, (song, plays)) in (1..).zip(all.iter().zip([0, 5, 1, 3, 0, 2])) {
+        for day in 0..plays {
+            play(store, song, 10 * day + first);
+        }
+    }
+    for (song, stars) in all.iter().zip([5, 0, 3, 4, 1, 0]) {
+        store.edit(Edit::Rate(Arc::clone(song), stars));
+    }
+    // The second and the fifth.
+    let liked = all.iter().skip(1).step_by(3).cloned().collect();
+    store.edit(Edit::LikeAll(liked, true));
+    while next_library(inbox).liked.len() < 2 {}
+}
+
+#[test]
+fn a_list_asks_for_plays_stars_genre_and_age_and_has_an_order_and_an_end() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, _, inbox) = open(home.path());
+    some(&store, &inbox);
+    let any = Rules::default;
+    for (rules, wanted) in [
+        (
+            Rules {
+                genre: "jazz".into(),
+                ..any()
+            },
+            "ab",
+        ),
+        (
+            Rules {
+                plays_least: Some(2),
+                ..any()
+            },
+            "bdf",
+        ),
+        (
+            Rules {
+                plays_most: Some(1),
+                ..any()
+            },
+            "ace",
+        ),
+        (
+            Rules {
+                plays_least: Some(1),
+                plays_most: Some(3),
+                ..any()
+            },
+            "cdf",
+        ),
+        // The second bound is below the first, so it does not count.
+        (
+            Rules {
+                plays_least: Some(3),
+                plays_most: Some(1),
+                ..any()
+            },
+            "bd",
+        ),
+        (
+            Rules {
+                stars: Some(4),
+                ..any()
+            },
+            "ad",
+        ),
+        (
+            Rules {
+                added: Some(7),
+                ..any()
+            },
+            "abcdef",
+        ),
+        (
+            Rules {
+                any: true,
+                stars: Some(5),
+                genre: "dub".into(),
+                ..any()
+            },
+            "ac",
+        ),
+        // Without a rule every one is as good as all.
+        (Rules { any: true, ..any() }, "abcdef"),
+        (
+            Rules {
+                any: true,
+                liked: true,
+                artist: "zoe".into(),
+                ..any()
+            },
+            "bdef",
+        ),
+        (
+            Rules {
+                most: Some(2),
+                ..any()
+            },
+            "ab",
+        ),
+        (
+            Rules {
+                order: SmartOrder::MostPlayed,
+                most: Some(3),
+                ..any()
+            },
+            "bdf",
+        ),
+        (
+            Rules {
+                order: SmartOrder::Stars,
+                ..any()
+            },
+            "adcebf",
+        ),
+        (
+            Rules {
+                order: SmartOrder::LastHeard,
+                ..any()
+            },
+            "bcdfae",
+        ),
+        (
+            Rules {
+                order: SmartOrder::LongestUnheard,
+                ..any()
+            },
+            "aefdcb",
+        ),
+        (
+            Rules {
+                order: SmartOrder::Newest,
+                ..any()
+            },
+            "bcadef",
+        ),
+    ] {
+        let said = format!("{rules:?}");
+        // Heard for the last time 2, 3, 4 and 6 days ago: b, c, d and f.
+        let found = filled(&store, &inbox, rules).concat();
+        assert_eq!(found, wanted, "{said}");
+    }
+}
+
+/// All rules together find what each of them finds, and any of them what one of them finds.
+#[test]
+fn rules_together_are_what_each_is_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, _, inbox) = open(home.path());
+    some(&store, &inbox);
+    let singles: Vec<fn(&mut Rules)> = vec![
+        |rules| rules.liked = true,
+        |rules| rules.genre = "jazz".into(),
+        |rules| rules.stars = Some(3),
+        |rules| rules.plays_least = Some(2),
+        |rules| rules.artist = "ann".into(),
+        |rules| rules.unheard = Unheard::Days(3),
+        |rules| rules.from_year = Some(1970),
+        |rules| rules.source = Some(Source::YouTube),
+        |rules| rules.title = "a".into(),
+    ];
+    let alone: Vec<Vec<String>> = singles
+        .iter()
+        .map(|set| {
+            let mut rules = Rules::default();
+            set(&mut rules);
+            filled(&store, &inbox, rules)
+        })
+        .collect();
+    let mut seed = 21_u64;
+    for _ in 0..25 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        let which: Vec<usize> = (0..singles.len())
+            .filter(|n| (seed >> (40 + n)) & 1 == 1)
+            .collect();
+        if which.is_empty() {
+            continue;
+        }
+        for any in [false, true] {
+            let mut rules = Rules {
+                any,
+                ..Rules::default()
+            };
+            for n in &which {
+                singles[*n](&mut rules);
+            }
+            let found = filled(&store, &inbox, rules);
+            let holds = |id: &str| {
+                let mut each = which.iter().map(|n| alone[*n].iter().any(|one| one == id));
+                if any {
+                    each.any(|holds| holds)
+                } else {
+                    each.all(|holds| holds)
+                }
+            };
+            let wanted: Vec<_> = ["a", "b", "c", "d", "e", "f"]
+                .into_iter()
+                .filter(|id| holds(id))
+                .collect();
+            assert_eq!(found, wanted, "{which:?} {any}");
+        }
+    }
+}
+
+/// A list is another one as soon as what it asks for is.
+#[test]
+fn a_list_follows_plays_and_stars() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, _, inbox) = open(home.path());
+    some(&store, &inbox);
+    for (title, rules) in [
+        (
+            "Stars",
+            Rules {
+                stars: Some(4),
+                ..Rules::default()
+            },
+        ),
+        (
+            "Plays",
+            Rules {
+                plays_least: Some(3),
+                ..Rules::default()
+            },
+        ),
+    ] {
+        store.edit(Edit::SaveSmart {
+            id: None,
+            title: title.into(),
+            rules,
+        });
+        next_library(&inbox);
+    }
+    let detail = |library: &sung_model::Library, title: &str| {
+        let list = library.playlists.iter().find(|list| *list.title == *title);
+        list.unwrap().detail.to_string()
+    };
+    let f = song("f", "f", "Zoe", None);
+    store.edit(Edit::Rate(f.clone(), 5));
+    let library = next_library(&inbox);
+    assert_eq!(detail(&library, "Stars"), "3 songs");
+    assert_eq!(library.stars.get(&f.id), Some(&5));
+    play(&store, &f, 0);
+    assert_eq!(detail(&next_library(&inbox), "Plays"), "3 songs");
+    store.edit(Edit::Rate(f.clone(), 0));
+    let library = next_library(&inbox);
+    assert_eq!(detail(&library, "Stars"), "2 songs");
+    assert_eq!(library.stars.get(&f.id), None);
+}
+
+/// Another mixture each day, but not each time somebody looks.
+#[test]
+fn by_chance_is_the_same_all_day() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, _, inbox) = open(home.path());
+    let tracks: Vec<_> = (0..40)
+        .map(|n| song(&format!("s{n:02}"), &format!("{n:02}"), "Ann", None))
+        .collect();
+    store.edit(Edit::CreatePlaylist {
+        title: "All".into(),
+        tracks,
+    });
+    next_library(&inbox);
+    let rules = Rules {
+        order: SmartOrder::Chance,
+        most: Some(20),
+        ..Rules::default()
+    };
+    let first = filled(&store, &inbox, rules.clone());
+    assert_eq!(first.len(), 20);
+    assert!(!first.is_sorted());
+    assert_eq!(filled(&store, &inbox, rules), first);
+}
+
+/// Rules that were written before there were so many mean what they did.
+#[test]
+fn rules_from_before_stay_as_they_are() {
+    let text = r#"{"title":"rain","artist":"","album":"","source":null,"from_year":1990,
+        "to_year":null,"shortest":null,"longest":240,"liked":true,"unheard":{"Days":30}}"#;
+    let rules: Rules = serde_json::from_str(text).unwrap();
+    let wanted = Rules {
+        title: "rain".into(),
+        from_year: Some(1990),
+        longest: Some(240),
+        liked: true,
+        unheard: Unheard::Days(30),
+        ..Rules::default()
+    };
+    assert_eq!(rules, wanted);
 }

@@ -2,18 +2,19 @@
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use rusqlite::{Connection, OptionalExtension};
 use sung_model::{
-    Art, Collection, CollectionId, CollectionKind, More, Playlist, Rules, Smart, Track, TrackId,
-    Unheard, fold, has_words,
+    Art, Collection, CollectionId, CollectionKind, Known, More, NotForMe, Playlist, Rules, Smart,
+    SmartOrder, Table, Track, TrackId, Unheard, fold, has_words,
 };
 
 use crate::library::{COVERS, songs};
 use crate::stale::{Part, Stale};
-use crate::{Songs, StoreError, millis, tracks};
+use crate::{Songs, StoreError, millis, table, tracks};
 
 /// The songs that make up the library: liked, in a playlist, or a file of the person's own.
 const OWNED: &str = "SELECT body FROM track WHERE id IN (
@@ -44,6 +45,8 @@ pub(crate) struct Own {
     heard: HashMap<Arc<str>, i64>,
     /// The same in the order of time.
     times: BTreeSet<(i64, Arc<str>)>,
+    /// What no mix has.
+    pub(crate) unwanted: Arc<NotForMe>,
     /// Songs whose files were read again since this was brought up to date, which waits while files
     /// are looked through.
     behind: HashSet<TrackId>,
@@ -222,6 +225,11 @@ impl Own {
         self.behind.extend(songs.iter().map(|song| song.id.clone()));
     }
 
+    /// How many songs are described here as they were before.
+    pub(crate) fn behind(&self) -> usize {
+        self.behind.len()
+    }
+
     /// Whether a song is described here as it is in the database.
     pub(crate) fn is_current(&self, song: &Track) -> bool {
         !self.behind.contains(&song.id)
@@ -275,21 +283,22 @@ impl Own {
         full.flatten().collect()
     }
 
-    /// The songs of the mix with this name.
+    /// The songs of the mix with this name, without those that are not to play by themselves.
     fn mix(&self, name: &str) -> Vec<Arc<Track>> {
+        let wanted = |song: &&Arc<Track>| !self.unwanted.leaves_out(song);
         match name {
             "liked" => {
-                let first = self.liked.iter().take(MIX);
-                first.map(|(_, song)| Arc::clone(song)).collect()
+                let songs = self.liked.iter().map(|(_, song)| song);
+                songs.filter(wanted).take(MIX).cloned().collect()
             }
             "rediscover" => {
                 let until = before(FORGOTTEN);
                 let heard = self.times.iter().take_while(|(at, _)| *at <= until);
                 let songs = heard.filter_map(|(_, id)| self.song(id));
-                songs.take(MIX).cloned().collect()
+                songs.filter(wanted).take(MIX).cloned().collect()
             }
             "unplayed" => {
-                let is_new = |song: &&Arc<Track>| self.heard(song).is_none();
+                let is_new = |song: &&Arc<Track>| self.heard(song).is_none() && wanted(song);
                 // Those liked last are the ones somebody meant to hear.
                 let liked = self.liked.iter().map(|(_, song)| song).filter(is_new);
                 let mut songs: Vec<_> = liked.take(MIX).cloned().collect();
@@ -307,66 +316,172 @@ impl Own {
         }
     }
 
-    /// The songs that fit, by title.
-    pub(crate) fn fitting(
-        &self,
-        connection: &Connection,
-        rules: &Rules,
-    ) -> Result<Vec<Arc<Track>>, StoreError> {
-        let years = if rules.from_year.is_some() || rules.to_year.is_some() {
-            years(connection)?
-        } else {
-            HashMap::new()
-        };
-        let liked: HashSet<&str> = if rules.liked {
+    /// The songs that fit, in the order the rules say. `table` is there if
+    /// [`Rules::ask_table`] says that it is needed.
+    pub(crate) fn fitting(&self, rules: &Rules, table: Option<&Table>) -> Vec<Arc<Track>> {
+        let liked: HashSet<&str> = if rules.ask_likes() {
             self.liked.iter().map(|(_, song)| &*song.id.0).collect()
         } else {
             HashSet::new()
         };
-        let [title, artist, album] =
-            [&rules.title, &rules.artist, &rules.album].map(|words| fold(words));
+        let nothing = Known::default();
+        let nothing = &nothing;
+        let known = move |song: &Track| {
+            let known = table.and_then(|table| table.of(&song.id));
+            known.unwrap_or(nothing)
+        };
+        let [title, artist, album, genre] =
+            [&rules.title, &rules.artist, &rules.album, &rules.genre].map(|words| fold(words));
         // The second of two bounds only counts if it is not before the first.
         let to_year = rules.to_year.filter(|to| Some(*to) >= rules.from_year);
         let longest = rules.longest.filter(|most| Some(*most) >= rules.shortest);
-        let has = |text: &str, words: &str| words.is_empty() || has_words(&fold(text), words);
+        let plays_most = rules
+            .plays_most
+            .filter(|most| Some(*most) >= rules.plays_least);
+        let seconds = |bound: u32| Duration::from_secs(bound.into());
+        let has = |text: &str, words: &str| has_words(&fold(text), words);
+        // Only what was asked for, so that nothing else is looked at.
+        let mut all: Vec<Holds<'_>> = Vec::new();
+        if let Some(source) = rules.source {
+            all.push(Box::new(move |song| song.source == source));
+        }
+        if rules.liked {
+            all.push(Box::new(move |song| liked.contains(&*song.id.0)));
+        }
+        match rules.unheard {
+            Unheard::Any => {}
+            Unheard::Never => all.push(Box::new(|song| self.heard(song).is_none())),
+            Unheard::Days(days) => {
+                let until = before(days_long(days));
+                all.push(Box::new(move |song| {
+                    self.heard(song).is_none_or(|at| at <= until)
+                }));
+            }
+        }
+        if let Some(least) = rules.shortest.map(seconds) {
+            all.push(Box::new(move |song| {
+                song.duration.is_some_and(|long| long >= least)
+            }));
+        }
+        if let Some(most) = longest {
+            // "At most 4 minutes" means a song that is shown as 4:00.
+            let end = seconds(most.saturating_add(1));
+            all.push(Box::new(move |song| {
+                song.duration.is_some_and(|long| long < end)
+            }));
+        }
+        if let Some(from) = rules.from_year {
+            all.push(Box::new(move |song| {
+                known(song).year.is_some_and(|year| year >= from)
+            }));
+        }
+        if let Some(to) = to_year {
+            all.push(Box::new(move |song| {
+                known(song).year.is_some_and(|year| year <= to)
+            }));
+        }
+        if !title.is_empty() {
+            all.push(Box::new(move |song| has(&song.title, &title)));
+        }
+        if !artist.is_empty() {
+            all.push(Box::new(move |song| has(&song.artist_line(), &artist)));
+        }
+        if !album.is_empty() {
+            all.push(Box::new(move |song| {
+                song.album.as_ref().is_some_and(|of| has(&of.title, &album))
+            }));
+        }
+        if !genre.is_empty() {
+            all.push(Box::new(move |song| {
+                known(song)
+                    .genre
+                    .as_ref()
+                    .is_some_and(|name| has(name, &genre))
+            }));
+        }
+        if let Some(since) = rules.added.map(|days| before(days_long(days))) {
+            all.push(Box::new(move |song| {
+                known(song)
+                    .added
+                    .is_some_and(|at| at.cast_signed() >= since)
+            }));
+        }
+        if let Some(least) = rules.plays_least {
+            all.push(Box::new(move |song| known(song).plays >= least));
+        }
+        if let Some(most) = plays_most {
+            all.push(Box::new(move |song| known(song).plays <= most));
+        }
+        if let Some(least) = rules.stars {
+            all.push(Box::new(move |song| known(song).stars >= least));
+        }
         let fits = |song: &Track| {
-            let year = years.get(&*song.id.0).copied();
-            let length = song.duration;
-            let seconds = |bound: u32| Duration::from_secs(bound.into());
-            rules.source.is_none_or(|source| song.source == source)
-                && (!rules.liked || liked.contains(&*song.id.0))
-                && match rules.unheard {
-                    Unheard::Any => true,
-                    Unheard::Never => self.heard(song).is_none(),
-                    Unheard::Days(days) => {
-                        let until = before(Duration::from_hours(24 * u64::from(days)));
-                        self.heard(song).is_none_or(|at| at <= until)
-                    }
-                }
-                && rules
-                    .shortest
-                    .is_none_or(|least| length.is_some_and(|length| length >= seconds(least)))
-                && longest.is_none_or(|most| {
-                    // "At most 4 minutes" means a song that is shown as 4:00.
-                    length.is_some_and(|length| length < seconds(most.saturating_add(1)))
-                })
-                && rules
-                    .from_year
-                    .is_none_or(|from| year.is_some_and(|year| year >= from))
-                && to_year.is_none_or(|to| year.is_some_and(|year| year <= to))
-                && has(&song.title, &title)
-                && (artist.is_empty() || has(&song.artist_line(), &artist))
-                && has(song.album.as_ref().map_or("", |album| &album.title), &album)
+            if rules.any && !all.is_empty() {
+                all.iter().any(|holds| holds(song))
+            } else {
+                all.iter().all(|holds| holds(song))
+            }
         };
-        let mut songs: Vec<_> = self
-            .songs
-            .iter()
-            .filter(|song| fits(song))
-            .cloned()
-            .collect();
-        songs.sort_by_cached_key(|song| fold(&song.title));
-        Ok(songs)
+        let songs = self.songs.iter().filter(|song| fits(song));
+        let mut songs: Vec<_> = songs.cloned().collect();
+        self.arrange(&mut songs, rules.order, known);
+        if let Some(most) = rules.most {
+            songs.truncate(most.into());
+        }
+        songs
     }
+
+    /// Puts songs in an order. What is equal in it is ordered by title.
+    fn arrange<'a>(
+        &self,
+        songs: &mut [Arc<Track>],
+        order: SmartOrder,
+        known: impl Fn(&Track) -> &'a Known,
+    ) {
+        let title = |song: &Arc<Track>| (fold(&song.title), Arc::clone(&song.id.0));
+        match order {
+            SmartOrder::Title => songs.sort_by_cached_key(|song| fold(&song.title)),
+            SmartOrder::Added => {
+                songs.sort_by_cached_key(|song| (Reverse(known(song).added), title(song)));
+            }
+            SmartOrder::MostPlayed => {
+                songs.sort_by_cached_key(|song| (Reverse(known(song).plays), title(song)));
+            }
+            SmartOrder::LastHeard => {
+                songs.sort_by_cached_key(|song| (Reverse(self.heard(song)), title(song)));
+            }
+            // One that was never heard was not heard for longest.
+            SmartOrder::LongestUnheard => {
+                songs.sort_by_cached_key(|song| (self.heard(song), title(song)));
+            }
+            SmartOrder::Stars => {
+                songs.sort_by_cached_key(|song| (Reverse(known(song).stars), title(song)));
+            }
+            SmartOrder::Newest => {
+                songs.sort_by_cached_key(|song| (Reverse(known(song).year), title(song)));
+            }
+            // Another one each day, and the same all day long: a list that changes under the hand
+            // cannot be played from.
+            SmartOrder::Chance => {
+                let today = millis(SystemTime::now()) / DAY;
+                songs.sort_by_cached_key(|song| {
+                    let mut hash = DefaultHasher::new();
+                    (today, &song.id).hash(&mut hash);
+                    hash.finish()
+                });
+            }
+        }
+    }
+}
+
+/// A day in milliseconds.
+const DAY: i64 = 86_400_000;
+
+/// Says whether a song keeps to a rule.
+type Holds<'a> = Box<dyn Fn(&Track) -> bool + 'a>;
+
+fn days_long(days: u16) -> Duration {
+    Duration::from_hours(24 * u64::from(days))
 }
 
 /// The time that was so long ago.
@@ -390,13 +505,6 @@ fn merged(songs: &Songs, others: &BTreeMap<&str, Option<Arc<Track>>>) -> Songs {
     }
     all.extend(others.filter_map(|(_, new)| new.clone()));
     all.into()
-}
-
-fn years(connection: &Connection) -> Result<HashMap<String, u16>, StoreError> {
-    Ok(connection
-        .prepare_cached("SELECT track_id, year FROM fact WHERE year IS NOT NULL")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<Result<_, _>>()?)
 }
 
 /// The playlists that fill themselves.
@@ -440,7 +548,12 @@ pub(crate) fn page(
         let Some(smart) = smart(connection, id)? else {
             return Ok(None);
         };
-        let songs = own.fitting(connection, &smart.rules)?;
+        let rules = &smart.rules;
+        let table = rules
+            .ask_table()
+            .then(|| table::read(connection))
+            .transpose()?;
+        let songs = own.fitting(rules, table.as_ref());
         (smart.title, songs)
     };
     Ok(Some(Playlist {
@@ -448,6 +561,7 @@ pub(crate) fn page(
         editable: false,
         more: More::End,
         tracks: songs.into(),
+        show: None,
     }))
 }
 

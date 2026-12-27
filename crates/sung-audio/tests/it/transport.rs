@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use sung_audio::{Device, Event, Song};
+use sung_audio::{Device, Event, Route, Song, Tape};
 
 use crate::rig::{Rig, decoded_whole, frame_of, mark, over, ruler, song, sounding};
 
@@ -349,4 +349,24 @@ fn a_song_that_is_interrupted_by_quitting_is_over() {
     drop(audio);
     let over = |event: &Event| matches!(event, Event::Over { key: 1, listened, finished: false } if *listened >= SECOND / 2);
     assert!(!events.iter().any(over) && inbox.try_iter().any(|event| over(&event)));
+}
+
+/// The outputs and the one in use are told at the start, not only when they change.
+#[test]
+fn what_is_there_before_is_told_first() {
+    let tape = Tape::default();
+    let desk = Device {
+        id: "desk".into(),
+        name: "Desk".into(),
+    };
+    let route = Route {
+        system: Some("desk".into()),
+        ears: vec!["desk".into()],
+    };
+    tape.set_devices(vec![desk.clone()]);
+    tape.set_route(route.clone());
+    let mut rig = Rig::through(tape.clone(), tape);
+    let told = Event::Route(route);
+    rig.until(|event| *event == told);
+    rig.until(|event| *event == Event::Devices(vec![desk.clone()]));
 }

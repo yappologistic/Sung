@@ -14,15 +14,19 @@
 //! The mixer runs inside the output's callback and must never wait. It takes no lock that anyone
 //! else holds, allocates nothing, and talks to the control thread through two rings: orders in,
 //! notes out. A join is exact: the first sample of the next song follows the last sample of the
-//! song before. Two songs may also overlap, each at the power that keeps their sum even.
+//! song before. Two songs may also overlap, each at the power that keeps their sum even. What a
+//! person has done to the sound, its [`Shape`], follows after that, and is not there otherwise.
 //!
 //! [`Audio`] is the handle. Its methods return at once and what happens comes back as
 //! [`Event`]s.
 
 mod about;
 mod beginning;
+mod blend;
 mod control;
 mod decoder;
+mod edges;
+mod effects;
 mod ends;
 mod gauge;
 mod input;
@@ -44,6 +48,9 @@ use sung_process::Program;
 
 pub use about::About;
 pub use beginning::{Beginning, Opening};
+pub use blend::Blend;
+pub use edges::{Edges, Look};
+pub use effects::{Crossfeed, Curve, FARTHEST, PITCHES, Room, Shape, TONES};
 pub use gauge::{Gauge, Loudness};
 pub use input::{Feed, Input};
 pub use mixer::Render;
@@ -51,7 +58,7 @@ pub use output::{Device, Lost, Output, Speakers, Stream};
 pub use spectrum::{BANDS, Spectrum};
 pub use sung_process::Stop;
 pub use tape::Tape;
-pub use watch::{Change, Watch};
+pub use watch::{Change, Route, Watch};
 
 /// Frames per second, everywhere in this crate.
 pub const RATE: u32 = 48_000;
@@ -123,6 +130,8 @@ pub struct Song {
     /// is shorter when less than that is left once this song is ready, and zero is a join
     /// without a gap.
     pub overlap: Duration,
+    /// How the two change places in that time.
+    pub blend: Blend,
     /// How long before its end that end has to be known, so that the next song can overlap it.
     pub tail: Duration,
     /// Its first moments, if they were decoded before, with which it sounds at once. Those of
@@ -140,6 +149,7 @@ impl Song {
             gain: 1.0,
             pace: Pace::default(),
             overlap: Duration::ZERO,
+            blend: Blend::default(),
             tail: Duration::ZERO,
             beginning: None,
         }
@@ -203,8 +213,14 @@ pub enum Event {
     /// The output in use went away or its headphones were pulled out. The sound goes on through
     /// another one if there is one.
     Unplugged,
+    /// Sound goes somewhere else from now on, or it is known now where. For the outputs' names see
+    /// [`Event::Devices`].
+    Route(Route),
     /// There is no output to play through. It pauses.
     NoOutput(Error),
+    /// The song that sounds is one in mono, so [`Shape::singer`] leaves it as it is; or it is not,
+    /// after all. Only told while that is asked for.
+    Mono(bool),
 }
 
 /// What the control thread is asked to do.
@@ -220,6 +236,8 @@ pub(crate) enum Command {
     Volume(f32),
     Dim(f32, Duration),
     Gain(Key, f32),
+    Shape(Shape),
+    Original(bool),
     Device(Option<Arc<str>>),
     ListDevices,
 }
@@ -318,6 +336,18 @@ impl Audio {
     /// Changes [`Song::gain`] of a song that is loaded or prepared, within 10 ms if it sounds.
     pub fn gain(&self, key: Key, factor: f32) {
         self.send(Command::Gain(key, factor));
+    }
+
+    /// Has this done to the sound from now on, within 20 ms if something sounds. Without any of it the
+    /// samples are left alone.
+    pub fn shape(&self, shape: Shape) {
+        self.send(Command::Shape(shape));
+    }
+
+    /// Lets the sound be heard as it is without [`Self::shape`], to compare, until it is told
+    /// otherwise. What keeps peaks down stays.
+    pub fn original(&self, on: bool) {
+        self.send(Command::Original(on));
     }
 
     /// Chooses the output by its [`Device::id`]. `None`, and a device that is not there, follow

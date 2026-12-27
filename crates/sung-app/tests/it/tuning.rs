@@ -5,7 +5,7 @@ use rune::{Key, Mods, WheelEvent};
 use sung_model::{Command, Player, Repeat, Setting, Settings, Sleep, SleepAfter, TrackId};
 use sung_testkit::State;
 
-use crate::rig::{NARROW, Rig, Screen, WIDE};
+use crate::rig::{NARROW, Rig, TALL, WIDE};
 
 const NONE: Mods = Mods::NONE;
 const SHIFT: Mods = Mods {
@@ -283,6 +283,36 @@ fn the_sleep_timer_is_set_shown_and_taken_back() {
     assert_eq!(label(&mut rig, "sleep off"), "Turn off, 23 min");
 }
 
+/// Minutes of one's own, or a time of day.
+#[test]
+fn the_sleep_timer_takes_any_time() {
+    for (screen, typed, after) in [
+        (WIDE, "37", SleepAfter::Minutes(37)),
+        (NARROW, "11:30 pm", SleepAfter::Clock(23 * 60 + 30)),
+    ] {
+        let mut rig = Rig::new(State::Playing, screen);
+        open(&mut rig, "menu sleep");
+        rig.click("sleep other");
+        rig.wait(0.5);
+        assert_eq!(rig.focus().as_deref(), Some("sleep at"));
+        assert!(rig.find("set sleep").disabled);
+        rig.asked();
+        // What is no time leaves the dialog open.
+        rig.typed("soon");
+        rig.key(Key::Enter);
+        rig.wait(0.5);
+        assert!(rig.has("dialog") && rig.asked().is_empty());
+        for _ in 0..4 {
+            rig.key(Key::Backspace);
+        }
+        rig.typed(typed);
+        rig.key(Key::Enter);
+        assert_eq!(rig.asked(), [Command::Sleep(after)], "{typed}");
+        rig.wait(0.5);
+        assert!(!rig.has("dialog"));
+    }
+}
+
 #[test]
 fn a_queue_that_repeats_has_no_end_to_sleep_at() {
     let mut rig = Rig::new(State::Playing, WIDE);
@@ -323,7 +353,7 @@ fn an_output_is_chosen_from_the_volume() {
 
 #[test]
 fn settings_open_the_speed_and_send_the_rest() {
-    let mut rig = Rig::named("settings", Screen::new(1200.0, 2000.0));
+    let mut rig = Rig::named("settings", TALL);
     rig.click("set Volume step/3");
     rig.click("set Fade out before sleep");
     rig.click("set Pause when the output disconnects");

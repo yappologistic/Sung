@@ -203,3 +203,18 @@ fn work_can_be_stopped_from_another_thread_and_stays_stopped() {
     assert!(!sh("sleep 100; exit 0").finish(100, &stop).unwrap().well);
     assert!(begin.elapsed() < SOON);
 }
+
+#[test]
+fn a_program_with_room_goes_on_without_a_reader() {
+    // Three times what a pipe holds by itself.
+    let mut running = sh("head -c 196608 /dev/zero; echo written >&2; sleep 9")
+        .with_room(256 * 1024)
+        .spawn()
+        .unwrap();
+    let _unread = running.take_output().unwrap();
+    let begin = Instant::now();
+    while running.last_words().is_empty() {
+        assert!(begin.elapsed() < SOON, "it waits for a reader");
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
+}

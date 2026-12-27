@@ -1,6 +1,6 @@
 //! What the site said about words, and what it is being asked about them.
 //!
-//! Whoever wants something says so with [`Shelf::want`]. What was asked in the last minutes is
+//! Whoever wants something says so with [`Shelf::want`]. What was asked in the last hours is
 //! there at once, what is being asked is not asked twice, and the rest is asked. So the list of
 //! songs of a search for everything is also the page with only songs, and going back a letter
 //! costs nothing.
@@ -21,8 +21,9 @@ use crate::site::{Site, Trouble};
 
 /// The most answers that are kept: those of a dozen searches. Each is some 20 rows, about 12 KB.
 const KEPT: usize = 72;
-/// How long they are good for.
-const AGE: Duration = Duration::from_mins(10);
+/// How long they are good for. What there is of somebody hardly changes in an evening, and whoever
+/// searches for the same again is after what they saw.
+const AGE: Duration = Duration::from_hours(2);
 /// The most questions that go on although nobody waits for them any more. Ending one closes its
 /// connection, and opening another takes longer than the rest of most answers.
 const UNWANTED: usize = 5;

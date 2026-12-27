@@ -7,20 +7,24 @@ use std::sync::Arc;
 use rune::{Drag, El, PointerPress, Tx, el, icon, row, text};
 use sung_assets::VOLUME;
 use sung_model::{
-    Album, CollectionId, Command, Loadable, Origin, PageBody, PageRequest, Snapshot, Source, Track,
-    TrackId,
+    Album, CollectionId, Column, Command, Loadable, Origin, PageBody, PageRequest, Snapshot,
+    Source, Track, TrackId,
 };
 use sung_theme::{metrics, space, type_scale};
-use sung_ui::{Line, Row, Rows, playing_bars, rows};
+use sung_ui::{Row, Rows, playing_bars, rows, weighed};
 
 use crate::App;
 use crate::app::{At, Overlay};
 use crate::choosing::{self, Of};
+use crate::columns::{self, Cells};
 use crate::density::Size;
+use crate::handing::handed;
 use crate::headed::{Entry, Headed, head as heading_over};
 use crate::jumping;
 use crate::moving::Again;
+use crate::pages::words_begin;
 use crate::parts::{cover, grip, mark, more_for};
+use crate::sinking::sinks;
 use crate::words;
 
 /// A list of songs that something can be picked from.
@@ -32,6 +36,8 @@ pub(crate) enum List {
     Played,
     /// The songs of a page.
     Page(PageRequest),
+    /// The videos on the page of an artist.
+    Videos(PageRequest),
 }
 
 impl List {
@@ -45,12 +51,17 @@ impl List {
         match self {
             Self::Liked => Arc::clone(&now.library.liked),
             Self::Played => Arc::clone(&now.library.history),
+            Self::Videos(request) => match now.page(request) {
+                Some(Loadable::Ready(PageBody::Artist(artist))) => Arc::clone(&artist.extra.videos),
+                _ => Arc::default(),
+            },
             Self::Page(request) => match now.page(request) {
                 Some(Loadable::Ready(body)) => match body {
                     PageBody::Album(album) => Arc::clone(&album.tracks),
                     PageBody::Playlist(playlist) => Arc::clone(&playlist.tracks),
                     PageBody::Artist(artist) => Arc::clone(&artist.popular),
                     PageBody::Search(results) => Arc::clone(&results.tracks),
+                    PageBody::Explored(page) => page.songs(),
                     PageBody::Home(_) => Arc::default(),
                 },
                 _ => Arc::default(),
@@ -81,6 +92,9 @@ fn discs(app: &App, list: &List, rows: usize, row: f32) -> Headed<u16> {
     }
     Headed { heads, rows, row }
 }
+
+/// Room for "379M plays".
+const PLAYS: f32 = 88.0;
 
 /// How the rows of a list look.
 #[derive(Clone, Copy, Debug)]
@@ -127,6 +141,7 @@ pub(crate) fn song(
     i: usize,
     key: &str,
     style: Style,
+    cells: &Cells,
 ) -> El {
     let t = &app.theme();
     let (of, row_of) = (Of::List(list.clone()), choosing::row(i));
@@ -147,7 +162,7 @@ pub(crate) fn song(
         } else {
             let place = album(app, list).map_or(i + 1, |album| album.number(i).1);
             text(place.to_string())
-                .font(type_scale::tabular(type_scale::BODY_MEDIUM))
+                .font(weighed(type_scale::tabular(type_scale::BODY_MEDIUM)))
                 .color(quiet)
         };
         row().w(space::XL).justify_end().child(number).a11y_hidden()
@@ -158,6 +173,22 @@ pub(crate) fn song(
         picture.children(bars)
     };
     let artist = track.artist_line();
+    let plays = crate::about::plays(app, list, track);
+    // Rows of one line have it beside the time, and where there is little room only its number.
+    let beside = plays.as_ref().filter(|_| style.numbered || style.columns());
+    let beside = beside.map(|plays| {
+        let (words, width) = if style.width >= metrics::GRIP_BESIDE_TIME {
+            (&**plays, PLAYS)
+        } else {
+            (plays.split(' ').next().unwrap_or_default(), metrics::TIME)
+        };
+        text(words)
+            .font(weighed(type_scale::tabular(type_scale::LABEL_MEDIUM)))
+            .color(quiet)
+            .align(rune::Align::End)
+            .w(width)
+            .label(&**plays)
+    });
     let mut line = Row::new(t, key, &*track.title)
         .leading(leading)
         .margin(style.margin)
@@ -166,31 +197,24 @@ pub(crate) fn song(
             from.is_some_and(|(from, at)| from == list && *at == i)
         }))
         .chosen(app.is_chosen(&of, row_of))
+        .mark(app.mark_of(track))
         .dim(reason.is_some() || away);
     line = if style.columns() {
-        let album = track.album.as_ref().map(|album| album.title.to_string());
-        line.columns(vec![
-            Line {
-                words: artist,
-                share: 2.0,
-            },
-            Line {
-                words: reason.map_or_else(|| album.unwrap_or_default(), str::to_owned),
-                share: 2.0,
-            },
-        ])
+        let title = cells.shown().next().map_or(1.0, |(_, share)| share);
+        line.columns(title, columns::lines(app, track, cells, reason))
     } else {
         // On an album every song has the same artist, but not the same reason.
-        let artist = if style.numbered {
-            String::new()
-        } else {
-            artist
+        let artist = match &plays {
+            _ if style.numbered => String::new(),
+            Some(plays) => format!("{artist} \u{b7} {plays}"),
+            None => artist,
         };
         line.detail(reason.map_or(artist, str::to_owned))
     };
     line = line.height(style.size.high);
-    let time = text(words::length(track.duration))
-        .font(type_scale::tabular(type_scale::LABEL_MEDIUM))
+    // An episode that was found does not say how long it is. The place stays, for the columns.
+    let time = text(track.duration.map_or_default(words::time))
+        .font(weighed(type_scale::tabular(type_scale::LABEL_MEDIUM)))
         .color(quiet)
         .align(rune::Align::End)
         .w(metrics::TIME)
@@ -210,7 +234,9 @@ pub(crate) fn song(
     // The time gives way to the grip where there is no room for both, and to the reason why a song
     // cannot be played, which would lose its last word.
     let is_crowded = style.grip || reason.is_some();
-    let time = (!is_crowded || style.width >= metrics::GRIP_BESIDE_TIME).then_some(time);
+    let has_room = !is_crowded || style.width >= metrics::GRIP_BESIDE_TIME;
+    let is_wanted = !style.columns() || app.columns_of(list).has(Column::Length);
+    let time = (has_room && is_wanted).then_some(time);
     // The keyboard has Alt with an arrow for what the grip does.
     let grip = style.grip.then(|| {
         let (list, high) = (list.clone(), style.size.high);
@@ -220,7 +246,7 @@ pub(crate) fn song(
     });
     let carriage = app.carriage(list, i);
     let mut line = line.lifted(carriage.held);
-    for end in time.into_iter().chain([button]).chain(grip) {
+    for end in beside.into_iter().chain(time).chain([button]).chain(grip) {
         line = line.trailing(end);
     }
     let line = app
@@ -236,6 +262,7 @@ pub(crate) fn song(
             let (list, track) = (list.clone(), Arc::clone(track));
             move |app: &mut App, key, tx: &mut Tx| app.song_key(&list, &track, i, key, tx)
         });
+    let line = handed(app, line, list, row_of, track);
     let (list, id) = (list.clone(), track.id.clone());
     line.on_press(move |app: &mut App, tx: &mut Tx| {
         if !app.choose(&of, row_of, tx.mods()) {
@@ -268,7 +295,7 @@ impl App {
 
     /// Plays a list from the song that was picked. A song this build cannot play says so instead.
     /// A double click counts once, as in [`play_group`](Self::play_group).
-    fn play_from(&mut self, list: &List, id: &TrackId, near: usize, tx: &mut Tx) {
+    pub(crate) fn play_from(&mut self, list: &List, id: &TrackId, near: usize, tx: &mut Tx) {
         let shown = self.arranged(list);
         let place = find(&shown.tracks, id, near);
         let Some(start) = place.and_then(|place| shown.row_of(place)) else {
@@ -419,10 +446,34 @@ impl NameCache {
     }
 }
 
+/// Where the rows of a list stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// On a page, whose end runs on beneath the glass there.
+    Page,
+    /// In a panel over it. The page may show the same songs, so these have names of their own.
+    Panel,
+}
+
+impl Place {
+    fn name(self, name: String) -> String {
+        match self {
+            Self::Page => name,
+            Self::Panel => format!("panel {name}"),
+        }
+    }
+}
+
 /// Every song of a list, for the end of a scrolling page.
 pub(crate) fn songs(app: &App, list: &List, label: &str, style: Style) -> El {
+    songs_in(app, list, label, style, Place::Page)
+}
+
+/// The same for whatever scrolls at `place`.
+pub(crate) fn songs_in(app: &App, list: &List, label: &str, style: Style, place: Place) -> El {
     let shown = app.arranged(list);
     let names = app.names.borrow_mut().of(&shown.tracks);
+    let cells = columns::cells(app, list, style);
     let (keyed, labelled) = (shown.clone(), shown.clone());
     let key_names = Rc::clone(&names);
     let plan = Rc::new(discs(app, list, shown.len(), style.size.high));
@@ -430,7 +481,7 @@ pub(crate) fn songs(app: &App, list: &List, label: &str, style: Style) -> El {
     let list = list.clone();
     let version = mark([(names.number, shown.order(), &plan.heads)]);
     rows(
-        "songs",
+        &place.name("songs".to_owned()),
         label,
         Rows {
             count: plan.len(),
@@ -440,7 +491,8 @@ pub(crate) fn songs(app: &App, list: &List, label: &str, style: Style) -> El {
                 Entry::Head(disc) => format!("disc {disc}"),
                 Entry::Row(row) => {
                     let track = keyed.song(row);
-                    let name = |track: &Arc<Track>| key_names.name(keyed.place(row), track);
+                    let name =
+                        |track: &Arc<Track>| place.name(key_names.name(keyed.place(row), track));
                     track.map_or_else(|| row.to_string(), name)
                 }
             },
@@ -450,7 +502,14 @@ pub(crate) fn songs(app: &App, list: &List, label: &str, style: Style) -> El {
                 }
                 Entry::Row(row) => shown.song(row).map_or_else(el, |track| {
                     let i = shown.place(row);
-                    song(app, &list, track, i, &names.name(i, track), style)
+                    let key = place.name(names.name(i, track));
+                    let line = song(app, &list, track, i, &key, style, &cells);
+                    // Below covers no fade for a whole page tells the words to go.
+                    if place == Place::Page && words_begin(app).is_none() {
+                        sinks(app, &key, line)
+                    } else {
+                        line
+                    }
                 }),
             },
             label: move |_: &App, i: usize| match label_plan.entry(i) {
@@ -463,40 +522,4 @@ pub(crate) fn songs(app: &App, list: &List, label: &str, style: Style) -> El {
         },
     )
     .virtual_row_heights::<App, f32>(move |_, i| high_plan.height(i))
-}
-
-/// The names above the columns of a wide list.
-pub(crate) fn head(app: &App, style: Style) -> Option<El> {
-    head_with(app, style, None, |_, cell| cell)
-}
-
-/// The same with a press on each, and a mark at the one the list is sorted by.
-pub(crate) fn head_with(
-    app: &App,
-    style: Style,
-    sorted: Option<(usize, bool)>,
-    wire: impl Fn(usize, El) -> El,
-) -> Option<El> {
-    style.columns().then(|| {
-        let name = |words: &str| Line {
-            words: words.to_owned(),
-            share: 2.0,
-        };
-        Row::head_with(
-            &app.theme(),
-            style.margin,
-            style.size.cover,
-            &[name("Artist"), name("Album")],
-            metrics::TIME
-                + metrics::TARGET
-                + space::M
-                + if style.grip {
-                    metrics::TARGET + space::M
-                } else {
-                    0.0
-                },
-            sorted,
-            wire,
-        )
-    })
 }

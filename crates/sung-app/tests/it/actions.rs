@@ -101,6 +101,23 @@ fn a_playlist_is_found_by_its_name() {
     assert!(rig.says(&title) && rig.has("back"));
 }
 
+/// There is no bar with a button before the first song, but there is Play here, and its key.
+#[test]
+fn with_an_empty_queue_it_can_still_be_asked_to_play() {
+    let mut rig = Rig::new(State::Idle, WIDE);
+    assert!(!rig.has("bar play"));
+    rig.key(Key::Text(" ".into()));
+    assert_eq!(rig.asked(), [Command::Toggle]);
+    open(&mut rig);
+    rig.typed("play");
+    rig.wait(0.1);
+    assert_eq!(rows(&mut rig)[0], "act play");
+    rig.click("act play");
+    rig.wait(0.5);
+    assert_eq!(rig.asked(), [Command::Toggle]);
+    assert!(!rig.has("find action"));
+}
+
 /// Nothing is listed that leads nowhere now.
 #[test]
 fn what_cannot_be_done_is_not_listed() {
@@ -110,6 +127,11 @@ fn what_cannot_be_done_is_not_listed() {
     assert!(rows.contains(&"act settings".to_owned()));
     for key in ["act play", "act next", "act like", "act full"] {
         assert!(!rows.contains(&key.to_owned()), "{key}");
+    }
+    assert!(!rows.iter().any(|row| row.starts_with("act Stage")));
+    // These are there with or without a song.
+    for key in ["act Weather: Snow", "act Mini player: Strip"] {
+        assert!(rows.contains(&key.to_owned()), "{key}");
     }
 }
 

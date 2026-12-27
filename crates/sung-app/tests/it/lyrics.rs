@@ -10,7 +10,7 @@ use sung_model::{
 };
 use sung_testkit::State;
 
-use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
+use crate::rig::{FRAME, NARROW, Rig, Screen, TALL, WIDE};
 use crate::scenes::{SCENES, Scene};
 
 /// The words beside the page, with these settings.
@@ -26,7 +26,7 @@ fn track(rig: &Rig) -> Arc<Track> {
     track.unwrap()
 }
 
-fn words(rig: &Rig, with: impl FnOnce(&mut Lyrics)) {
+pub(crate) fn words(rig: &Rig, with: impl FnOnce(&mut Lyrics)) {
     rig.engine.change(|now| {
         let Loadable::Ready(Some(words)) = &*now.lyrics else {
             panic!("no words");
@@ -38,7 +38,7 @@ fn words(rig: &Rig, with: impl FnOnce(&mut Lyrics)) {
 }
 
 /// Puts the song at a place where it stays, or goes on from at this rate.
-fn at(rig: &mut Rig, seconds: f64, rate: f32) {
+pub(crate) fn at(rig: &mut Rig, seconds: f64, rate: f32) {
     rig.engine.change(|now| {
         let mut player = (*now.player).clone();
         player.clock = Clock {
@@ -250,7 +250,7 @@ fn a_line_without_a_time_is_shown() {
 #[test]
 fn words_are_as_large_as_the_slider_says() {
     const NAME: &str = "set Text size";
-    let tall = Screen::new(1200.0, 3000.0);
+    let tall = TALL;
     let mut rig = Rig::named("settings", tall);
     assert!(rig.says("100%"));
     let [x, y, w, h] = rig.find(NAME).rect;

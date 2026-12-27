@@ -463,7 +463,8 @@ impl Connection {
                     server.find(query, *filter, next, folder, cancel)
                 }
                 PageRequest::Collection(id) => server.group(id, next, folder, cancel),
-                PageRequest::Home | PageRequest::Search { .. } | PageRequest::Own { .. } => {
+                PageRequest::Home
+ | PageRequest::Search { .. } | PageRequest::Own { .. } | PageRequest::Explore(_) => {
                     Err(Trouble::Unable)
                 }
             })

@@ -71,7 +71,7 @@ impl Application {
 /// `org.mpris.MediaPlayer2.Player`: what plays.
 pub(crate) struct Player {
     pub(crate) view: Arc<RwLock<View>>,
-    pub(crate) send: Box<dyn Fn(Command) + Send + Sync>,
+    pub(crate) send: Arc<dyn Fn(Command) + Send + Sync>,
 }
 
 impl Player {
@@ -253,7 +253,7 @@ impl Player {
 
     #[zbus(property)]
     pub(crate) fn can_play(&self) -> bool {
-        self.view.read().has_track()
+        self.view.read().snapshot.playable
     }
 
     #[zbus(property)]

@@ -134,6 +134,51 @@ fn pixel(picture: &RgbaFrame, x: usize, y: usize) -> [u8; 3] {
     ]
 }
 
+/// Words that carry a time each light up one after another: at first only the beginning of the
+/// line has the ink of what is sung.
+#[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a place in the window"
+)]
+fn a_line_lights_up_from_its_beginning() {
+    let mut drawn = Drawn::new("lyrics-by-word", false);
+    // The ninth line, "Say my name between the stations", begins at 84 s, a word every 600 ms.
+    let mut dark = |seconds: f64| -> (u8, u8) {
+        drawn.engine.change(|now| {
+            let mut player = (*now.player).clone();
+            player.status = sung_model::Status::Paused;
+            player.clock = sung_model::Clock {
+                at: Duration::from_secs_f64(seconds),
+                taken: Instant::now(),
+                rate: 0.0,
+            };
+            now.player = player.into();
+        });
+        drawn.wait(1.5);
+        let mut words = drawn.stepper.runtime_mut().elements();
+        words.retain(|el| el.text.as_deref() == Some("Say my name between the stations"));
+        let [x, y, w, h] = words.swap_remove(0).rect.map(|at| at.round() as usize);
+        let picture = drawn.picture();
+        // The darkest of the first line of letters, left and right: the ink itself.
+        let ink = |from: usize| {
+            let across =
+                (x + from..x + from + w / 4).flat_map(|x| (y..y + h / 2).map(move |y| (x, y)));
+            across.map(|(x, y)| pixel(&picture, x, y)[1]).min().unwrap()
+        };
+        (ink(0), ink(w / 2))
+    };
+    let (none, one, all) = (dark(78.0), dark(84.1), dark(88.5));
+    assert!(
+        one.0 + 30 < none.0,
+        "the first word is lit: {none:?} {one:?}"
+    );
+    assert_eq!(one.1, none.1, "and the others are not yet");
+    assert_eq!(all.0, one.0);
+    assert!(all.1 + 30 < one.1, "all of them are in the end: {all:?}");
+}
+
 /// How far apart the largest and the smallest channel are: 0 for a grey.
 fn colour(pixel: [u8; 3]) -> u8 {
     pixel.iter().max().unwrap() - pixel.iter().min().unwrap()
@@ -628,4 +673,168 @@ fn a_real_film_moves_the_cover() {
         loud > quiet + 100,
         "{loud} points of ink while it sounds, {quiet} after"
     );
+}
+
+/// What a cover's colours are stretched over shows no edges: in the dark a byte has few values for
+/// them, and without noise whole patches of the window would stand beside each other.
+#[test]
+fn the_colours_behind_a_page_have_no_steps() {
+    // The lowest row of the page and the first of an album's, where nothing else is.
+    for (name, y, across) in [("resting", 790, 0..1200), ("album", 2, 500..1000)] {
+        for dark in [true, false] {
+            let picture = draw(name, dark);
+            let row: Vec<_> = across.clone().map(|x| pixel(&picture, x, y)).collect();
+            // One patch right beside another: between them there have to be grains of both.
+            let runs: Vec<_> = row.chunk_by(|a, b| a == b).map(<[_]>::len).collect();
+            let edge = runs.windows(2).find(|two| two[0].min(two[1]) > 12);
+            assert_eq!(edge, None, "{name}, {dark}");
+            let near = row.windows(2).all(|two| {
+                let [a, b] = [two[0], two[1]];
+                (0..3).all(|channel| a[channel].abs_diff(b[channel]) <= 2)
+            });
+            assert!(near, "{name}, {dark}: the noise can be seen");
+        }
+    }
+}
+
+/// Who did not choose that the wave follows the sound has the wave there always was, in silence too.
+#[test]
+fn the_wave_is_what_it_was_until_it_follows_the_sound() {
+    let mut drawn = loaded("playing", false);
+    let high = |drawn: &mut Drawn| {
+        let [x, y, w, h] = drawn.find("page seek").rect;
+        let picture = drawn.picture();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a place in the window"
+        )]
+        let [left, top, right, bottom] = [x, y, x + w * 0.25, y + h].map(|at| at as usize);
+        let inked = |y: &usize| (left..right).any(|x| pixel(&picture, x, *y)[0] < 90);
+        (top..bottom).filter(inked).count()
+    };
+    drawn.engine.sounds([0.0; sung_model::BANDS]);
+    let usual = high(&mut drawn);
+    drawn.engine.change(|now| {
+        Arc::make_mut(&mut now.settings).stage.lively_wave = true;
+    });
+    drawn.wait(1.0);
+    let quiet = high(&mut drawn);
+    assert!(usual > quiet + 2, "{usual} high, {quiet} in silence");
+}
+
+/// On the stage of words they are lit one after the other for who chose that, and all at once for
+/// everybody else.
+#[test]
+fn the_words_of_the_stage_light_up_in_turn() {
+    let mut drawn = loaded("words-by-word", true);
+    // "Say my name between the stations" begins at 84 s, a word every 600 ms.
+    let mut bright = |seconds: u64, by_word: bool| {
+        drawn.engine.change(|now| {
+            Arc::make_mut(&mut now.settings).finds.looks.by_word = by_word;
+            let player = Arc::make_mut(&mut now.player);
+            player.clock.at = Duration::from_millis(seconds);
+            player.clock.rate = 0.0;
+            player.status = sung_model::Status::Paused;
+        });
+        drawn.wait(2.0);
+        let [x, y, w, h] = drawn.find("stage line 8").rect;
+        let picture = drawn.picture();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a place in the window"
+        )]
+        let [left, top, right, bottom] = [x, y, x + w, y + h].map(|at| at as usize);
+        let lit = |y: usize| {
+            let row = left..right;
+            row.filter(|x| pixel(&picture, *x, y)[0] > 220).count()
+        };
+        (top..bottom).map(lit).sum::<usize>()
+    };
+    let [one, four, all] = [84_100, 86_000, 87_500].map(|at| bright(at, true));
+    let whole = bright(84_100, false);
+    assert!(
+        one > 0 && four > one * 2 && all > four,
+        "{one}, {four}, {all}"
+    );
+    assert!(whole.abs_diff(all) < all / 50, "{whole} instead of {all}");
+}
+
+/// A page of the scene `name` whose song is paused, so that nothing of it moves by itself.
+fn paused(name: &str) -> Drawn {
+    let mut drawn = loaded(name, true);
+    drawn.engine.change(|now| {
+        let player = Arc::make_mut(&mut now.player);
+        player.status = sung_model::Status::Paused;
+        player.clock.rate = 0.0;
+    });
+    drawn.wait(3.0);
+    drawn
+}
+
+/// The land and the row of records follow where the cover is to stand. The next stage has no such
+/// place, and they leave from the one they had.
+#[test]
+fn a_stage_that_leaves_stays_where_it_was() {
+    for name in ["horizon", "records"] {
+        let mut drawn = paused(name);
+        let before = drawn.picture();
+        drawn.engine.change(|now| {
+            let settings = Arc::make_mut(&mut now.settings);
+            settings.stage.scene = sung_model::Scene::Words;
+        });
+        drawn.wait(FRAME);
+        let leaving = drawn.picture();
+        drawn.wait(1.0);
+        let gone = drawn.picture();
+        // It fades, so one picture is a small part of the way. A setting that let go of its place
+        // would be there at once: the disc beside the cover, and the land at the edge.
+        for rect in [[820.0, 250.0, 60.0, 150.0], [0.0, 100.0, 100.0, 500.0]] {
+            let [step, all] = [&leaving, &gone].map(|one| apart(&before, one, rect));
+            assert!(step * 3 < all, "{name}: {step} of {all} in one picture");
+        }
+    }
+}
+
+/// Another song has other colours, and all of the sky has them.
+#[test]
+fn the_sky_goes_gently_to_the_colours_of_another_song() {
+    let mut drawn = paused("horizon");
+    let sky = [40.0, 250.0, 60.0, 60.0];
+    let first = drawn.picture();
+    let mut before = drawn.picture();
+    drawn.engine.change(|now| {
+        let player = Arc::make_mut(&mut now.player);
+        player.track = Some(sung_testkit::track(7));
+    });
+    let mut steps = Vec::new();
+    for _ in 0..60 {
+        std::thread::park_timeout(Duration::from_millis(10));
+        drawn.wait(FRAME);
+        let now = drawn.picture();
+        steps.push(apart(&before, &now, sky));
+        before = now;
+    }
+    let far = apart(&first, &before, sky);
+    let most = steps.iter().copied().max().unwrap();
+    assert!(far > 20, "the colours are only {far} apart");
+    assert!(most * 2 < far, "{most} of {far} in one picture");
+}
+
+/// It gives way to a turning shape while the next song is fetched.
+#[test]
+fn the_sign_on_play_has_its_ink_again_after_a_wait() {
+    let mut drawn = paused("playing");
+    let [x, y, w, h] = drawn.find("page play").rect;
+    let sign = [x + w * 0.35, y + h * 0.35, w * 0.3, h * 0.3];
+    let before = drawn.picture();
+    for status in [sung_model::Status::Loading, sung_model::Status::Paused] {
+        drawn.engine.change(|now| {
+            Arc::make_mut(&mut now.player).status = status.clone();
+        });
+        drawn.wait(1.0);
+    }
+    let far = apart(&before, &drawn.picture(), sign);
+    assert!(far < 10, "{far} apart");
 }

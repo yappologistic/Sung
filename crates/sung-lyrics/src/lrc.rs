@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use sung_model::LyricLine;
+use sung_model::{Beat, LyricLine};
 
 /// More than any song has. A file with more is not lyrics.
 const MOST_LINES: usize = 4000;
@@ -17,6 +17,14 @@ const LONGEST_STAMP: usize = 16;
 /// How long the last line lasts when the song's length is not known.
 const LAST_LINE: Duration = Duration::from_secs(5);
 
+/// A line with times in milliseconds: its own, and for each word where it ends.
+#[derive(Clone)]
+struct Timed {
+    start: i64,
+    words: String,
+    beats: Vec<(i64, usize)>,
+}
+
 /// Reads lyrics. Text with time stamps gives timed lines, sorted, and leaves out lines without
 /// one. Text without any gives plain lines. Empty when there are no words at all.
 ///
@@ -27,43 +35,59 @@ pub fn parse(text: &str, length: Option<Duration>) -> Vec<LyricLine> {
     }
     let text = text.trim_start_matches('\u{feff}');
     let offset = text.lines().find_map(offset).unwrap_or(0);
-    let mut timed: Vec<(i64, String)> = Vec::new();
+    let mut timed: Vec<Timed> = Vec::new();
     let mut size = 0;
     for line in text.lines() {
         let (starts, words) = stamps(line);
-        let words = without_word_stamps(words);
+        let first = starts.first().copied().unwrap_or_default();
+        let (words, beats) = word_stamps(words, first);
         size += starts.len() * words.len();
         if timed.len() + starts.len() > MOST_LINES || size > MOST_TEXT {
             return Vec::new();
         }
         // A positive offset means the words should come sooner.
-        let starts = starts.iter().map(|start| start.saturating_sub(offset));
-        timed.extend(starts.map(|start| (start.max(0), words.clone())));
+        timed.extend(starts.iter().map(|start| {
+            Timed {
+                start: start.saturating_sub(offset).max(0),
+                words: words.clone(),
+                // The words have the times of the first time the line is sung.
+                beats: beats
+                    .iter()
+                    .map(|(at, end)| {
+                        (
+                            at.saturating_add(start - first).saturating_sub(offset),
+                            *end,
+                        )
+                    })
+                    .collect(),
+            }
+        }));
     }
     if timed.is_empty() {
         return plain(text);
     }
-    if timed.iter().all(|(_, words)| words.is_empty()) {
+    if timed.iter().all(|line| line.words.is_empty()) {
         return Vec::new();
     }
-    timed.sort_by_key(|(start, _)| *start);
+    timed.sort_by_key(|line| line.start);
     // Two texts at one time are one line, such as the words and their translation.
-    let mut merged: Vec<(i64, String)> = Vec::with_capacity(timed.len());
-    for (start, words) in timed {
+    let mut merged: Vec<Timed> = Vec::with_capacity(timed.len());
+    for line in timed {
         match merged.last_mut() {
-            Some((same, before)) if *same == start => {
-                if !before.is_empty() && !words.is_empty() {
-                    before.push('\n');
+            Some(before) if before.start == line.start && !before.words.is_empty() => {
+                if !line.words.is_empty() {
+                    before.words.push('\n');
+                    before.words.push_str(&line.words);
                 }
-                before.push_str(&words);
             }
-            _ => merged.push((start, words)),
+            Some(before) if before.start == line.start => *before = line,
+            _ => merged.push(line),
         }
     }
-    let starts: Vec<Duration> = merged.iter().map(|(start, _)| millis(*start)).collect();
+    let starts: Vec<Duration> = merged.iter().map(|line| millis(line.start)).collect();
     let mut lines = Vec::with_capacity(merged.len());
-    for (index, (start, words)) in merged.into_iter().enumerate() {
-        let start = millis(start);
+    for (index, line) in merged.into_iter().enumerate() {
+        let start = millis(line.start);
         let end = starts.get(index + 1).copied().unwrap_or_else(|| {
             let least = start + LAST_LINE;
             length.map_or(least, |length| length.max(least))
@@ -71,7 +95,16 @@ pub fn parse(text: &str, length: Option<Duration>) -> Vec<LyricLine> {
         lines.push(LyricLine {
             start: Some(start),
             end: Some(end),
-            text: words.into(),
+            text: line.words.into(),
+            beats: line
+                .beats
+                .iter()
+                .map(|(at, end)| Beat {
+                    start: millis(*at),
+                    end: *end,
+                })
+                .collect(),
+            latin: None,
         });
     }
     lines
@@ -86,6 +119,11 @@ pub fn shift(lines: &mut [LyricLine], by: i64) {
     for line in lines {
         line.start = line.start.map(moved);
         line.end = line.end.map(moved);
+        let beats = line.beats.iter().map(|beat| Beat {
+            start: moved(beat.start),
+            ..*beat
+        });
+        line.beats = beats.collect();
     }
 }
 
@@ -108,9 +146,8 @@ fn plain(text: &str) -> Vec<LyricLine> {
     lines
         .into_iter()
         .map(|line| LyricLine {
-            start: None,
-            end: None,
             text: line.into(),
+            ..LyricLine::default()
         })
         .collect()
 }
@@ -169,23 +206,60 @@ fn stamp(text: &str) -> Option<i64> {
     Some((digits(minutes, 3)? * 60 + seconds) * 1000 + fraction)
 }
 
-/// Some files also time every word, `<00:12.34>word`. The line is all that is shown.
-fn without_word_stamps(words: &str) -> String {
+/// Some files also time every word, `<00:12.34>word`, as the format's "enhanced" form has it.
+/// Returns the line without the stamps, and for each word when it is sung and where it ends.
+/// What stands before the first stamp is sung from `start`. Times that go backwards are of no use,
+/// and neither is one for the whole line.
+fn word_stamps(words: &str, start: i64) -> (String, Vec<(i64, usize)>) {
     let mut kept = String::with_capacity(words.len());
-    let mut rest = words;
+    let mut beats: Vec<(i64, usize)> = Vec::new();
+    let (mut rest, mut at) = (words, start);
+    let mut is_timed = false;
     while let Some((before, after)) = rest.split_once('<') {
-        kept.push_str(before);
         // Looked for nearby only: a text can have as many of these as it has letters.
         let end = after.bytes().take(LONGEST_STAMP).position(|b| b == b'>');
-        match end.and_then(|end| Some((after.get(..end)?, after.get(end + 1..)?))) {
-            Some((inside, after)) if stamp(inside).is_some() => rest = after,
-            _ => {
-                kept.push('<');
-                rest = after;
-            }
+        let inside = end.and_then(|end| Some((stamp(after.get(..end)?)?, after.get(end + 1..)?)));
+        push(&mut kept, before);
+        if let Some((next, after)) = inside {
+            end_beat(&mut beats, at, &kept);
+            (rest, at, is_timed) = (after, next, true);
+        } else {
+            push(&mut kept, "<");
+            rest = after;
         }
     }
-    kept.push_str(rest);
-    // Taking a stamp out from between two spaces leaves both.
-    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+    push(&mut kept, rest);
+    end_beat(&mut beats, at, &kept);
+    kept.truncate(kept.trim_end().len());
+    if let Some((_, end)) = beats.last_mut() {
+        *end = kept.len();
+    }
+    let is_forward = beats.is_sorted_by_key(|(at, _)| *at);
+    if !is_timed || !is_forward || beats.len() < 2 {
+        beats.clear();
+    }
+    (kept, beats)
+}
+
+/// Adds words with one space where there were several. Taking a stamp out from between two leaves
+/// both.
+fn push(kept: &mut String, words: &str) {
+    for letter in words.chars() {
+        if !letter.is_whitespace() {
+            kept.push(letter);
+        } else if !kept.is_empty() && !kept.ends_with(' ') {
+            kept.push(' ');
+        }
+    }
+}
+
+/// Notes what was added since the last beat as one, if that is anything.
+fn end_beat(beats: &mut Vec<(i64, usize)>, at: i64, kept: &str) {
+    let from = beats.last().map_or(0, |(_, end)| *end);
+    if kept
+        .get(from..)
+        .is_some_and(|words| !words.trim().is_empty())
+    {
+        beats.push((at, kept.len()));
+    }
 }

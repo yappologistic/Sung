@@ -67,7 +67,7 @@ impl Sizing {
 }
 
 /// A size of the interface in percent as one of 1.
-fn part(percent: u8) -> f32 {
+pub(crate) fn part(percent: u8) -> f32 {
     f32::from(percent) / 100.0
 }
 
@@ -114,6 +114,37 @@ fn step(from: f32, up: bool) -> Option<u8> {
     }
 }
 
+/// What a key does to a size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Meant {
+    Larger,
+    Smaller,
+    /// The one there is by itself.
+    Usual,
+}
+
+/// What a key asks for. `None` if it is about something else.
+fn meant(key: &KeyEvent) -> Option<Meant> {
+    match key.key {
+        Key::Command('0') => Some(Meant::Usual),
+        _ if key.mods.alt => None,
+        // The plus is the shifted equals sign on some keyboards and a key of its own on others.
+        Key::Command('+' | '=') => Some(Meant::Larger),
+        Key::Command('-' | '_') => Some(Meant::Smaller),
+        _ => None,
+    }
+}
+
+/// The size a key asks for where all is drawn at `now`, in percent, 0 being the one there is by
+/// itself. `None` if the key asks for no size, or if there is no further one.
+pub(crate) fn asked_by(key: &KeyEvent, now: f32) -> Option<u8> {
+    match meant(key)? {
+        Meant::Usual => Some(0),
+        Meant::Larger => step(now, true),
+        Meant::Smaller => step(now, false),
+    }
+}
+
 impl App {
     /// The size that is asked for, whether the window has room for it or not.
     pub(crate) fn asked_size(&self) -> f32 {
@@ -143,20 +174,12 @@ impl App {
     /// One of the keys that make the interface larger or smaller, in effect wherever the keyboard
     /// is: who cannot read a dialog has to be able to do so there too. Returns whether it was one.
     pub(crate) fn size_key(&self, key: &KeyEvent) -> bool {
-        let up = match key.key {
-            // The plus is the shifted equals sign on some keyboards and a key of its own on others.
-            Key::Command('+' | '=') => true,
-            Key::Command('-' | '_') => false,
-            Key::Command('0') => {
-                self.send(Command::Set(Setting::InterfaceSize(None)));
-                return true;
-            }
-            _ => return false,
-        };
-        if key.mods.alt {
-            return false;
+        match meant(key) {
+            Some(Meant::Larger) => self.resize(true),
+            Some(Meant::Smaller) => self.resize(false),
+            Some(Meant::Usual) => self.send(Command::Set(Setting::InterfaceSize(None))),
+            None => return false,
         }
-        self.resize(up);
         true
     }
 

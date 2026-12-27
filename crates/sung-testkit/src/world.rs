@@ -6,15 +6,15 @@ use std::time::{Duration, Instant};
 
 use sung_model::{
     Album, AlbumRef, Cider, Clock, Collection, CollectionId, CollectionKind, Colour, Command,
-    Device, Edit, Files, Library, Link, Listens, Loadable, LyricLine, Lyrics, LyricsSource, More,
-    Moving, MusicFolder, Notice, NoticeKind, Offer, Origin, Page, PageBody, PageRequest, Player,
-    Playlist, Problem, Queue, QueueItem, Repeat, Scan, SearchFilter, SearchResults, Server,
-    ServerFolder, Setting, Settings, Shelf, Sleep, Snapshot, Source, Sources, StartPage, Status,
-    Track, TrackId, View,
+    Device, Edit, Files, Folder, Follows, Library, Link, Listens, Loadable, LyricLine, Lyrics,
+    LyricsSource, More, Moving, MusicFolder, Notice, NoticeKind, Offer, Origin, Outlet, OwnColours,
+    Page, PageBody, PageRequest, Player, Playlist, Problem, Queue, QueueItem, Repeat, Scan,
+    SearchFilter, SearchResults, Server, ServerFolder, Setting, Settings, Shades, Shelf, Sleep,
+    Snapshot, Source, Sources, StartPage, Status, Track, TrackId, Video, View,
 };
 
-use crate::facts;
 use crate::songs::{album, artist, collection, playlist, track, tracks};
+use crate::{facts, finds};
 
 /// What a snapshot is an example of.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -22,6 +22,8 @@ pub enum State {
     /// Everything loaded, a song playing.
     #[default]
     Playing,
+    /// The same for somebody who follows artists and podcasts.
+    Following,
     /// The same, paused.
     Paused,
     /// A song waiting for its first sound.
@@ -57,6 +59,10 @@ pub enum State {
     /// Everything about how a song plays was changed: 1.25 times the speed, 3 dB louder, a
     /// crossfade of 6 seconds, the volume in steps of 2 and the music ending in 23 minutes.
     Tuned,
+    /// A song in mono plays.
+    Mono,
+    /// Playlists in folders, one of them open and one without any, and an album in the rail.
+    Filed,
     /// The music ends with this song.
     SleepSong,
     /// Nothing is remembered.
@@ -105,14 +111,28 @@ pub enum State {
     Dressed,
     /// The colour comes from the desktop, which has a green one.
     DesktopColour,
+    /// The person wrote down colours of their own.
+    OwnColours,
     /// The cover of the song moves. The frames are in [`frame`](crate::frame).
     Moving,
     /// What would move the cover is being looked for.
     MovingLooking,
     /// The person wants the cover of this song to stand still.
     MovingDeclined,
+    /// The song has a video. What it shows is in [`showing`](crate::showing).
+    Video,
+    /// The video is being looked for.
+    VideoLooking,
     /// Words from a file, which the person moved by a second and a half.
     OwnLyrics,
+    /// Lyrics with a time for every word.
+    WordByWord,
+    /// Lyrics in other letters, with Latin ones beneath.
+    OtherLetters,
+    /// Lyrics with a time for every word and a second voice in brackets.
+    TwoVoices,
+    /// A song that is to have no lyrics.
+    Silenced,
 }
 
 /// What people type into search in the scenes.
@@ -131,7 +151,14 @@ pub fn snapshot(state: State) -> Snapshot {
         sources: Arc::new(sources(state)),
         facts: Arc::new(facts::facts()),
         notices: Arc::default(),
+        follows: Arc::new(match state {
+            State::Following => finds::follows(),
+            _ => Follows::default(),
+        }),
         desktop_colour: (state == State::DesktopColour).then_some(0x0043_a047),
+        on_battery: false,
+        kept_settings: [1_782_900_000_000, 1_770_100_000_000, 1_769_000_000_000].into(),
+        own_colours: (state == State::OwnColours).then_some(OWN),
     };
     match state {
         State::Idle => snapshot.queue = Arc::default(),
@@ -165,6 +192,7 @@ pub fn snapshot(state: State) -> Snapshot {
         State::Filling => {
             let mut pages = pages();
             let results = SearchResults {
+                words: OFFERS.map(Into::into).into(),
                 top: Some(collection(CollectionKind::Artist, 0)),
                 more: More::Coming,
                 ..SearchResults::default()
@@ -175,6 +203,25 @@ pub fn snapshot(state: State) -> Snapshot {
         State::Unavailable => {
             let mut library = library(songs);
             library.liked = (0..songs).map(|n| foreign(track(n), n)).collect();
+            snapshot.library = Arc::new(library);
+        }
+        State::Filed => {
+            let mut library = library(songs);
+            let folder = |id: u64, name: &str, open: bool, lists: &[usize]| Folder {
+                id,
+                name: name.into(),
+                open,
+                lists: lists
+                    .iter()
+                    .map(|n| collection(CollectionKind::Playlist, *n).id.id)
+                    .collect(),
+            };
+            library.folders = Arc::new([
+                folder(1, "Weekend", true, &[1, 4, 6]),
+                folder(2, "At work", false, &[2, 3]),
+                folder(3, "Later", false, &[]),
+            ]);
+            library.rail = Arc::new([collection(CollectionKind::Album, 2)]);
             snapshot.library = Arc::new(library);
         }
         State::Undo => {
@@ -205,6 +252,22 @@ pub fn snapshot(state: State) -> Snapshot {
                 source: LyricsSource::File,
                 shift: 1_500,
                 ..lyrics(true)
+            })));
+        }
+        State::WordByWord => {
+            snapshot.lyrics = Arc::new(Loadable::Ready(Some(finds::by_word())));
+        }
+        State::OtherLetters => {
+            snapshot.lyrics = Arc::new(Loadable::Ready(Some(finds::other_letters())));
+        }
+        State::TwoVoices => {
+            snapshot.lyrics = Arc::new(Loadable::Ready(Some(finds::two_voices())));
+        }
+        State::Silenced => {
+            snapshot.lyrics = Arc::new(Loadable::Ready(Some(Lyrics {
+                source: LyricsSource::Nobody,
+                lines: Arc::default(),
+                shift: 0,
             })));
         }
         State::NoLyrics => snapshot.lyrics = Arc::new(Loadable::Ready(None)),
@@ -243,6 +306,14 @@ pub fn snapshot(state: State) -> Snapshot {
 }
 
 /// The request behind the search page of these snapshots.
+/// What the words of that search may become.
+const OFFERS: [&str; 4] = [
+    "glasshouse",
+    "glass onion soup for the whole harbour",
+    "glass houses live",
+    "glasgow ferry",
+];
+
 fn search() -> PageRequest {
     PageRequest::Search {
         query: QUERY.into(),
@@ -260,7 +331,9 @@ fn settings(state: State) -> Settings {
         }
         State::Ending => settings.autoplay = false,
         State::New | State::Bare => settings.welcomed = false,
+        State::WordByWord | State::TwoVoices => settings.finds.looks.by_word = true,
         State::DesktopColour => settings.apply(Setting::Colour(Colour::Desktop)),
+        State::OwnColours => settings.apply(Setting::Colour(Colour::File)),
         State::Dressed => {
             for setting in [
                 Setting::Colour(Colour::Own(0x00_7a_5f)),
@@ -487,6 +560,7 @@ fn source_pages(source: Source) -> HashMap<PageRequest, Page> {
             editable,
             tracks: songs(18),
             more: More::End,
+            show: None,
         };
         let request = PageRequest::Collection(list.id.clone());
         pages.insert(request, ready(PageBody::Playlist(page)));
@@ -548,6 +622,7 @@ fn files(scan: Scan) -> Files {
         .map(folder)
         .into(),
         songs: 1_499,
+        genres: true,
         scan,
         gone: Arc::new(
             gone.into_iter()
@@ -621,6 +696,12 @@ pub fn player(state: State) -> Player {
                 name: name.into(),
             })
             .into(),
+        outlet: Arc::new(Outlet {
+            key: "Speakers".into(),
+            name: "Speakers".into(),
+            ears: false,
+        }),
+        mono: state == State::Mono,
         sleep: match state {
             State::Tuned => Sleep::At(minutes(23)),
             State::SleepSong => Sleep::Song,
@@ -633,6 +714,11 @@ pub fn player(state: State) -> Player {
             State::MovingLooking => Moving::Looking,
             State::MovingDeclined => Moving::Declined,
             _ => Moving::None,
+        },
+        video: match state {
+            State::Video => Video::There,
+            State::VideoLooking => Video::Looking,
+            _ => Video::None,
         },
     }
 }
@@ -679,6 +765,10 @@ fn library(liked: usize) -> Library {
         ]
         .into(),
         sessions: facts::sessions(),
+        folders: Arc::new([]),
+        rail: Arc::new([]),
+        stars: Arc::new((0..64).filter_map(facts::stars_of).collect()),
+        unwanted: Arc::new(facts::unwanted()),
     }
 }
 
@@ -700,6 +790,7 @@ fn pages() -> HashMap<PageRequest, Page> {
         })
         .into();
     let results = SearchResults {
+        words: OFFERS.map(Into::into).into(),
         top: Some(collection(CollectionKind::Album, 3)),
         tracks: tracks(8),
         albums: row(CollectionKind::Album, 0),
@@ -753,6 +844,18 @@ fn pages() -> HashMap<PageRequest, Page> {
         query: QUERY.into(),
     };
     pages.insert(own_request, ready(PageBody::Search(own)));
+    let show = finds::show();
+    let request = PageRequest::Collection(show.summary.id.clone());
+    pages.insert(request, ready(PageBody::Playlist(show)));
+    let request = PageRequest::Search {
+        query: QUERY.into(),
+        filter: SearchFilter::Podcasts,
+    };
+    pages.insert(request, ready(PageBody::Search(finds::podcasts())));
+    pages.extend(finds::explored().map(|(what, page)| {
+        let request = PageRequest::Explore(what);
+        (request, ready(PageBody::Explored(page)))
+    }));
     pages
 }
 
@@ -809,6 +912,7 @@ pub fn lyrics(timed: bool) -> Lyrics {
             start: timed.then_some(start),
             end: timed.then_some(start + Duration::from_secs(8)),
             text: (*text).into(),
+            ..LyricLine::default()
         }
     };
     Lyrics {
@@ -817,3 +921,17 @@ pub fn lyrics(timed: bool) -> Lyrics {
         shift: 0,
     }
 }
+
+/// What the person wrote down in [`State::OwnColours`].
+const OWN: OwnColours = OwnColours {
+    light: Shades {
+        accent: Some(0x008a_4b08),
+        surface: Some(0x00fb_f4e8),
+        text: Some(0x002b_2118),
+    },
+    dark: Shades {
+        accent: Some(0x00e0_a458),
+        surface: Some(0x001b_1d23),
+        text: Some(0x00f2_ecdf),
+    },
+};

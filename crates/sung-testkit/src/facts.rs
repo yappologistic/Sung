@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sung_model::{
-    Answer, Calendar, Collection, CollectionId, CollectionKind, Date, Day, Details, Fact, Fault,
-    Heard, Loadable, Need, Question, Rules, Session, Smart, Sound, Span, Statistics, Storage, Tags,
-    Unheard, Untidy, Version,
+    Answer, ArtistRef, Calendar, Collection, CollectionId, CollectionKind, Date, Day, Details,
+    Fact, Fault, Heard, Known, Loadable, Need, NotForMe, Question, Rules, Session, Smart, Sound,
+    Span, Statistics, Storage, Table, Tags, TrackId, Unheard, Untidy, Unwanted, Version,
 };
 
 use crate::songs::{collection, track};
@@ -236,6 +236,7 @@ fn answers() -> Vec<(Question, Fact)> {
         .into();
     answers.extend([
         (Question::Calendar, Fact::Calendar(calendar())),
+        (Question::Table, Fact::Table(Arc::new(table()))),
         (
             Question::Versions(playlist.clone()),
             Fact::Versions([(3, 24, 0), (2, 21, 2), (1, 3, 40)].map(version).into()),
@@ -261,8 +262,56 @@ fn answers() -> Vec<(Question, Fact)> {
             }),
         ),
         (Question::Needs, Fact::Needs(Arc::default())),
+        (
+            Question::Words(track(0).id.clone()),
+            Fact::Words(crate::finds::other_words()),
+        ),
     ]);
     answers
+}
+
+/// What is known about the first songs. Of every fifth nothing is, and every third was not heard.
+/// The stars some songs have.
+pub(crate) fn stars_of(n: usize) -> Option<(TrackId, u8)> {
+    let stars = u8::try_from(n * 3 % 7).unwrap_or(0);
+    (1..=5)
+        .contains(&stars)
+        .then(|| (track(n).id.clone(), stars))
+}
+
+/// What does not play by itself.
+pub(crate) fn unwanted() -> NotForMe {
+    let artist = ArtistRef {
+        name: "The Loud Neighbours".into(),
+        id: None,
+    };
+    NotForMe::new(vec![
+        Unwanted::Song(track(6)),
+        Unwanted::Artist(artist),
+        Unwanted::Song(track(11)),
+    ])
+}
+
+fn table() -> Table {
+    const GENRES: [&str; 4] = ["Dream pop", "Jazz", "Ambient", "Folk"];
+    let at = |days: usize| {
+        let since = before(days as u64).duration_since(UNIX_EPOCH);
+        u64::try_from(since.unwrap_or_default().as_millis()).unwrap_or_default()
+    };
+    let known = |n: usize| Known {
+        year: u16::try_from(1_990 + n * 7 % 36).ok(),
+        genre: GENRES.get(n % GENRES.len()).map(|name| (*name).into()),
+        added: Some(at(3 + n * 11 % 400)),
+        plays: if n.is_multiple_of(3) {
+            0
+        } else {
+            u32::try_from(n * 37 % 90).unwrap_or(0) + 1
+        },
+        heard: (!n.is_multiple_of(3)).then(|| at(1 + n * 5 % 60)),
+        stars: stars_of(n).map_or(0, |(_, stars)| stars),
+    };
+    let songs = (0..64).filter(|n| n % 5 != 4);
+    Table::new(songs.map(|n| (track(n).id.clone(), known(n))).collect())
 }
 
 pub(crate) fn facts() -> HashMap<Question, Answer> {
@@ -306,7 +355,9 @@ pub(crate) fn nothing() -> HashMap<Question, Answer> {
         }),
         Fact::Versions(_) => Fact::Versions(Arc::default()),
         Fact::Untidy(_) => Fact::Untidy(Arc::default()),
+        Fact::Words(_) => Fact::Words(Arc::default()),
         Fact::Storage(_) => Fact::Storage(Storage::default()),
+        Fact::Table(_) => Fact::Table(Arc::default()),
         same @ (Fact::Details(_) | Fact::Needs(_)) => same,
     };
     let answers = answers().into_iter();

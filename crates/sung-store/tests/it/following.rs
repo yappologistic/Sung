@@ -12,8 +12,8 @@ use std::time::{Duration, SystemTime};
 
 use rusqlite::Connection;
 use sung_model::{
-    Collection, CollectionId, CollectionKind, Edit, Library, Origin, Queue, QueueItem, Rules,
-    SearchFilter, Source, Tags, Track, Unheard, View,
+    Collection, CollectionId, CollectionKind, Edit, FolderEdit, Library, Origin, Queue, QueueItem,
+    Rules, SearchFilter, Source, Tags, Track, Unheard, View,
 };
 use sung_store::{Event, Marks, OwnFile, Play, SavedPlayer, SavedSession, Songs, Store};
 
@@ -86,7 +86,7 @@ fn change(store: &Store, dice: &mut Dice, last: &Library) {
     };
     let (lists, smart) = (mine(false), mine(true));
     let list = (!lists.is_empty()).then(|| lists[dice.below(lists.len())].clone());
-    let kind = dice.below(26);
+    let kind = dice.below(27);
     match (kind, list) {
         (0..=2, _) => store.edit(Edit::Like(a_song(dice), true)),
         (3, _) => store.edit(Edit::Like(a_song(dice), false)),
@@ -185,7 +185,25 @@ fn change(store: &Store, dice: &mut Dice, last: &Library) {
                 store.opened(group);
             }
         }
-        (24, _) => store.searched(format!("words {}", dice.below(5)).into()),
+        (24, _) => {
+            let list = |dice: &mut Dice| {
+                let lists = &last.playlists;
+                let list = lists.get(dice.below(lists.len().max(1)));
+                list.map(|list| Arc::clone(&list.id.id))
+            };
+            let id = dice.below(5) as u64;
+            let edit = match (dice.below(6), list(dice)) {
+                (0 | 1, one) => FolderEdit::New(format!("Folder {id}").into(), one),
+                (2 | 3, Some(one)) => FolderEdit::Put(one, (id > 0).then_some(id)),
+                (4, _) => FolderEdit::Delete(id),
+                _ => FolderEdit::Open(id, dice.below(2) == 0),
+            };
+            store.edit(Edit::Folder(edit));
+            if let Some(group) = last.playlists.first().or(last.albums.first()) {
+                store.edit(Edit::Rail(group.clone(), dice.below(3) > 0));
+            }
+        }
+        (25, _) => store.searched(format!("words {}", dice.below(5)).into()),
         _ if dice.below(4) == 0 => store.clear_history(),
         _ => store.mark_files(Marks::default()),
     }

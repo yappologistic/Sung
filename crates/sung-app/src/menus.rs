@@ -188,8 +188,10 @@ impl Overlay {
         match self {
             Self::Song { .. }
             | Self::Sort(..)
+            | Self::Columns(..)
             | Self::Size(_)
             | Self::Group { .. }
+            | Self::Folder { .. }
             | Self::Outputs(_)
             | Self::Sleep(_)
             | Self::Part { .. }
@@ -201,7 +203,13 @@ impl Overlay {
             | Self::Source { .. }
             | Self::Rate { .. }
             | Self::Places => true,
+            Self::Finds(asks) => asks.is_menu(),
             Self::Pick(_)
+            | Self::Unwanted
+            | Self::Resting(_)
+            | Self::Earlier
+            | Self::Proxy(_)
+            | Self::File(_)
             | Self::Name { .. }
             | Self::Tune(_)
             | Self::FindLine(_)
@@ -212,12 +220,14 @@ impl Overlay {
             | Self::Rules(_)
             | Self::Cover { .. }
             | Self::Connect(_)
+            | Self::Colour(_)
             | Self::Folders
             | Self::Details(_)
             | Self::Asking(_)
+            | Self::Closing
             | Self::Told(..)
             | Self::Actions(_)
-            | Self::Keys => false,
+            | Self::Keys(_) => false,
         }
     }
 }
@@ -283,6 +293,7 @@ fn inks(app: &App) -> Inks {
         hover: env.fill(&glass, state::HOVER),
         press: env.fill(&glass, state::PRESS),
         chosen: env.chosen(&glass, state::SELECTED),
+        shows_focus: t.shows_focus,
     }
 }
 
@@ -324,7 +335,12 @@ pub(crate) fn draw(app: &App, cx: &Cx<App>, open: Option<(&At, Lines)>) -> Optio
             (At::Control(key), Some(from)) => {
                 // The volume it was opened from is glass and stays in sight.
                 let over = (key == "bar outputs").then(|| cx.window_layout("volume panel"));
-                beside(from, over.flatten(), high, window)
+                let mut at = beside(from, over.flatten(), high, window);
+                if key == crate::discover::COUNTRY {
+                    // The button says what was chosen, so the list stands under its words.
+                    at[0] = from[0].min(w - GAP - at[2]).max(GAP);
+                }
+                at
             }
             (At::Control(_), None) => [GAP, GAP, metrics::MENU, high(h - 2.0 * GAP)],
         };

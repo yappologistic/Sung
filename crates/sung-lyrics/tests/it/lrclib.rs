@@ -143,3 +143,37 @@ fn a_song_without_a_length_is_not_asked_for() {
     assert_eq!(site.find(&track, &Cancel::new()).unwrap(), None);
     assert_eq!(paths.iter().count(), 0);
 }
+
+#[test]
+fn others_are_all_there_are_the_likeliest_first() {
+    let long = entry("Song", "A", 260, Some("[00:01.00]long"));
+    let plain = entry("Song", "A", 200, None);
+    let timed = entry("Song (Radio)", "A & B", 201, Some("[00:01.00]timed"));
+    let by_word = entry(
+        "Song",
+        "A",
+        202,
+        Some("[00:01.00]<00:01.00>by <00:02.00>word"),
+    );
+    // The same words on another album are there once, and what has no length is left out.
+    let list = format!("[{long},{plain},{timed},{timed},{{\"id\":2}},{by_word}]");
+    let (site, paths) = site(vec![("200 OK", list)]);
+    let song = song("Song (feat. B)", "A, B");
+    let others = site.others(&song, &Cancel::new()).unwrap();
+    let said: Vec<&str> = others.iter().map(|other| &*other.lines[0].text).collect();
+    assert_eq!(said, ["by word", "timed", "plain", "long"]);
+    assert_eq!(&*others[1].title, "Song (Radio)");
+    assert_eq!(others[1].length, Duration::from_secs(201));
+    assert_eq!(&*others[1].text, "[00:01.00]timed");
+    let asked = paths.recv().unwrap();
+    assert!(asked.contains("track_name=Song&artist_name=A "), "{asked}");
+}
+
+#[test]
+fn others_are_none_for_a_song_nobody_sings() {
+    let (site, paths) = site(Vec::new());
+    let mut song = song("Song", "A");
+    song.artists.clear();
+    assert_eq!(site.others(&song, &Cancel::new()).unwrap(), []);
+    assert!(paths.try_recv().is_err(), "nobody is asked");
+}

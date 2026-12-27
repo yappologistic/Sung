@@ -12,10 +12,10 @@ use sung_model::{
 };
 
 use crate::library::Kept;
-use crate::settings::SettingsFile;
+use crate::settings::{Earlier, SettingsFile};
 use crate::{
-    Event, KnownFile, Loudness, Marks, OwnFile, Play, SavedPlayer, SavedSession, StoreError, files,
-    import, library, loudness, millis, playlists, schema, sessions, share, tags, tracks,
+    Edges, Event, KnownFile, Loudness, Marks, OwnFile, Play, SavedPlayer, SavedSession, StoreError,
+    files, import, library, loudness, millis, playlists, schema, sessions, share, tags, tracks,
 };
 
 /// Something to write.
@@ -52,13 +52,16 @@ pub(crate) enum Job {
     /// Something small under this name, which replaces what was there.
     Note(&'static str, serde_json::Value),
     Settings(Settings),
+    KeepSettings(Arc<Settings>),
     Import(PathBuf),
     Loudness(TrackId, Loudness),
+    Edges(TrackId, Edges),
 }
 
 pub(crate) struct Writer {
     pub(crate) connection: Connection,
     pub(crate) settings: SettingsFile,
+    pub(crate) earlier: Earlier,
     /// Holds the pictures of the person's own.
     pub(crate) covers: PathBuf,
     pub(crate) kept: Kept,
@@ -89,7 +92,7 @@ impl Writer {
     pub(crate) fn run(mut self, inbox: &Receiver<Job>) {
         // Not before the library is read, which the window waits for.
         if let Err(error) = self.connection.execute_batch(schema::TIDY) {
-            (self.changed)(Event::Failed(StoreError::from(error).to_string()));
+            (self.changed)(Event::Failed(StoreError::from(error).unsaved()));
         }
         // Neither is worth a word to anybody if it does not work.
         let _ = playlists::drop_covers(&self.connection, &self.covers);
@@ -102,7 +105,7 @@ impl Writer {
                 Ok(first) => first,
                 Err(RecvTimeoutError::Timeout) => {
                     if let Err(error) = self.publish() {
-                        (self.changed)(Event::Failed(error.to_string()));
+                        (self.changed)(Event::Failed(error.unsaved()));
                     }
                     continue;
                 }
@@ -114,7 +117,7 @@ impl Writer {
             drop_superseded(&mut waiting);
             for job in waiting {
                 if let Err(error) = self.work(job) {
-                    (self.changed)(Event::Failed(error.to_string()));
+                    (self.changed)(Event::Failed(error.unsaved()));
                 }
             }
         }
@@ -123,6 +126,12 @@ impl Writer {
     fn work(&mut self, job: Job) -> Result<(), StoreError> {
         match job {
             Job::Settings(settings) => return self.settings.save(&settings),
+            Job::KeepSettings(settings) => {
+                let now = u64::try_from(millis(SystemTime::now())).unwrap_or_default();
+                let all = self.earlier.keep(&settings, now)?;
+                (self.changed)(Event::KeptSettings(all.into()));
+                return Ok(());
+            }
             Job::Queue(queue, player) => return self.save_queue(&queue, player),
             Job::Player(player) => return self.save_player(player),
             Job::Words(id, text) => {
@@ -136,6 +145,9 @@ impl Writer {
             Job::Shift(id, by) => return library::put_shift(&self.connection, &id, by),
             Job::Note(name, value) => return set_note(&self.connection, name, &value),
             Job::Loudness(id, value) => return loudness::write(&mut self.connection, &id, value),
+            Job::Edges(id, value) => {
+                return loudness::write_edges(&mut self.connection, &id, value);
+            }
             Job::Import(directory) => {
                 // It brings a queue.
                 self.saved = None;

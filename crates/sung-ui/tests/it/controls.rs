@@ -93,6 +93,7 @@ fn inks(t: &Theme) -> Inks {
         hover: t.surface_container,
         press: t.surface_container_high,
         chosen: (t.secondary_container, t.on_secondary_container),
+        shows_focus: false,
     }
 }
 

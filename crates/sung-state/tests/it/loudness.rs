@@ -2,12 +2,10 @@
 
 use std::sync::Arc;
 use std::sync::mpsc::channel;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use sung_audio::{Gauge, Loudness};
-use sung_model::{Command, Origin, Setting, Track, TrackId};
-use sung_store::{Dirs, Store};
+use sung_model::{Command, Origin, Setting, Shape, Track, TrackId};
 
 use crate::rig::{PATIENCE, Rig, track};
 use crate::server::song;
@@ -51,13 +49,19 @@ fn near(value: f32, wanted: f32) {
 
 /// What a song of the server measures, and the gain that follows from it.
 fn wanted() -> f32 {
+    let (integrated, peak) = measured();
+    (-14.0 - integrated).min(-1.0 - peak).min(12.0)
+}
+
+/// How loud a song of the server is, and its peak.
+fn measured() -> (f32, f32) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("song.webm");
     std::fs::write(&path, song(3)).unwrap();
     let (sender, inbox) = channel();
     let _gauge = Gauge::start(&path, move |answer| sender.send(answer).unwrap()).unwrap();
     let Loudness { integrated, peak } = inbox.recv_timeout(PATIENCE).unwrap().unwrap();
-    (-14.0 - integrated).min(-1.0 - peak).min(12.0)
+    (integrated, peak)
 }
 
 #[test]
@@ -70,6 +74,8 @@ fn a_song_plays_as_said_the_first_time_and_as_measured_from_then_on() {
     // Nothing is known of this one.
     near(difference(&heard(&mut rig, &["tone-2"])[0], &plain), -5.0);
     // Both were measured meanwhile, and that outlives the app.
+    until_measured(&rig, "said-1");
+    until_measured(&rig, "tone-2");
     rig.close();
     rig.open();
     let wanted = wanted();
@@ -100,19 +106,7 @@ fn songs_of_an_album_change_their_level_together() {
 
 /// Waits until the engine has measured a song. No sound goes on meanwhile, however long it takes.
 fn until_measured(rig: &Rig, id: &str) {
-    let paths = rig.paths();
-    let dirs = Dirs {
-        old: None,
-        config: paths.config,
-        data: paths.data,
-    };
-    let (store, _) = Store::open(&dirs, |_| {}).unwrap();
-    let id = TrackId(id.into());
-    let begin = Instant::now();
-    while store.loudness(&id).unwrap().is_none() {
-        assert!(begin.elapsed() < PATIENCE, "never measured");
-        thread::sleep(Duration::from_millis(5));
-    }
+    rig.until_kept(|store| store.loudness(&TrackId(id.into())));
 }
 
 #[test]
@@ -197,4 +191,29 @@ fn a_song_that_was_ready_first_waits_for_the_level_of_the_one_before() {
     rig.send(Command::RemoveItem(rows[2]));
     rig.until_playing("tone-3");
     near(last(&mut rig, &plain), -5.0);
+}
+
+#[test]
+fn a_louder_and_a_quieter_choice_are_heard() {
+    let mut rig = Rig::new();
+    let plain = heard(&mut rig, &["tone-1"]).remove(0);
+    rig.send(Command::Set(Setting::EvenLoudness(true)));
+    let choose = |rig: &Rig, loudness| {
+        rig.send(Command::Set(Setting::Sound(Shape::Loudness(loudness))));
+    };
+    choose(&rig, sung_model::Loudness::Quiet);
+    near(difference(&heard(&mut rig, &["said-1"])[0], &plain), -8.0);
+    let (integrated, peak) = measured();
+    choose(&rig, sung_model::Loudness::Usual);
+    let usual = (-14.0 - integrated).min(-1.0 - peak).min(12.0);
+    near(difference(&heard(&mut rig, &["said-1"])[0], &plain), usual);
+    // The limiter lets through what stays under its ceiling, and takes the rest away.
+    choose(&rig, sung_model::Loudness::Loud);
+    let loud = (-11.0 - integrated).min(5.0 - peak).min(12.0);
+    assert!(loud > usual + 1.0, "the test would not see it");
+    let sound = heard(&mut rig, &["said-1"]).remove(0);
+    let highest = sound
+        .iter()
+        .fold(0.0_f32, |high, sample| high.max(sample.abs()));
+    assert!(highest <= 0.9, "{highest}");
 }

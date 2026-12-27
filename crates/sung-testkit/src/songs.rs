@@ -141,6 +141,7 @@ pub fn album(n: usize, songs: usize) -> Album {
         year: Some("2026".into()),
         tracks: tracks(songs),
         discs: Arc::default(),
+        extra: crate::finds::album_extra(songs),
     }
 }
 
@@ -151,6 +152,7 @@ pub fn playlist(n: usize, songs: usize, editable: bool) -> Playlist {
         editable,
         more: More::End,
         tracks: tracks(songs),
+        show: None,
     }
 }
 
@@ -166,5 +168,6 @@ pub fn artist(n: usize) -> Artist {
         summary: collection(CollectionKind::Artist, n),
         popular: tracks(5),
         shelves: Arc::new([shelf("Albums", 0), shelf("Singles", 5)]),
+        extra: crate::finds::artist_extra(),
     }
 }

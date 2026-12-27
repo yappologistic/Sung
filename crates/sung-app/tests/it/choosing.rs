@@ -24,7 +24,7 @@ fn shift() -> Mods {
 }
 
 /// The rows of songs on screen, from the top.
-fn songs(rig: &mut Rig) -> Vec<String> {
+pub(crate) fn songs(rig: &mut Rig) -> Vec<String> {
     let mut rows: Vec<(f32, String)> = Vec::new();
     for el in rig.elements() {
         let key = el.key.unwrap_or_default();

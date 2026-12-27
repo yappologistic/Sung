@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Collection, CollectionId, Loadable, Track, TrackId};
+use crate::{Collection, CollectionId, Loadable, OtherWords, Table, Track, TrackId};
 
 /// Something to know. Asked with [`Command::Ask`](crate::Command::Ask), answered in
 /// [`Snapshot::facts`](crate::Snapshot::facts), kept up to date until
@@ -24,10 +24,15 @@ pub enum Question {
     Untidy(CollectionId),
     /// Everything known about a song. Answered with [`Fact::Details`].
     Details(TrackId),
+    /// What the library knows about its songs, for the columns of a list. Answered with
+    /// [`Fact::Table`].
+    Table,
     /// What is on the disk. Answered with [`Fact::Storage`].
     Storage,
     /// What Sung works with that is not on this computer. Answered with [`Fact::Needs`].
     Needs,
+    /// What other words there are for a song. Answered with [`Fact::Words`].
+    Words(TrackId),
 }
 
 /// An answer to a [`Question`].
@@ -43,10 +48,14 @@ pub enum Fact {
     Untidy(Arc<[Untidy]>),
     /// To [`Question::Details`].
     Details(Box<Details>),
+    /// To [`Question::Table`].
+    Table(Arc<Table>),
     /// To [`Question::Storage`].
     Storage(Storage),
     /// To [`Question::Needs`], the most needed first. Usually empty.
     Needs(Arc<[Need]>),
+    /// To [`Question::Words`], the likeliest first.
+    Words(Arc<[OtherWords]>),
 }
 
 /// An answer or why it is not there yet.

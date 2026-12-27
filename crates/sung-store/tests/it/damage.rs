@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 use sung_model::{Edit, Queue, Span, Track, TrackId};
-use sung_store::{Event, SavedHome, SavedPlayer, StoreError};
+use sung_store::{Event, SavedExplored, SavedHome, SavedPlayer, StoreError};
 
 use crate::edits::Dice;
 use crate::import::old_library;
@@ -41,6 +41,90 @@ fn full(home: &Path) -> Vec<u8> {
         .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
         .unwrap();
     fs::read(path).unwrap()
+}
+
+/// The small lists that are kept as one text each are no less than anything else in the library:
+/// none of them is taken for an empty one, which the next change would write over it.
+#[test]
+fn a_list_that_cannot_be_read_is_kept_and_told() {
+    for name in [
+        "trims",
+        "marks",
+        "films",
+        "finds",
+        "listens",
+        "follows",
+        "folders",
+        "rail",
+        "player",
+        "order",
+        "current",
+        "forgotten",
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let (store, _saved, inbox) = open(home.path());
+        store.edit(Edit::Like(song("a", "A", "Ann", None), true));
+        while !matches!(next(&inbox), Event::Library(library, _) if library.liked.len() == 1) {}
+        drop(store);
+        let read = |path: &Path| -> Option<String> {
+            let database = Connection::open(path).unwrap();
+            let told = "SELECT value FROM note WHERE name = ?1";
+            database.query_row(told, [name], |row| row.get(0)).ok()
+        };
+        let path = home.path().join("data/library.db");
+        // "None" is a word that some of them hold, and no reason not to start.
+        let put = "INSERT OR REPLACE INTO note VALUES (?1, 'null')";
+        Connection::open(&path)
+            .unwrap()
+            .execute(put, [name])
+            .unwrap();
+        drop(open(home.path()));
+        for ending in ["", "-2"] {
+            fs::remove_file(path.with_file_name(format!("library.db.broken{ending}"))).ok();
+        }
+        // As a later version might write it.
+        let kept = r#"[{"of a later version": 1}, "#;
+        Connection::open(&path)
+            .unwrap()
+            .execute("INSERT OR REPLACE INTO note VALUES (?1, ?2)", [name, kept])
+            .unwrap();
+        for number in ["", "-2"] {
+            let (store, saved, _inbox) = open(home.path());
+            assert_eq!(saved.trouble.len(), 1, "{name}");
+            assert_eq!(saved.library.liked.len(), 1, "{name}");
+            let aside = home.path().join(format!("data/library.db.broken{number}"));
+            assert!(saved.trouble[0].contains(&*aside.file_name().unwrap().to_string_lossy()));
+            assert_eq!(read(&aside).as_deref(), Some(kept), "{name}");
+            drop(store);
+            // Said once, and a second one does not take the place of the first.
+            let (store, again, _inbox) = open(home.path());
+            assert_eq!(again.trouble, Vec::<String>::new(), "{name}");
+            drop(store);
+            Connection::open(&path)
+                .unwrap()
+                .execute("INSERT OR REPLACE INTO note VALUES (?1, ?2)", [name, kept])
+                .unwrap();
+        }
+    }
+}
+
+/// What can be fetched again is not worth a word.
+#[test]
+fn a_page_that_was_kept_to_be_quick_may_be_unreadable() {
+    let home = tempfile::tempdir().unwrap();
+    drop(open(home.path()));
+    let path = home.path().join("data/library.db");
+    for name in ["home", "sight", "explored"] {
+        for value in ["'no'", "x'ff'"] {
+            let database = Connection::open(&path).unwrap();
+            let put = format!("INSERT OR REPLACE INTO note VALUES ('{name}', {value})");
+            database.execute(&put, []).unwrap();
+        }
+    }
+    let (store, saved, _inbox) = open(home.path());
+    assert_eq!(saved.trouble, Vec::<String>::new());
+    assert_eq!((saved.home, saved.sight), (None, None));
+    assert_eq!(store.explored().unwrap(), SavedExplored::default());
 }
 
 /// A page of the file at a time is lost, as on a disk that goes bad. Sung starts all the same with
@@ -84,7 +168,7 @@ fn a_page_that_is_lost_costs_no_more_than_what_was_on_it() {
             told += 1;
             assert_eq!(saved.trouble.len(), 1, "{:?}", saved.trouble);
             let aside = home.path().join("data/library.db.broken");
-            assert!(saved.trouble[0].contains(aside.to_str().unwrap()));
+            assert!(saved.trouble[0].contains(&*aside.file_name().unwrap().to_string_lossy()));
             assert_eq!(fs::read(&aside).unwrap(), bytes, "page {page}");
             kept += usize::from(liked > 0 || !saved.library.playlists.is_empty());
             let (_store, again, _inbox) = open(home.path());
@@ -121,7 +205,9 @@ fn the_last_changes_go_aside_with_a_damaged_library() {
     bytes[..100].fill(b'x');
     fs::write(data.join("library.db"), bytes).unwrap();
     let (_store, saved, _inbox) = open(copy.path());
-    assert_eq!(saved.trouble.len(), 1);
+    let said = &saved.trouble[0];
+    let start = "The damaged library is kept as library.db.broken. ";
+    assert!(said.starts_with(start), "{said}");
     let aside = data.join("library.db.broken");
     let mut bytes = fs::read(&aside).unwrap();
     bytes[..100].copy_from_slice(&head);
@@ -281,8 +367,11 @@ fn a_column_whose_name_was_damaged_costs_no_more_than_itself() {
         let places = bytes.windows(name.len()).enumerate();
         let named = places.filter(|(_, part)| *part == name.as_bytes());
         let named: Vec<usize> = named.map(|(at, _)| at).collect();
-        assert_eq!(named.len(), 1, "{name}");
-        bytes[named[0]..][..name.len()].copy_from_slice(wrong.as_bytes());
+        // A page that was split leaves what it held in its free room as well.
+        assert!(!named.is_empty(), "{name}");
+        for at in named {
+            bytes[at..][..name.len()].copy_from_slice(wrong.as_bytes());
+        }
         // The other damage is what makes Sung look.
         let begin = usize::try_from(page - 1).unwrap() * 4096;
         bytes[begin..][..4096].fill(0xa5);
@@ -349,8 +438,11 @@ fn a_library_opens_when_a_name_is_all_that_was_damaged() {
         let places = bytes.windows(name.len()).enumerate();
         let named = places.filter(|(_, part)| *part == name.as_bytes());
         let named: Vec<usize> = named.map(|(at, _)| at).collect();
-        assert_eq!(named.len(), 1, "{name}");
-        bytes[named[0]..][..name.len()].copy_from_slice(wrong.as_bytes());
+        // A page that was split leaves what it held in its free room as well.
+        assert!(!named.is_empty(), "{name}");
+        for at in named {
+            bytes[at..][..name.len()].copy_from_slice(wrong.as_bytes());
+        }
         fs::write(&path, &bytes).unwrap();
 
         let (store, saved, _inbox) = open(home.path());
@@ -464,7 +556,7 @@ fn a_value_that_makes_no_sense_costs_little() {
             mended += 1;
             assert_eq!(saved.trouble.len(), 1);
             let copy = home.path().join("data/library.db.broken");
-            assert!(saved.trouble[0].contains(copy.to_str().unwrap()));
+            assert!(saved.trouble[0].contains(&*copy.file_name().unwrap().to_string_lossy()));
             // It is whole, with the value in it, and the next start has nothing to say.
             let count = format!("SELECT count(*) FROM \"{table}\"");
             let count = |path: &Path| -> i64 {

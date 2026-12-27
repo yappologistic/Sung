@@ -5,10 +5,10 @@
 
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon};
 use sung_assets::{
-    HEART, HISTORY, HOME, LIBRARY, LYRICS, MINI, NEXT, PAUSE, PLAY, PREVIOUS, QUEUE, SEARCH,
+    HEART, HISTORY, HOME, LIBRARY, LYRICS, MINI, MOON, NEXT, PAUSE, PLAY, PREVIOUS, QUEUE, SEARCH,
     SETTINGS, SPEAKER,
 };
-use sung_model::{Command, Edit, Source, Status, fold, has_words};
+use sung_model::{Command, Edit, Shortcut, Source, Status, fold, has_words};
 use sung_theme::{metrics, space, type_scale};
 use sung_ui::{Button, Field, Item, Look, Row, dialog, line, message, scrolls};
 
@@ -20,6 +20,7 @@ use crate::parts::id_key;
 use crate::settings;
 use crate::sizing;
 use crate::sources;
+use crate::taste;
 
 /// How many are listed at most. Whoever has more playlists types another letter.
 const MOST: usize = 100;
@@ -47,6 +48,11 @@ impl Acting {
         }
     }
 
+    /// What has the keyboard when it is closed.
+    pub(crate) fn over_what(&self) -> Option<&str> {
+        self.before.as_deref()
+    }
+
     /// What had the keyboard before it.
     pub(crate) fn before(self) -> Option<String> {
         self.before
@@ -71,8 +77,19 @@ fn all(app: &App) -> Vec<(Item, Act)> {
             act,
         )
     };
+    let told = |shortcut| app.now.settings.desk.keys.told(shortcut);
     let mut all = Vec::new();
     let player = &app.now.player;
+    if player.track.is_none() && app.now.library.has_music() {
+        // The bar with its button comes with the song.
+        all.push(line(
+            "play",
+            &PLAY,
+            "Play",
+            &told(Shortcut::PlayPause),
+            Act::Send(Command::Toggle),
+        ));
+    }
     if let Some(track) = &player.track {
         let plays = matches!(player.status, Status::Playing | Status::Loading);
         let (glyph, words) = if plays {
@@ -88,27 +105,33 @@ fn all(app: &App) -> Vec<(Item, Act)> {
         };
         let edit = Command::Edit(Edit::Like(std::sync::Arc::clone(track), !on));
         all.extend([
-            line("play", glyph, words, "Space", Act::Send(Command::Toggle)),
+            line(
+                "play",
+                glyph,
+                words,
+                &told(Shortcut::PlayPause),
+                Act::Send(Command::Toggle),
+            ),
             line(
                 "next",
                 &NEXT,
                 "Next song",
-                "Ctrl+Right",
+                &told(Shortcut::Next),
                 Act::Send(Command::Next),
             ),
             line(
                 "previous",
                 &PREVIOUS,
                 "Previous song",
-                "Ctrl+Left",
+                &told(Shortcut::Previous),
                 Act::Send(Command::Previous),
             ),
-            line("like", &HEART, like, "", Act::Send(edit)),
+            line("like", &HEART, like, &told(Shortcut::Like), Act::Send(edit)),
             line(
                 "full",
                 &sung_assets::EXPAND,
                 "Now playing",
-                "F11",
+                &told(Shortcut::NowPlaying),
                 Act::Full(Face::Cover),
             ),
         ]);
@@ -117,9 +140,25 @@ fn all(app: &App) -> Vec<(Item, Act)> {
         line(key, glyph, to.name(), keys, Act::Go(to))
     };
     all.extend([
-        go("home", &HOME, Destination::Home, "Ctrl+1"),
-        go("search", &SEARCH, Destination::Search, "Ctrl+K"),
-        go("library", &LIBRARY, Destination::Library, "Ctrl+3"),
+        go("home", &HOME, Destination::Home, &told(Shortcut::Home)),
+        go(
+            "search",
+            &SEARCH,
+            Destination::Search,
+            &told(Shortcut::Search),
+        ),
+        go(
+            "library",
+            &LIBRARY,
+            Destination::Library,
+            &told(Shortcut::Library),
+        ),
+        go(
+            "discover",
+            &sung_assets::DISCOVER,
+            Destination::Discover,
+            &told(Shortcut::Discover),
+        ),
         line(
             "liked",
             &HEART,
@@ -127,25 +166,48 @@ fn all(app: &App) -> Vec<(Item, Act)> {
             "",
             Act::Open(Page::Collection(liked())),
         ),
-        line("queue", &QUEUE, "Queue", "Ctrl+L", Act::Show(Side::Queue)),
+        line(
+            "queue",
+            &QUEUE,
+            "Queue",
+            &told(Shortcut::Queue),
+            Act::Show(Side::Queue),
+        ),
         line(
             "lyrics",
             &LYRICS,
             "Lyrics",
-            "Ctrl+Y",
+            &told(Shortcut::Lyrics),
             Act::Show(Side::Lyrics),
         ),
-        line("mini", &MINI, "Mini player", "Ctrl+M", Act::Mini),
+        line(
+            "mini",
+            &MINI,
+            "Mini player",
+            &told(Shortcut::MiniPlayer),
+            Act::Mini,
+        ),
         line(
             "settings",
             &SETTINGS,
             "Settings",
-            "Ctrl+,",
+            &told(Shortcut::Settings),
             Act::Open(Page::Settings),
         ),
-        line("keys", &HISTORY, "Keys", "F1", Act::Keys),
+        line("keys", &HISTORY, "Keys", &told(Shortcut::Keys), Act::Keys),
     ]);
+    all.extend(crate::inside::action(app));
+    all.extend(taste::actions(app));
+    all.push(line(
+        "sleep",
+        &MOON,
+        "Sleep timer: minutes or a time of day",
+        "",
+        Act::Rest,
+    ));
     all.extend(sizing::actions());
+    all.extend(crate::sounds::actions());
+    all.extend(crate::stage::actions(app));
     all.extend(library_lines(app));
     all.extend(sources::lines(app, Source::Local));
     let devices = output_lines(app);

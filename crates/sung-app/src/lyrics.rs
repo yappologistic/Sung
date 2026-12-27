@@ -1,13 +1,18 @@
 //! The words of the song, following it when they carry times.
 
-use rune::{Color, El, ScrollPos, ScrollSource, TextStyle, Tx, col, row, text};
-use sung_model::{Loadable, Lyrics, LyricsSource};
+use rune::{
+    Align, Color, El, PointerPress, ScrollPos, ScrollSource, Span, TextStyle, Tx, col, row, text,
+};
+use sung_model::{LineSpace, Loadable, Lyrics, LyricsSource};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 use sung_ui::{line, loading, ring};
 
 use crate::App;
+use crate::app::{At, Overlay};
+use crate::finds::Asks;
 use crate::moving::Again;
 use crate::parts::Room;
+use crate::rising;
 use crate::verses;
 
 /// The key of a line, on the now playing page if `full`, which slides over a pane that may show
@@ -50,6 +55,9 @@ pub(crate) fn content(app: &App, t: &Theme, large: bool, room: Room) -> El {
         Loadable::Failed(problem) => {
             middle(verses::none(app, t, &crate::words::page_problem(problem).0))
         }
+        Loadable::Ready(Some(lyrics)) if lyrics.source == LyricsSource::Nobody => {
+            middle(verses::silenced(app, t))
+        }
         Loadable::Ready(Some(lyrics)) => words(app, t, lyrics, large, room),
     }
 }
@@ -84,31 +92,101 @@ fn style(size: u8, large: bool) -> TextStyle {
     }
 }
 
+/// So many lines on either side of the sung one can be in sight in a window this high, with a few
+/// to spare for those the list goes on by.
+fn in_sight(height: f32, style: TextStyle) -> usize {
+    const SPARE: usize = 4;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a window is never less than nothing and lines are never that many"
+    )]
+    let half = (height * 0.5 / style.line_height.max(1.0)).ceil() as usize;
+    half + SPARE
+}
+
+/// About as wide as a space is in this typeface.
+fn space_of(style: TextStyle) -> f32 {
+    (style.size * 0.25).round()
+}
+
 /// A line set like a poster: each word in a look of its own. A line has the same looks wherever it
-/// comes back.
-fn poster(line: &str, style: TextStyle, ink: Color) -> El {
+/// comes back. What was sung of it so far, in bytes, has the first ink and the rest the second.
+/// `lifted` gets each word with its place in the line.
+fn poster(
+    line: &str,
+    style: TextStyle,
+    sung: usize,
+    inks: [Color; 2],
+    lifted: impl Fn(usize, El) -> El,
+) -> El {
     let begin = line.chars().fold(0_usize, |sum, letter| {
         sum.wrapping_mul(31).wrapping_add(letter as usize) % 997
     });
     let words = line
         .split_whitespace()
-        .zip(LOOKS.iter().cycle().skip(begin % LOOKS.len()));
+        .zip(LOOKS.iter().cycle().skip(begin % LOOKS.len()))
+        .enumerate();
     row()
         .flex_wrap()
-        .grow(1.0)
-        .min_w(0.0)
-        .children(words.map(|(word, (weight, axes))| {
+        .children(words.map(|(at, (word, (weight, axes)))| {
             let look = TextStyle {
                 weight: *weight,
                 ..style
             };
-            text(word)
+            // Where the word stands in the line.
+            let from = word.as_ptr().addr() - line.as_ptr().addr();
+            let word = text(word)
                 .font(look.variations(axes))
-                .color(ink)
+                .color(if from < sung { inks[0] } else { inks[1] })
                 .motion(motion::DEFAULT_EFFECTS)
-                // About as wide as a space is in this typeface.
-                .mr((style.size * 0.25).round())
+                .mr(space_of(style));
+            lifted(at, word)
         }))
+}
+
+/// How the Latin letters under a line are set: a step smaller, as those that explain a title are.
+fn latin_style(above: TextStyle) -> TextStyle {
+    const SHARE: f32 = 0.6;
+    TextStyle {
+        size: (above.size * SHARE).max(type_scale::BODY_SMALL.size),
+        line_height: (above.line_height * SHARE)
+            .max(type_scale::BODY_SMALL.line_height)
+            .round(),
+        ..type_scale::BODY_LARGE
+    }
+}
+
+/// How the words of a second voice are set: a step smaller than the main ones and not bold, which
+/// is what makes them quieter. Their ink is the same, or small letters would be too faint.
+fn second_style(above: TextStyle) -> TextStyle {
+    const SHARE: f32 = 0.72;
+    TextStyle {
+        size: (above.size * SHARE).max(type_scale::BODY_MEDIUM.size),
+        line_height: (above.line_height * SHARE)
+            .max(type_scale::BODY_MEDIUM.line_height)
+            .round(),
+        weight: type_scale::BODY_LARGE.weight,
+        ..above
+    }
+}
+
+/// Bold text is large from 14 pt on (WCAG 2.2, 1.4.3).
+const LARGE: f32 = 14.0 * 4.0 / 3.0;
+
+/// How much of the words of a line is seen by how far it is from the one being sung, if the person
+/// wants that. With high contrast every line is whole.
+fn faint(app: &App, t: &Theme, line: usize, style: TextStyle) -> f32 {
+    const STEP: f32 = 0.05;
+    // Large text has to stand out from the ground at 3 to 1, and smaller text at 4.5 to 1, which
+    // leaves nothing to fade (WCAG 2.2, 1.4.3).
+    const LEAST: f32 = 0.8;
+    let fades = app.now.settings.finds.looks.fade && !t.high_contrast && style.size >= LARGE;
+    let sung = app.line.filter(|_| fades);
+    let away = sung.map_or(0, |sung| sung.abs_diff(line).saturating_sub(1).min(8));
+    #[expect(clippy::cast_precision_loss, reason = "at most eight")]
+    let away = away as f32;
+    (1.0 - away * STEP).max(LEAST)
 }
 
 /// Whether nothing is sung for a while after a line, before the next one. Lyrics that write such
@@ -127,6 +205,7 @@ fn pauses_after(lyrics: &Lyrics, at: usize) -> bool {
 fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
     let timed = lyrics.timed();
     let settings = &app.now.settings;
+    let looks = &settings.finds.looks;
     let style = style(settings.lyrics_size, large);
     let inside = |el: El| {
         el.w_full()
@@ -134,6 +213,18 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
             .py(if large { space::S } else { space::XS })
     };
     // Where nothing is sung stand dots, and while that lasts the seconds that are left.
+    let align = if looks.centred {
+        Align::Center
+    } else {
+        Align::Start
+    };
+    let seen = in_sight(app.layout.get().height, style);
+    let beneath = latin_style(style);
+    let behind = second_style(style);
+    let doubled = lyrics.lines.iter().any(|line| {
+        let voices = looks.voices.then(|| line.voices(0)).flatten();
+        line.latin.is_some() || voices.is_some_and(|said| !said.main.0.is_empty())
+    });
     let dots = |now: bool| {
         let left = app.silence.filter(|_| now);
         let words = left.map_or_else(
@@ -149,6 +240,7 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
             .font(type_scale::tabular(style))
             .color(ink)
             .motion(motion::DEFAULT_EFFECTS)
+            .align(align)
     };
     let lines = lyrics.lines.iter().enumerate().flat_map(|(i, words)| {
         let now = app.line == Some(i);
@@ -160,20 +252,135 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         } else {
             t.on_surface_variant
         };
-        let quiet = words.text.trim().is_empty();
-        let words_el = if quiet {
-            dots(now).grow(1.0)
-        } else if settings.lyrics_poster {
-            poster(&words.text, style, ink)
+        let marked = app.marked.is_some_and(|marked| marked.lines().contains(&i));
+        let ink = if marked {
+            t.on_secondary_container
         } else {
-            text(&*words.text)
+            ink
+        };
+        // What is not sung yet of the line that is.
+        let sung = if now && looks.by_word {
+            words.sung(app.beat)
+        } else {
+            words.text.len()
+        };
+        let quiet = words.text.trim().is_empty();
+        let faint = if app.reading {
+            1.0
+        } else {
+            faint(app, t, i, style)
+        };
+        // The ink is that of what was sung, so that the first word lights up and the whole line
+        // goes out as other lines do.
+        let set = |words: &str, sung: usize, style: TextStyle| {
+            let still = Span::new(sung, words.len()).color(t.on_surface_variant);
+            text(words)
                 .font(style)
                 .color(ink)
                 .motion(motion::DEFAULT_EFFECTS)
+                .spans(if sung < words.len() {
+                    vec![still]
+                } else {
+                    Vec::new()
+                })
+                .align(align)
                 .wrap()
-                .grow(1.0)
-                .min_w(0.0)
         };
+        // Lines out of sight stay in one piece: each word more is one more to look at in every frame.
+        let near = app.line.unwrap_or(0).abs_diff(i) <= seen;
+        let apart = looks.rise && near && !words.beats.is_empty();
+        // The same word by word, where one of them may lift. `first` is the place of the first one.
+        let part = |words: &str, sung: usize, style: TextStyle, first: usize| {
+            let Some(pieces) = apart.then(|| rising::pieces(words)).flatten() else {
+                return set(words, sung, style);
+            };
+            let pieces = pieces.into_iter().enumerate();
+            let line = row()
+                .flex_wrap()
+                .children(pieces.map(|(at, (piece, spaced))| {
+                    let word = words.get(piece.clone()).unwrap_or_default();
+                    let sung = sung.saturating_sub(piece.start).min(word.len());
+                    let word = set(word, sung, style).max_w_full();
+                    let word = word.mr(if spaced { space_of(style) } else { 0.0 });
+                    app.lifted(i, first + at, word)
+                }));
+            if looks.centred {
+                line.justify_center()
+            } else {
+                line
+            }
+        };
+        let voices = looks.voices.then(|| words.voices(sung)).flatten();
+        let second = voices.as_ref().map(|said| &said.second);
+        let (said, sung) = voices
+            .as_ref()
+            .map_or((&*words.text, sung), |said| (&*said.main.0, said.main.1));
+        let main = if quiet {
+            Some(dots(now))
+        } else if said.is_empty() {
+            None
+        } else if settings.lyrics_poster {
+            let inks = [ink, t.on_surface_variant];
+            let poster = poster(said, style, sung, inks, |at, word| app.lifted(i, at, word));
+            Some(if looks.centred {
+                poster.justify_center()
+            } else {
+                poster
+            })
+        } else {
+            Some(part(said, sung, style, 0))
+        };
+        let main = main.map(|main| main.opacity(faint).motion(motion::DEFAULT_EFFECTS));
+        let second = second.map(|(words, sung)| {
+            let first = if apart {
+                rising::parts(said, settings.lyrics_poster).len()
+            } else {
+                0
+            };
+            part(words, *sung, behind, first)
+        });
+        let latin = words.latin.as_ref().map(|latin| {
+            text(&**latin)
+                .font(beneath)
+                .color(if marked { ink } else { t.on_surface_variant })
+                .align(align)
+                .wrap()
+                .a11y_hidden()
+        });
+        let under: Vec<El> = second.into_iter().chain(latin).collect();
+        let words_el = match main {
+            Some(main) if under.is_empty() => main.grow(1.0).min_w(0.0),
+            main => {
+                let all = main.into_iter().chain(under);
+                let both = col().grow(1.0).min_w(0.0);
+                both.children(all.map(El::w_full))
+            }
+        };
+        let words_el = if app.shines() {
+            let line = (!quiet && !marked).then_some(i);
+            let lit =
+                row()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .child(app.lit(line, style.size >= LARGE, words_el));
+            if looks.centred {
+                lit.justify_center()
+            } else {
+                lit
+            }
+        } else {
+            words_el
+        };
+        let time = words.start.filter(|_| looks.times).map(|start| {
+            line(
+                crate::words::time(start),
+                type_scale::tabular(type_scale::BODY_SMALL),
+                if marked { ink } else { t.on_surface_variant },
+            )
+            .a11y_hidden()
+        });
+        // As much room on the other side, or the middle would not be that of the page.
+        let across = time.clone().filter(|_| looks.centred);
         let place = inside(row())
             .key(key(i, large))
             .min_h(metrics::TARGET)
@@ -185,7 +392,26 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
             } else {
                 &*words.text
             })
-            .child(words_el);
+            .gap(space::S)
+            .children(across.map(|time| time.opacity(0.0)))
+            .child(words_el)
+            .children(time.map(|time| time.group_opacity(0.0, 1.0)))
+            .hover_group();
+        // What belongs together stands closer than what does not.
+        let place = if doubled {
+            place.py(if large { space::M } else { space::S })
+        } else {
+            place
+        };
+        let place = if marked {
+            place.fill(t.secondary_container).a11y_selected(true)
+        } else {
+            place
+        };
+        let place = place.on_secondary_press(move |app: &mut App, at: PointerPress, _: &mut Tx| {
+            let at = At::Point([at.x, at.y]);
+            app.overlay = Some(Overlay::Finds(Asks::Line { at, line: i }));
+        });
         let hidden = |el: El| {
             el.opacity(if gone { 0.0 } else { 1.0 })
                 .motion(motion::DEFAULT_EFFECTS)
@@ -199,25 +425,39 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
                     .hover_fill(state::hover(t.on_surface))
                     .press_fill(state::press(t.on_surface))
                     .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if tx.mods().shift {
+                            return app.mark(Some(i));
+                        }
                         // Another line comes to lie where this one was.
                         app.guard(Again::Nothing, tx);
                         app.seek_to(start, tx);
                     }),
             ),
-            None => place,
+            // It cannot be played from, but be marked and have its menu opened.
+            None => ring(
+                t,
+                place
+                    .focusable(true)
+                    .on_press(move |app: &mut App, tx: &mut Tx| {
+                        if tx.mods().shift {
+                            app.mark(Some(i));
+                        }
+                    }),
+            ),
         };
         let pause = pauses_after(lyrics, i).then(|| {
             let pause = inside(row()).key(format!("{} pause", key(i, large)));
             let now = now && app.silence.is_some();
-            hidden(pause.child(dots(now)).a11y_hidden())
+            app.on_its_way(i, large, hidden(pause.child(dots(now)).a11y_hidden()))
         });
-        [Some(hidden(place)), pause]
+        [Some(app.in_place(i, large, hidden(place))), pause]
     });
     let from = match lyrics.source {
         LyricsSource::File => "From a file",
         LyricsSource::Server => "From your server",
         LyricsSource::YouTube => "From YouTube Music",
-        LyricsSource::Lrclib => "From lrclib.net",
+        LyricsSource::Nobody => "",
+        LyricsSource::Lrclib | LyricsSource::Chosen => "From lrclib.net",
     };
     // Half a page above and below lets the first and the last line stand in the middle.
     let height = app.layout.get().height;
@@ -239,20 +479,29 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         .role("list")
         .label("Lyrics")
         .focus_group()
+        .gap(match looks.space {
+            LineSpace::Normal => 0.0,
+            LineSpace::Wide => space::M,
+            LineSpace::Wider => space::XL,
+        })
         .child(col().w_full().h(own).justify_end().children(before))
         .children(lines.flatten())
         .child(
-            line(from, type_scale::BODY_SMALL, t.on_surface_variant)
-                .px(space::S)
-                .py(space::L),
-        );
-    room.around(scroll_key(large), list).on_scroll_offset_state(
-        |app: &mut App, at: ScrollPos, tx: &mut Tx| {
-            // Scrolled by hand: leave the words where they were put for a while.
-            if at.source == ScrollSource::Direct {
-                app.read_at = Some(std::time::Instant::now());
+            if looks.centred {
+                row().w_full().justify_center()
+            } else {
+                row()
             }
-            tx.live_only();
-        },
-    )
+            .px(space::S)
+            .py(space::L)
+            .child(line(from, type_scale::BODY_SMALL, t.on_surface_variant)),
+        );
+    let list = app.unrolled(large, room.around(scroll_key(large), list));
+    list.on_scroll_offset_state(|app: &mut App, at: ScrollPos, tx: &mut Tx| {
+        // Scrolled by hand: leave the words where they were put for a while.
+        if at.source == ScrollSource::Direct {
+            app.read_at = Some(std::time::Instant::now());
+        }
+        tx.live_only();
+    })
 }

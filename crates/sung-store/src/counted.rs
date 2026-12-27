@@ -40,6 +40,26 @@ fn today(connection: &Connection) -> Result<i64, StoreError> {
     )?)
 }
 
+/// How long it is until the clock on the wall shows so many minutes past midnight the next time. In
+/// the night in which the clock is set forward a time may be missing. Then the one it turns into
+/// counts.
+pub fn until(minute: u16) -> Option<Duration> {
+    let minute = format!("+{} minutes", minute.min(24 * 60 - 1));
+    // Nothing of the library is needed, only what `SQLite` knows of the time zone.
+    let clock = Connection::open_in_memory().ok()?;
+    let left = |day: &str| -> Option<Duration> {
+        let left = clock.query_row(
+            "SELECT 86400.0 * (julianday(date('now', 'localtime'), ?1, ?2, 'utc')
+                 - julianday('now'))",
+            [day, &minute],
+            |row| row.get(0),
+        );
+        Duration::try_from_secs_f64(left.ok()?).ok()
+    };
+    let today = left("+0 days").filter(|left| !left.is_zero());
+    today.or_else(|| left("+1 day"))
+}
+
 pub(crate) fn statistics(connection: &Connection, span: Span) -> Result<Statistics, StoreError> {
     let today = today(connection)?;
     let (first, last) = match span {

@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use rune::{El, col, row, text};
-use sung_model::{Details, Fact, Question, Source, Track};
+use sung_model::{Details, Fact, Question, Sound, Source, Track};
 use sung_theme::{Theme, metrics, motion, space, type_scale};
-use sung_ui::{Button, Look, dialog, line, scrolls};
+use sung_ui::{Button, Look, dialog, line, scrolls, weighed};
 
 use crate::App;
 use crate::{tuning, words};
@@ -45,12 +45,7 @@ fn groups(track: &Track, known: Option<&Details>, now: SystemTime) -> Vec<Group>
         let sound = &known.sound;
         [
             ("Codec", said(sound.codec.as_ref())),
-            (
-                "Bit rate",
-                sound
-                    .bit_rate
-                    .map(|rate| format!("{} kbps", (rate + 500) / 1000)),
-            ),
+            ("Bit rate", sound.bit_rate.map(kilobits)),
             ("Sample rate", sound.sample_rate.map(kilohertz)),
             ("Depth", sound.depth.map(|bits| format!("{bits} bit"))),
             ("Channels", sound.channels.map(channels)),
@@ -101,6 +96,23 @@ fn source(source: Source) -> &'static str {
     }
 }
 
+/// The same about the sound in one line: "Opus", "128 kbps", "48 kHz".
+pub(crate) fn sound_words(sound: &Sound) -> Vec<String> {
+    let codec = sound.codec.as_ref().map(ToString::to_string);
+    let rates = [
+        sound.bit_rate.map(kilobits),
+        sound.sample_rate.map(kilohertz),
+    ];
+    codec
+        .into_iter()
+        .chain(rates.into_iter().flatten())
+        .collect()
+}
+
+fn kilobits(rate: u32) -> String {
+    format!("{} kbps", (rate + 500) / 1000)
+}
+
 /// "48 kHz", "44.1 kHz".
 fn kilohertz(rate: u32) -> String {
     let words = format!("{:.1}", f64::from(rate) / 1000.0);
@@ -135,7 +147,7 @@ fn fact(t: &Theme, name: &str, value: &str) -> El {
         .child(line(name, type_scale::BODY_MEDIUM, t.on_surface_variant).w(metrics::FACT_NAME))
         .child(
             text(value)
-                .font(type_scale::BODY_MEDIUM)
+                .font(weighed(type_scale::BODY_MEDIUM))
                 .color(t.on_surface)
                 .wrap()
                 .selectable(true)

@@ -9,6 +9,7 @@ use sung_assets::Glyph;
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 
 use crate::focus::{ring, ring_on};
+use crate::weight::weighed;
 
 /// An item of the rail: a glyph in a 56 by 32 pill over its name, or, when the rail is `open`,
 /// both side by side in a row 56 high (T `NavigationRail*Tokens`). From one to the other the pill
@@ -35,7 +36,7 @@ pub fn rail_item(
     let name = |style: TextStyle, ink: Color| {
         text(label)
             .key(format!("{key}/{}", if open { "beside" } else { "below" }))
-            .font(style)
+            .font(weighed(style))
             .color(ink)
             .transition(motion::through())
             .frame_motion(Anim::INSTANT)
@@ -176,7 +177,7 @@ pub fn bar_item(t: &Theme, key: &str, glyph: &'static Glyph, label: &str, select
         })
         .press_fill(state::press(ink))
         .child(sign)
-        .child(text(label).font(style).color(ink));
+        .child(text(label).font(weighed(style)).color(ink));
     ring(t, item)
 }
 

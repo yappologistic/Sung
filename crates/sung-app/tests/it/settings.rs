@@ -1,10 +1,10 @@
 //! The settings page: what a person changes there and what follows from it.
 
 use rune::{Key, Mods};
-use sung_model::{Clearing, Command, Question, Setting, Settings};
+use sung_model::{Clearing, Command, DeskChoice, Find, Question, Setting, Settings, Shape, Staged};
 use sung_testkit::State;
 
-use crate::rig::{NARROW, Rig, Screen, WIDE};
+use crate::rig::{NARROW, Rig, Screen, TALL, WIDE};
 
 /// The value shown beside a slider: the words that begin at its right end.
 fn shown(rig: &mut Rig, slider: &str) -> String {
@@ -57,9 +57,7 @@ fn the_slider_is_off_while_the_glass_has_to_be_solid() {
     assert!(matches!(asked.as_slice(), [Command::Seek(_)]), "{asked:?}");
 }
 
-/// High enough that every row is in sight.
-const TALL: Screen = Screen::new(1200.0, 3200.0);
-const TALL_NARROW: Screen = Screen::new(360.0, 3000.0);
+const TALL_NARROW: Screen = Screen::new(360.0, 7600.0);
 
 #[test]
 fn songs_overlap_for_as_long_as_the_slider_says_and_the_engine_is_told_once() {
@@ -145,7 +143,7 @@ fn private_listening_is_switched_and_seen_beside_the_song() {
 /// What is on the disk is told while Settings is open, and thrown away only after a question.
 #[test]
 fn what_is_kept_is_cleared_after_a_question() {
-    let screen = Screen::new(1200.0, 3200.0);
+    let screen = TALL;
     let mut rig = Rig::named("settings", screen);
     assert!(
         rig.engine
@@ -175,7 +173,7 @@ fn what_is_kept_is_cleared_after_a_question() {
 /// With nothing there, there is nothing to clear.
 #[test]
 fn nothing_kept_is_nothing_to_clear() {
-    let mut rig = Rig::named("settings", Screen::new(1200.0, 3200.0));
+    let mut rig = Rig::named("settings", TALL);
     rig.engine.change(|now| {
         let mut library = (*now.library).clone();
         library.history = std::sync::Arc::new([]);
@@ -244,10 +242,20 @@ fn a_setting_is_found_by_its_name_its_words_its_choices_and_its_group() {
             (
                 "lyrics",
                 &[
+                    "set Centre the lines",
+                    "set Fade lines that are far",
                     "set Find lyrics online",
                     "set Hide lines that were sung",
+                    "set Latin letters underneath",
+                    "set Light on the sung line",
+                    "set Light up word by word",
+                    "set Lines follow one another",
                     "set Poster style",
+                    "set Second voices underneath",
+                    "set Space between lines",
                     "set Text size",
+                    "set The sung word rises",
+                    "set Times beside the pointer",
                 ],
             ),
         ] {
@@ -304,49 +312,56 @@ fn the_keys_find_a_setting_however_far_the_page_is_scrolled() {
 /// among them that leads nowhere.
 #[test]
 fn quick_actions_lead_to_every_setting() {
+    actions_lead_to_settings(State::Playing);
+}
+
+#[test]
+fn quick_actions_lead_to_every_setting_with_a_server() {
+    actions_lead_to_settings(State::Server);
+}
+
+fn actions_lead_to_settings(state: State) {
     let shift = Mods {
         ctrl: true,
         shift: true,
         ..Mods::default()
     };
-    for state in [State::Playing, State::Server] {
-        let mut rig = Rig::new(state, Screen::new(1000.0, 4000.0));
-        rig.ctrl(Key::Command(','));
-        rig.wait(0.8);
-        let mut on_page = rows(&mut rig);
-        on_page.retain(|key| key.starts_with("set "));
-        let mut named = std::collections::BTreeSet::new();
-        // There is one of these in every name.
-        for letter in ["a", "e", "i", "o", "u"] {
-            rig.chord(Key::Command('p'), shift);
-            rig.wait(0.4);
-            rig.typed(letter);
-            let keys = rig.keys().into_iter();
-            named.extend(keys.filter_map(|key| key.strip_prefix("act ").map(str::to_owned)));
-            rig.key(Key::Escape);
-            rig.wait(0.4);
-        }
-        named.retain(|key| key.starts_with("set "));
-        assert!(named.len() > 30, "{named:?}");
-        for key in on_page {
-            assert!(named.contains(&key), "{key} is not among the actions");
-        }
-        for key in named {
-            let name = &key["set ".len()..];
-            seek(&mut rig, name);
-            assert!(rig.says(name), "{name} is not on the page");
-            rig.key(Key::Escape);
-            rig.wait(0.4);
-        }
-        rig.click("rail Home");
-        rig.wait(0.8);
+    let mut rig = Rig::new(state, TALL);
+    rig.ctrl(Key::Command(','));
+    rig.wait(0.8);
+    let mut on_page = rows(&mut rig);
+    on_page.retain(|key| key.starts_with("set "));
+    let mut named = std::collections::BTreeSet::new();
+    // There is one of these in every name.
+    for letter in ["a", "e", "i", "o", "u"] {
         rig.chord(Key::Command('p'), shift);
         rig.wait(0.4);
-        rig.typed("even loud");
-        rig.key(Key::Enter);
-        rig.wait(0.8);
-        assert_eq!(rows(&mut rig), ["set Even loudness"]);
+        rig.typed(letter);
+        let keys = rig.keys().into_iter();
+        named.extend(keys.filter_map(|key| key.strip_prefix("act ").map(str::to_owned)));
+        rig.key(Key::Escape);
+        rig.wait(0.4);
     }
+    named.retain(|key| key.starts_with("set "));
+    assert!(named.len() > 30, "{named:?}");
+    for key in on_page {
+        assert!(named.contains(&key), "{key} is not among the actions");
+    }
+    for key in named {
+        let name = &key["set ".len()..];
+        seek(&mut rig, name);
+        assert!(rig.says(name), "{name} is not on the page");
+        rig.key(Key::Escape);
+        rig.wait(0.4);
+    }
+    rig.click("rail Home");
+    rig.wait(0.8);
+    rig.chord(Key::Command('p'), shift);
+    rig.wait(0.4);
+    rig.typed("even loud");
+    rig.key(Key::Enter);
+    rig.wait(0.8);
+    assert_eq!(rows(&mut rig), ["set Even loudness"]);
 }
 
 /// What the desktop asks for holds, and the row says that it is the desktop.
@@ -387,13 +402,33 @@ fn what_the_desktop_decides_is_said_and_cannot_be_changed() {
 #[test]
 fn every_switch_asks_for_its_setting_and_shows_it() {
     type Make = fn(bool) -> Setting;
-    let switches: [(&str, Make); 15] = [
+    let switches: [(&str, Make); 40] = [
         ("Compact rows", Setting::Compact),
         ("High contrast", Setting::HighContrast),
+        ("Bold text", |on| Setting::Stage(Staged::BoldText(on))),
+        ("Always show the focus", |on| {
+            Setting::Stage(Staged::FocusRing(on))
+        }),
+        ("Glow behind the cover", |on| {
+            Setting::Stage(Staged::Glow(on))
+        }),
+        ("Wave follows the music", |on| {
+            Setting::Stage(Staged::LivelyWave(on))
+        }),
+        ("Open filling the screen", |on| {
+            Setting::Stage(Staged::Fill(on))
+        }),
+        ("Songs fly to their place", |on| {
+            Setting::Stage(Staged::Flights(on))
+        }),
         ("Reduce motion", Setting::ReduceMotion),
+        ("Moving cover in the mini player", |on| {
+            Setting::Stage(Staged::MiniMoves(on))
+        }),
         ("Moving covers", Setting::MovingCovers),
         ("Album covers for music videos", Setting::AlbumCovers),
         ("Even loudness", Setting::EvenLoudness),
+        ("Blend by ear", |on| Setting::Sound(Shape::ByEar(on))),
         ("Keep playing", Setting::Autoplay),
         ("Fade out before sleep", Setting::SleepFade),
         (
@@ -405,10 +440,57 @@ fn every_switch_asks_for_its_setting_and_shows_it() {
         ("Find lyrics online", Setting::OnlineLyrics),
         ("Hide lines that were sung", Setting::LyricsHideSung),
         ("Poster style", Setting::LyricsPoster),
+        ("Keep playing when the window is closed", |on| {
+            Setting::Desk(DeskChoice::Background(on))
+        }),
+        ("Ask before closing while music plays", |on| {
+            Setting::Desk(DeskChoice::AskClosing(on))
+        }),
+        ("Keep the computer awake while playing", |on| {
+            Setting::Desk(DeskChoice::Awake(on))
+        }),
+        ("Save power on battery", |on| {
+            Setting::Desk(DeskChoice::SavePower(on))
+        }),
+        ("Export settings with the library", |on| {
+            Setting::Desk(DeskChoice::BareExport(!on))
+        }),
+        ("Give songs stars", |on| {
+            Setting::Desk(DeskChoice::Stars(on))
+        }),
+        ("Mark explicit songs", |on| {
+            Setting::Desk(DeskChoice::MarkExplicit(on))
+        }),
+        ("Light up word by word", |on| {
+            Setting::Finds(Find::ByWord(on))
+        }),
+        ("Centre the lines", |on| Setting::Finds(Find::Centred(on))),
+        ("Fade lines that are far", |on| {
+            Setting::Finds(Find::Fade(on))
+        }),
+        ("Times beside the pointer", |on| {
+            Setting::Finds(Find::Times(on))
+        }),
+        ("Latin letters underneath", |on| {
+            Setting::Finds(Find::Latin(on))
+        }),
+        ("Second voices underneath", |on| {
+            Setting::Finds(Find::Voices(on))
+        }),
+        ("Lines follow one another", |on| {
+            Setting::Finds(Find::Follow(on))
+        }),
+        ("Light on the sung line", |on| {
+            Setting::Finds(Find::Light(on))
+        }),
+        ("The sung word rises", |on| Setting::Finds(Find::Rise(on))),
+        ("Lift covers under the pointer", |on| {
+            Setting::Finds(Find::Lift(on))
+        }),
         // It is no setting that is kept: a new start is not private.
         ("Private listening", Setting::Welcomed),
     ];
-    let mut rig = Rig::new(State::Playing, Screen::new(1000.0, 4000.0));
+    let mut rig = Rig::new(State::Playing, TALL);
     rig.ctrl(Key::Command(','));
     rig.wait(0.8);
     let on_page = rig.elements();
@@ -441,13 +523,14 @@ fn read(rig: &mut Rig) -> Vec<String> {
     names.map(str::to_owned).collect()
 }
 
-const SECTIONS: [&str; 7] = [
+const SECTIONS: [&str; 8] = [
     "Appearance",
     "Home",
     "Playback",
     "Lyrics",
     "Sources",
     "Library",
+    "Desktop",
     "Storage",
 ];
 
@@ -455,7 +538,7 @@ const SECTIONS: [&str; 7] = [
 #[test]
 fn every_group_of_the_page_is_in_the_list_of_sections() {
     for state in [State::Playing, State::Server, State::Private] {
-        let mut rig = Rig::new(state, Screen::new(1200.0, 6000.0));
+        let mut rig = Rig::new(state, TALL);
         rig.ctrl(Key::Command(','));
         rig.wait(0.8);
         let heads = rig.elements().into_iter().filter(|el| el.role == "heading");
@@ -494,7 +577,10 @@ fn the_list_of_sections_leads_to_each_and_marks_it() {
 fn the_section_that_is_marked_follows_the_wheel() {
     let mut rig = Rig::named("settings", WIDE);
     let mut seen = read(&mut rig);
-    for _ in 0..40 {
+    for _ in 0..100 {
+        if seen.len() == SECTIONS.len() {
+            break;
+        }
         rig.runtime().wheel(700.0, 300.0, -120.0);
         rig.rest(0.6);
         let now = read(&mut rig);

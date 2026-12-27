@@ -7,7 +7,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 
 use crate::output::{Lost, Output, Stream};
-use crate::watch::{Change, Watch};
+use crate::watch::{Change, Route, Watch};
 use crate::{CHANNELS, Device, Error, Render};
 
 /// An output that plays into memory, only when and as fast as somebody pulls. For tests and for
@@ -22,6 +22,7 @@ struct Shared {
     render: Mutex<Option<Render>>,
     lost: Mutex<Option<Lost>>,
     devices: Mutex<Vec<Device>>,
+    route: Mutex<Option<Route>>,
     changed: Mutex<Option<Changed>>,
     /// The device of the open stream, if one was named.
     chosen: Mutex<Option<Arc<str>>>,
@@ -94,6 +95,12 @@ impl Tape {
         });
     }
 
+    /// Chooses where sound goes when no device is asked for, and which are heard in headphones.
+    pub fn set_route(&self, route: Route) {
+        *self.0.route.lock() = Some(route.clone());
+        self.tell(Change::Route(route));
+    }
+
     fn tell(&self, change: Change) {
         if let Some(changed) = &*self.0.changed.lock() {
             changed(change);
@@ -115,11 +122,17 @@ impl Output for Tape {
     }
 
     fn watch(&mut self, changed: Box<dyn Fn(Change) + Send>) -> Option<Watch> {
-        // What was plugged in before counts as coming, as with a real sound server.
+        // What was there before counts as coming, as with a real sound server. Whatever comes
+        // meanwhile waits for the lock.
+        let mut told = self.0.changed.lock();
         if !self.0.devices.lock().is_empty() {
             changed(Change::Outputs);
         }
-        *self.0.changed.lock() = Some(changed);
+        if let Some(route) = self.0.route.lock().clone() {
+            changed(Change::Route(route));
+        }
+        *told = Some(changed);
+        drop(told);
         let tape = self.clone();
         Some(Watch::new(move || *tape.0.changed.lock() = None))
     }

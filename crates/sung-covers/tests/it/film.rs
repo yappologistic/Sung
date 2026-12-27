@@ -137,6 +137,8 @@ fn a_film_runs_at_its_own_speed_only_while_somebody_looks() {
         begin.elapsed()
     );
     assert_eq!(children(), 1);
+    let threads = crate::threads();
+    assert!(threads <= crate::PARTS, "{threads}");
     let last = seen.last().unwrap();
     let begin = Instant::now();
     while children() > 0 {

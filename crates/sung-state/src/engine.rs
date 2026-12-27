@@ -11,19 +11,22 @@ use sung_audio::{Audio, Output, Speakers, Spectrum};
 use sung_catalog::{Catalog, Config};
 use sung_covers::Places;
 use sung_lyrics::Lrclib;
-use sung_model::{Bands, Command, Frame, Snapshot};
+use sung_model::{Bands, Command, Frame, Showing, Snapshot};
 use sung_net::{Cancel, Client};
 use sung_process::Stop;
 use sung_store::{Dirs, Secrets, Sight, Store, StoreError};
 
 use crate::art;
+use crate::blending::Blends;
 use crate::cider::Cider;
+use crate::colours::Written;
 use crate::cookies::Cookies;
 use crate::core::{Core, Crew, Message};
 use crate::errands::Errands;
 use crate::facts::{Facts, Sources};
 use crate::fetch::Songs;
 use crate::films::{Films, Seat};
+use crate::follows::Follows;
 use crate::levels::Levels;
 use crate::listens::Listens;
 use crate::local::Local;
@@ -33,6 +36,7 @@ use crate::player::Player;
 use crate::radio::Radio;
 use crate::server::Server;
 use crate::stages::stage;
+use crate::videos::{self, Videos};
 use crate::words::Words;
 use crate::{Artwork, Paths};
 
@@ -128,6 +132,7 @@ struct Inner {
     art: Artwork,
     spectrum: Spectrum,
     films: Seat,
+    videos: videos::Seat,
     /// How the last window was drawn.
     sight: Option<Sight>,
     /// Ends requests for pictures, which run on the interface's threads.
@@ -163,6 +168,7 @@ impl Engine {
         let cancel = Cancel::new();
         let stop = Stop::new();
         let palette = paths.palette();
+        let written = Written::new(&paths.config);
         let dirs = Dirs {
             old: Some(paths.old_library()),
             config: paths.config,
@@ -209,6 +215,7 @@ impl Engine {
         let store = Arc::new(store);
         let trims = std::mem::take(&mut saved.trims);
         let levels = Levels::new(Arc::clone(&store), inbox.clone(), trims);
+        let blends = Blends::new(Arc::clone(&store), inbox.clone());
         let films = Films::open(
             client.clone(),
             parts.shop,
@@ -218,6 +225,8 @@ impl Engine {
             inbox.clone(),
         )?;
         let seat = films.seat();
+        let videos = Videos::new(Arc::clone(&catalog), client.clone(), inbox.clone());
+        let video_seat = videos.seat();
         let cider = Cider::new(secrets.clone(), client.clone(), inbox.clone());
         let listens = std::mem::take(&mut saved.listens);
         let cookies = Cookies::new(secrets.clone(), Arc::clone(&catalog));
@@ -226,6 +235,7 @@ impl Engine {
             Some(site) => Lrclib::at(client, &site),
             None => Lrclib::new(client),
         };
+        let lrclib = Arc::new(lrclib);
         let pages = Pages::new(
             Arc::clone(&catalog),
             cider.connection(),
@@ -240,6 +250,7 @@ impl Engine {
             pictures: Arc::clone(art.cache()),
             films: Arc::clone(films.cache()),
             server: server.connection(),
+            lrclib: Arc::clone(&lrclib),
             python: parts.python,
             modules: parts.modules,
         };
@@ -250,12 +261,17 @@ impl Engine {
             inbox.clone(),
         );
         let crew = Crew {
-            player: Player::new(audio, songs, levels, inbox.clone()),
+            player: Player::new(audio, songs, levels, blends, inbox.clone()),
             cider,
             server,
             listens,
             cookies,
             pages,
+            follows: Follows::new(
+                std::mem::take(&mut saved.follows),
+                Arc::clone(&catalog),
+                inbox.clone(),
+            ),
             words,
             radio: Radio::new(catalog, inbox.clone()),
             facts: Facts::new(sources, inbox.clone()),
@@ -267,7 +283,8 @@ impl Engine {
                 saved.settings.watch_folders,
             ),
             films,
-            palette: Palette::new(palette, inbox.clone()),
+            videos,
+            palette: Palette::new(palette, written, inbox.clone()),
             art: art.clone(),
         };
         let sight = saved.sight;
@@ -284,6 +301,7 @@ impl Engine {
             art,
             spectrum,
             films: seat,
+            videos: video_seat,
             sight,
             pictures: cancel,
             makers: stop,
@@ -333,6 +351,14 @@ impl Engine {
     /// from the network. Never blocks.
     pub fn frame(&self) -> Option<Frame> {
         self.0.films.frame()
+    }
+
+    /// What the video of the current song shows when that is `at` this moment and goes on with `rate`
+    /// seconds a second; see [`Player::video`](sung_model::Player::video). Asking is what has it
+    /// looked for and fetched, and it goes on for half a second after the last time. `None` while
+    /// there is no picture yet. Never blocks.
+    pub fn watch(&self, at: Duration, rate: f32) -> Option<Showing> {
+        self.0.videos.watch(at, rate)
     }
 
     /// How the last window was drawn, as this engine began. `None` if there was none.

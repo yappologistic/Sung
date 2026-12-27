@@ -11,6 +11,11 @@
 //!    them when their owner goes away.
 //! 6. Every source file is named by a `mod` line in the file above it. The compiler never sees one
 //!    that is not, and the tests in it never run.
+//! 7. Nothing is made soft by the graphics card. What it needs for that is made the first time it is
+//!    drawn, and the window stands still for more than a second meanwhile. Soft pictures come from
+//!    `sung-theme`, soft light is a gradient.
+//! 8. No shader keeps an array of its own. Read by a changing index it lies in the card's memory and
+//!    not in its registers, and one in the glass took longer than all else in a picture together.
 //!
 //! Each rule is a function over file contents, so the tests can feed it violations.
 
@@ -116,7 +121,7 @@ pub(crate) fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         check_manifest(&shown(root, &manifest), &text, &mut problems)?;
     }
     let mut files = Vec::new();
-    rust_files(&crates, &mut files)?;
+    files_with("rs", &crates, &mut files)?;
     files.sort();
     for file in &files {
         let name = shown(root, file);
@@ -139,6 +144,14 @@ pub(crate) fn check(root: &Path) -> anyhow::Result<Vec<String>> {
             check_source(&name, &text, &mut problems);
         }
     }
+    let mut shaders = Vec::new();
+    files_with("wgsl", &crates, &mut shaders)?;
+    shaders.sort();
+    for file in &shaders {
+        let text =
+            std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+        check_shader(&shown(root, file), &text, &mut problems);
+    }
     Ok(problems)
 }
 
@@ -149,12 +162,12 @@ fn shown(root: &Path, path: &Path) -> String {
         .to_string()
 }
 
-fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) -> anyhow::Result<()> {
+fn files_with(extension: &str, dir: &Path, found: &mut Vec<PathBuf>) -> anyhow::Result<()> {
     for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let path = entry?.path();
         if path.is_dir() {
-            rust_files(&path, found)?;
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files_with(extension, &path, found)?;
+        } else if path.extension().is_some_and(|ext| ext == extension) {
             found.push(path);
         }
     }
@@ -270,7 +283,7 @@ fn check_manifest(shown: &str, text: &str, problems: &mut Vec<String>) -> anyhow
     Ok(())
 }
 
-/// Rules 4 and 5 for one file. A `#[cfg(test)]` module sits at the end of a file here, so everything
+/// Rules 4, 5 and 7 for one file. A `#[cfg(test)]` module sits at the end of a file here, so everything
 /// from that line on is a test.
 fn check_source(shown: &str, text: &str, problems: &mut Vec<String>) {
     let within = |crates: &[&str]| crates.iter().any(|prefix| shown.starts_with(prefix));
@@ -292,6 +305,12 @@ fn check_source(shown: &str, text: &str, problems: &mut Vec<String>) {
         if tokens {
             continue;
         }
+        if code.contains(".blur(") {
+            problems.push(format!(
+                "{shown}:{}: made soft by the graphics card (draw it from sung-theme's fields)",
+                index + 1
+            ));
+        }
         if COLOURS.iter().any(|pattern| code.contains(pattern)) {
             problems.push(format!(
                 "{shown}:{}: literal colour (add it to sung-theme)",
@@ -301,6 +320,19 @@ fn check_source(shown: &str, text: &str, problems: &mut Vec<String>) {
         if LENGTHS.iter().any(|call| has_literal(code, call)) {
             problems.push(format!(
                 "{shown}:{}: literal size (add it to sung-theme)",
+                index + 1
+            ));
+        }
+    }
+}
+
+/// Rule 8 for one shader. What it is given in a uniform (`var<uniform>`) may be an array.
+fn check_shader(shown: &str, text: &str, problems: &mut Vec<String>) {
+    for (index, line) in text.lines().enumerate() {
+        let code = line.trim_start();
+        if ["var ", "let "].iter().any(|own| code.starts_with(own)) && code.contains("array<") {
+            problems.push(format!(
+                "{shown}:{}: an array of its own (work the value out again where it is needed)",
                 index + 1
             ));
         }
@@ -368,6 +400,27 @@ mod tests {
             let mut problems = Vec::new();
             check_source(name, text, &mut problems);
             assert_eq!(problems.len(), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn nothing_is_made_soft_as_it_is_drawn() {
+        assert_eq!(source("el().child(picture.blur(SOFTLY))"), 1);
+        assert_eq!(source("el().pixels_fit(&soft, SurfaceFit::Fill)"), 0);
+    }
+
+    #[test]
+    fn no_shader_keeps_an_array() {
+        for (text, expected) in [
+            ("fn f() {\n    var each: array<vec3<f32>, 16>;\n}", 1),
+            ("    var lines = array<vec2<f32>, 2>(a, b);", 1),
+            ("    shapes: array<Shape, 16>,", 0),
+            ("@group(0) @binding(0) var<storage> all: array<f32>;", 0),
+            ("    // var each: array<f32, 16>;", 0),
+        ] {
+            let mut problems = Vec::new();
+            check_shader("crates/rusty-glass/src/glass.wgsl", text, &mut problems);
+            assert_eq!(problems.len(), expected, "{text}");
         }
     }
 

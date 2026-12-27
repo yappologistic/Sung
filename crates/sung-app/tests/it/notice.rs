@@ -177,3 +177,31 @@ fn one_that_follows_another_can_be_read_as_long() {
     // This engine never takes it away, so it is asked again.
     assert_eq!(rig.asked()[0], Command::Dismiss(70));
 }
+
+/// Sung says at the start where it put a file that it could not read. The end of that, which is
+/// why, may be cut, and nothing before it.
+#[test]
+fn two_lines_have_room_for_where_a_file_went() {
+    let mut rig = Rig::new(State::Notice, WIDE);
+    for (id, said) in [
+        "Unreadable settings are kept as settings.toml.broken. The proxy stays.",
+        "The damaged library is kept as library.db.broken-2. 10234 entries were saved.",
+        "Damaged entries left out: 1234. The library with them is kept as library.db.broken-2.",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        rig.engine.change(|now| {
+            now.notices = Arc::new([Notice {
+                id: 80 + id as u64,
+                text: said.into(),
+                kind: NoticeKind::Done,
+                offer: None,
+            }]);
+        });
+        rig.wait(1.0);
+        let all = rig.elements();
+        let text = all.iter().find(|el| el.text.as_deref() == Some(said));
+        assert!(!text.unwrap().text_cut, "{said}");
+    }
+}

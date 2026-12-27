@@ -23,17 +23,24 @@ Dependencies point one way. `cargo xtask tidy` holds the allowed graph and check
 | `sung-process` | Child processes, ended together with their owner |
 | `sung-net` | HTTP: small answers, ranged downloads, cancelling |
 | `sung-catalog` | The online catalogue: asked directly for pages and sound, with two helper programs for what is not understood |
-| `sung-audio` | Decoding, mixing and output. Knows inputs, not songs |
-| `sung-lyrics` | LRC files and lrclib.net |
+| `sung-audio` | Decoding, mixing, effects and output. Knows inputs, not songs |
+| `sung-lyrics` | LRC files, lrclib.net, and other alphabets in Latin letters |
 | `sung-store` | `settings.toml`, `library.db` and the import from the C++ version |
 | `sung-state` | The engine: the queue, and all of the above wired together |
-| `sung-desktop` | MPRIS: media keys and the shell's player controls |
+| `sung-desktop` | MPRIS for media keys and the shell's player controls, an interface of its own for bars and scripts, the sign in the tray, and the computer's sleep and battery |
 | `rusty-glass` | A glass material for Rune. Independent of Sung |
 | `sung-assets` | Icons and the font |
 | `sung-theme` | Colour, type, spacing, shape, motion. The only place for such numbers |
 | `sung-ui` | Buttons, rows, sliders and other pieces. Know the theme, not the music |
 | `sung-app` | The window, the screens and `main` |
 | `sung-testkit` | Invented music, drawn covers and the leak check, for tests only |
+
+In `sung-app` the now playing page is `playing.rs`; what else it can look like is one file for each
+stage under `stage/`. `stage/filling.rs` gives it the whole screen and lets its controls rest there,
+`stage/screening.rs` shows the video of the song, whose pictures `sung-covers` reads in step with the
+sound, `stage/backdrop.rs` is what lies behind it, and `season.rs` is what falls behind the window.
+`inside.rs` opens an album or a playlist where its cover stands on a page; what it shows is a page like
+any other to the engine, open for as long as it is looked at.
 
 Only `rusty-glass`, `sung-theme`, `sung-ui`, `sung-assets` and `sung-app` use Rune. Everything
 else can be tested without a window.

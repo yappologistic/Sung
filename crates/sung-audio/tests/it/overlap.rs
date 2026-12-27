@@ -4,9 +4,9 @@ use std::iter::repeat_n;
 use std::path::Path;
 use std::time::Duration;
 
-use sung_audio::{Event, Feed, Input, Song};
+use sung_audio::{Blend, Event, Feed, Input, Song};
 
-use crate::rig::{Rig, decoded_whole, over, song, sounding, wave};
+use crate::rig::{Rig, decoded, decoded_whole, over, song, sounding, wave};
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -59,6 +59,70 @@ fn the_end_and_the_beginning_sound_together_at_even_power() {
         let part = n as f32 / 96_000.0 * std::f32::consts::FRAC_PI_2;
         assert!(near(*sample, 0.25 * part.cos() + 0.5 * part.sin()), "{n}");
     }
+}
+
+/// Two songs with a bass each, joined where the one fades and the other begins loud.
+#[test]
+fn by_ear_the_bass_of_one_song_takes_the_place_of_the_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let tones = |name: &str, bass: f32, high: f32| {
+        let tone = move |pitch: f32, n: usize| {
+            let turn = pitch * (n % 48_000) as f32 / 48_000.0;
+            0.2 * (std::f32::consts::TAU * turn).cos()
+        };
+        let samples = (0..6 * 48_000).map(move |n| tone(bass, n) + tone(high, n));
+        wave(dir.path(), name, samples)
+    };
+    let (a, b) = (tones("a.wav", 40.0, 1_000.0), tones("b.wav", 50.0, 3_000.0));
+    let mut rig = Rig::new();
+    rig.audio.load(with_tail(song(1, &a, Duration::ZERO)));
+    rig.audio.prepare(Some(Song {
+        blend: Blend {
+            comes: (0.0, 0.25),
+            goes: (0.75, 1.0),
+            bass: Some((0.4, 0.6)),
+        },
+        ..overlapping(2, &b, 4 * SECOND)
+    }));
+    rig.audio.play();
+    rig.hold(decoded_whole(2));
+    rig.until(over(2));
+    let sound = &rig.sound()[..8 * 48_000];
+    // Both songs are as they were outside of it.
+    let [first, second] = [&a, &b].map(|path| decoded(path));
+    let other = |(a, b): (&[f32], &[f32])| a.iter().zip(b).position(|(a, b)| a != b);
+    assert_eq!(other((&sound[..2 * 48_000], &first)), None);
+    assert_eq!(other((&sound[6 * 48_000..], &second[4 * 48_000..])), None);
+    // Tenths of a second hold whole turns of all four tones.
+    for (tenth, piece) in sound.as_chunks::<4_800>().0.iter().enumerate() {
+        let of = |pitch| strength(piece, pitch) / 0.2;
+        let (old, new) = (of(40.0), of(50.0));
+        let part = (tenth as f32 / 10.0 - 2.0) / 4.0;
+        if (0.05..0.38).contains(&part) {
+            assert!(old > 0.98 && new < 0.15, "{part}: {old} {new}");
+        } else if (0.62..0.95).contains(&part) {
+            assert!(new > 0.98 && old < 0.15, "{part}: {old} {new}");
+        }
+        // Never two of them, and what lies above is there from either from the first on.
+        assert!(old.hypot(new) < 1.1, "{part}: {old} {new}");
+        let highs = of(1_000.0).hypot(of(3_000.0));
+        assert!((0.97..1.45).contains(&highs), "{part}: {highs}");
+    }
+    // Nothing jumps: the steepest of these waves goes 0.08 from one sample to the next, and two
+    // of them with their basses together less than twice that.
+    let steps = sound.windows(2).map(|pair| (pair[0] - pair[1]).abs());
+    assert!(steps.fold(0.0, f32::max) < 0.12);
+}
+
+/// How strong a tone is in this sound, 1 for a sine at full scale.
+fn strength(sound: &[f32], pitch: f32) -> f32 {
+    let (mut sin, mut cos) = (0.0, 0.0);
+    for (n, sample) in sound.iter().enumerate() {
+        let (s, c) = (std::f32::consts::TAU * pitch * n as f32 / 48_000.0).sin_cos();
+        sin += s * sample;
+        cos += c * sample;
+    }
+    2.0 * f32::hypot(sin, cos) / sound.len() as f32
 }
 
 /// Twelve seconds are more than a decoder keeps for a song that is not overlapped.

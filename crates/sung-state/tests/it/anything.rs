@@ -87,7 +87,7 @@ impl Dice {
     }
 
     fn command(&mut self, now: &Snapshot) -> Command {
-        match self.below(40) {
+        match self.below(41) {
             0..=2 => Command::Play {
                 tracks: self.songs(8),
                 start: self.below(9),
@@ -144,6 +144,10 @@ impl Dice {
                 _ => Command::Dismiss(now.notices.first().map_or(0, |notice| notice.id)),
             },
             37 => Command::Edit(self.edit(now)),
+            38 => Command::PutAfter {
+                row: self.key(now),
+                tracks: self.songs(3),
+            },
             _ => Command::Set(match self.below(8) {
                 0 => Setting::Speed([25, 100, 100, 150, 200, 900][self.below(6)]),
                 1 => Setting::KeepPitch(self.coin()),

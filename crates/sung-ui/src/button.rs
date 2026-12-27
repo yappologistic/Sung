@@ -5,6 +5,7 @@ use sung_assets::Glyph;
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 
 use crate::focus::{ring, ring_on};
+use crate::weight::weighed;
 
 /// A glyph in a 40 circle inside a 48 target (T `SmallIconButtonTokens`).
 ///
@@ -306,7 +307,7 @@ impl<'a> Button<'a> {
             face.w(height)
         } else {
             face.px(side)
-                .child(text(&self.label).font(style).color(ink))
+                .child(text(&self.label).font(weighed(style)).color(ink))
         };
         if self.enabled {
             face = face
