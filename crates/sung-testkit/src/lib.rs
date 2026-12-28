@@ -20,5 +20,5 @@ mod world;
 pub use film::{Film, film, number_in_film};
 pub use moving::{bands, frame, showing};
 pub use songs::{album, artist, collection, playlist, track, tracks};
-pub use usage::{Usage, alone, assert_no_leak, children, kill, runs, stop};
+pub use usage::{Usage, alone, assert_no_leak, children, family, kill, runs, stop};
 pub use world::{State, lyrics, player, snapshot};

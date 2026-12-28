@@ -18,14 +18,15 @@ fn has(name: &str) -> bool {
 
 #[test]
 fn it_is_the_same_process_with_the_same_arguments_and_more_in_its_environment() {
+    if has(FIRST) && !has(SECOND) {
+        let begun = begin_again([(SECOND, "yes".into())]);
+        // Only Windows lets it go on.
+        assert!(cfg!(windows) && begun.is_ok(), "{begun:?}");
+    }
     if has(SECOND) {
         assert!(has(FIRST), "what was there stays");
         println!("again {}", std::process::id());
         return;
-    }
-    if has(FIRST) {
-        let begun = begin_again([(SECOND, "yes".into())]);
-        panic!("{begun:?}");
     }
     // Only this test, by the arguments: without them all the others would run as well.
     let child = Command::new(std::env::current_exe().unwrap())
