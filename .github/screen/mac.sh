@@ -13,7 +13,8 @@ swiftc -O -o "$work/hand" "$here/hand.swift" 2>"$out/swiftc.txt" || { cat "$out/
 
 hand() { "$work/hand" "$@" || { echo "FAILED: $*"; failed=1; }; }
 see() { sleep "${2:-1.5}"; screencapture -x "$out/$1.png"; }
-sung() { "$app/Contents/MacOS/Sung" "$@"; }
+# One that does not answer is ended.
+sung() { perl -e 'alarm 20; exec @ARGV' "$app/Contents/MacOS/Sung" "$@"; }
 # What plays, as whoever asks on the command line is told it.
 expect() {
   local told
