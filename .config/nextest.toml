@@ -29,3 +29,10 @@ slow-timeout = { period = "60s", terminate-after = 15 }
 platform = 'cfg(windows)'
 filter = 'test(/screens::/) + binary_id(rusty-glass::it)'
 slow-timeout = { period = "60s", terminate-after = 45 }
+
+# What records an output there loses a piece now and then, with the player's own stream whole. A
+# fault of the player is there each time.
+[[profile.ci.overrides]]
+platform = 'cfg(not(target_os = "linux"))'
+filter = 'package(sung-audio) and test(/^device::/)'
+retries = 2
