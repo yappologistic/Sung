@@ -1,11 +1,12 @@
-//! Sung, a music player for Linux.
+//! Sung, a music player.
+
+// Windows opens a terminal beside every program that does not say this.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
-use signal_hook::iterator::Signals;
 use sung_app::{App, Bell, Board, ID, Launch, OnDesktop, Scripts, TITLE};
 use sung_state::{Engine, Paths, StartError};
 
@@ -26,7 +27,11 @@ fn save() {
 }
 
 /// Saves, too, when the session ends or somebody stops the program from outside.
+#[cfg(unix)]
 fn save_when_told_to_stop() {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    use signal_hook::iterator::Signals;
+
     // Without this the signals do what they always do.
     let Ok(mut signals) = Signals::new([SIGTERM, SIGINT, SIGHUP]) else {
         return;
@@ -41,7 +46,13 @@ fn save_when_told_to_stop() {
         });
 }
 
+/// Windows asks a window to close, which saves as closing it by hand does.
+#[cfg(windows)]
+fn save_when_told_to_stop() {}
+
 fn main() -> std::process::ExitCode {
+    #[cfg(windows)]
+    sung_native::console::attach();
     let launch = match Launch::read(std::env::args_os().skip(1)) {
         Ok(Launch::Help) => return say(&Launch::help(NAME)),
         Ok(Launch::Version) => {
@@ -88,6 +99,7 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::SUCCESS;
     }
     // On a thread of its own: it takes a moment even to ask, if the disk is slow.
+    #[cfg(target_os = "linux")]
     let _ = std::thread::Builder::new()
         .name("ahead".into())
         .spawn(|| sung_app::read_ahead(Path::new("/proc/self/exe")));
@@ -137,16 +149,18 @@ fn begin_with(paths: &Paths) -> std::io::Result<()> {
         reason = "read here, where the program begins, like the places of its files"
     )]
     let var = |name: &str| std::env::var_os(name);
+    #[cfg(target_os = "linux")]
     let mut added = sung_app::for_the_driver(var, &sung_app::Drawing::here(), &paths.cache);
+    #[cfg(not(target_os = "linux"))]
+    let mut added = Vec::new();
     let proxy = sung_state::proxy(&paths.config);
     let way = sung_app::proxied(var, &proxy);
     let is_needed = !way.is_empty();
     added.extend(way);
     if !added.is_empty() {
-        // Comes back only when it failed.
-        let error = sung_state::begin_again(added);
+        let begun = sung_state::begin_again(added);
         if is_needed {
-            return Err(error);
+            return begun;
         }
     }
     Ok(())

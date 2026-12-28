@@ -1335,6 +1335,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-fs-watch"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
+dependencies = [
+ "libc",
+ "rune-win32",
+]
+
+[[package]]
 name = "rune-gpu"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
@@ -2136,6 +2145,7 @@ dependencies = [
  "sung-assets",
  "sung-desktop",
  "sung-model",
+ "sung-native",
  "sung-state",
  "sung-testkit",
  "sung-theme",
@@ -2224,7 +2234,9 @@ dependencies = [
 name = "sung-files"
 version = "1.0.1"
 dependencies = [
+ "dunce",
  "parking_lot",
+ "rune-fs-watch",
  "rustix",
  "sha2",
  "sung-audio",
@@ -2253,6 +2265,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sung-native"
+version = "1.0.1"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "sung-net"
 version = "1.0.1"
 dependencies = [
@@ -2269,6 +2288,7 @@ version = "1.0.1"
 dependencies = [
  "parking_lot",
  "rustix",
+ "sung-native",
  "thiserror 2.0.24",
 ]
 

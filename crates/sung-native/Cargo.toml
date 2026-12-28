@@ -1,0 +1,19 @@
+[package]
+name = "sung-native"
+description = "The only place Sung calls Windows and macOS itself, and the only one with unsafe code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_JobObjects",
+] }
+
+[lints]
+workspace = true

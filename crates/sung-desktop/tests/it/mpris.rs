@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use sung_desktop::{Board, Identity, Mpris, Wish};
+use sung_desktop::{Board, Identity, Presence, Wish};
 use sung_model::{Art, Command, Repeat, Setting, Snapshot, Status};
 use sung_testkit::{State, assert_no_leak, snapshot};
 use zbus::block_on;
@@ -57,20 +57,20 @@ impl Bus {
         Self { process, address }
     }
 
-    pub(crate) fn serve(&self) -> (Mpris, Board, Receiver<Command>) {
+    pub(crate) fn serve(&self) -> (Presence, Board, Receiver<Command>) {
         let (mpris, board, commands, _) = self.serve_window();
         (mpris, board, commands)
     }
 
     /// The same with what is asked of the window.
-    pub(crate) fn serve_window(&self) -> (Mpris, Board, Receiver<Command>, Receiver<Wish>) {
+    pub(crate) fn serve_window(&self) -> (Presence, Board, Receiver<Command>, Receiver<Wish>) {
         let board = Board::default();
         let (send, commands) = channel();
         let send = parking_lot::Mutex::new(send);
         let (wish, wishes) = channel();
         let wish = parking_lot::Mutex::new(wish);
         let art = |_: &Art| Some(PathBuf::from("/tmp/a cover.jpg"));
-        let mpris = Mpris::start(
+        let mpris = Presence::start(
             WHO,
             Some(&self.address),
             board.clone(),

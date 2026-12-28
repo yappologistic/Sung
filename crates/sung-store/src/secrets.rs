@@ -1,7 +1,5 @@
 //! What lets us in elsewhere: tokens and passwords.
 
-use std::fs::{DirBuilder, Permissions};
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -57,12 +55,9 @@ impl Secrets {
     }
 
     fn put(&self, path: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&self.directory)?;
+        whole::make_private(&self.directory)?;
         // It may be from before, or from a copy that lost this.
-        std::fs::set_permissions(&self.directory, Permissions::from_mode(0o700))?;
+        whole::keep_private(&self.directory)?;
         Ok(whole::replace(path, bytes, whole::PRIVATE)?)
     }
 
@@ -76,12 +71,18 @@ impl Secrets {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn mode(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt as _;
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_the_owner_can_read_a_secret() {
+        use std::fs::Permissions;
+        use std::os::unix::fs::PermissionsExt as _;
+
         let home = tempfile::tempdir().unwrap();
         let secrets = Secrets::under(home.path());
         assert_eq!(secrets.read::<String>("a"), None);

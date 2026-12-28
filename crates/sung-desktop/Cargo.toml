@@ -12,6 +12,8 @@ parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sung-model.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
 
 [dev-dependencies]

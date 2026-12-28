@@ -2,7 +2,6 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -30,7 +29,7 @@ pub struct Found {
 /// changed is still the same song.
 pub fn track_id(path: &Path) -> TrackId {
     let mut id = String::from("local_");
-    for byte in Sha256::digest(path.as_os_str().as_bytes()) {
+    for byte in Sha256::digest(path.as_os_str().as_encoded_bytes()) {
         // Writing into a text cannot fail.
         let _ = write!(id, "{byte:02x}");
     }

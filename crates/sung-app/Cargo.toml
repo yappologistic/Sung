@@ -17,9 +17,7 @@ path = "src/main.rs"
 parking_lot.workspace = true
 # The desktop's own dialog for choosing a file, through its portal.
 rune = { workspace = true, features = ["native-file-dialog"] }
-rustix.workspace = true
 rusty-glass.workspace = true
-signal-hook.workspace = true
 sung-assets.workspace = true
 sung-desktop.workspace = true
 sung-model.workspace = true
@@ -27,11 +25,22 @@ sung-state.workspace = true
 sung-theme.workspace = true
 sung-ui.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+signal-hook.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+sung-native.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 allocation-counter.workspace = true
 rune = { workspace = true, features = ["devtools"] }
 sung-testkit.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus.workspace = true
 
 [lints]

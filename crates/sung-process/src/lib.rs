@@ -9,23 +9,22 @@
 //! block on a full pipe, and the last 2 KiB are kept for error messages.
 
 mod again;
+mod group;
 mod whole;
 
 use std::ffi::OsStr;
 use std::fmt;
 use std::io::{self, Read as _};
-use std::os::unix::process::CommandExt as _;
-use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use rustix::pipe::fcntl_setpipe_size;
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
 pub use again::begin_again;
+use group::Group;
 pub use whole::{Finished, Stop, StopOnDrop};
 
 /// How much of the error stream is kept, from its end.
@@ -132,31 +131,27 @@ impl Program {
         } else {
             Stdio::null()
         };
-        let mut child = self
+        let command = self
             .command
             .stdin(input)
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            // Its own group: what it starts can be ended with it, and Ctrl+C in a terminal goes to
-            // Sung, which ends its programs itself.
-            .process_group(0)
-            .spawn()
-            .map_err(|error| match error.kind() {
-                io::ErrorKind::NotFound => Error::Missing(name.clone()),
-                _ => Error::Refused {
-                    name: name.clone(),
-                    error,
-                },
-            })?;
+            .stderr(Stdio::piped());
+        let mut group = Group::start(command).map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound => Error::Missing(name.clone()),
+            _ => Error::Refused {
+                name: name.clone(),
+                error,
+            },
+        })?;
+        let child = group.child();
         let (input, output, errors) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take());
         if let Some((output, room)) = output.as_ref().zip(self.room) {
-            // Refused where a person has very many pipes open. Then it waits more often.
-            let _ = fcntl_setpipe_size(output, room);
+            widen(output, room);
         }
         // From here on dropping `running` cleans up.
         let mut running = Running {
-            group: Arc::new(Mutex::new(Group { child, ended: None })),
+            group: Arc::new(Mutex::new(group)),
             input,
             output,
             said: Arc::default(),
@@ -196,36 +191,16 @@ fn keep_tail(mut errors: ChildStderr, said: &Mutex<Vec<u8>>) {
     }
 }
 
-/// A program and those it started, which share its process group.
-struct Group {
-    child: Child,
-    /// Whether it ended well. Set once the system has forgotten it, after which its number may
-    /// belong to somebody else.
-    ended: Option<bool>,
+/// Makes room in a pipe. Refused where a person has very many pipes open. Then the program waits
+/// more often.
+#[cfg(target_os = "linux")]
+fn widen(output: &ChildStdout, room: usize) {
+    let _ = rustix::pipe::fcntl_setpipe_size(output, room);
 }
 
-impl Group {
-    fn kill(&self) {
-        if self.ended.is_none() {
-            // Fails only when none of them is left.
-            let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
-        }
-    }
-
-    /// Whether the program ended, and well. If so the ones it left behind are ended too.
-    fn look(&mut self, options: WaitIdOptions) -> Option<bool> {
-        if self.ended.is_none() {
-            // Left in place while its number is needed to reach the others.
-            let options = options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
-            if let Ok(None) = waitid(WaitId::Pid(Pid::from_child(&self.child)), options) {
-                return None;
-            }
-            self.kill();
-            self.ended = Some(self.child.wait().is_ok_and(|status| status.success()));
-        }
-        self.ended
-    }
-}
+/// Only Linux lets anybody choose.
+#[cfg(not(target_os = "linux"))]
+fn widen(_: &ChildStdout, _: usize) {}
 
 /// A program that was started. Dropping it ends the program.
 pub struct Running {
@@ -268,7 +243,7 @@ impl Running {
         let mut pause = Duration::from_millis(1);
         loop {
             // The lock is not held while waiting, so a killer gets its turn.
-            let ended = self.group.lock().look(WaitIdOptions::NOHANG);
+            let ended = self.group.lock().look();
             if ended.is_some() {
                 self.join_reader();
                 return ended;
@@ -307,7 +282,7 @@ impl Drop for Running {
         {
             let mut group = self.group.lock();
             group.kill();
-            group.look(WaitIdOptions::empty());
+            group.wait();
         }
         self.join_reader();
     }

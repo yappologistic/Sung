@@ -9,8 +9,13 @@ publish.workspace = true
 
 [dependencies]
 parking_lot.workspace = true
-rustix.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+sung-native.workspace = true
 
 [lints]
 workspace = true

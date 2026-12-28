@@ -1,4 +1,4 @@
-//! Sung's place in the desktop. [`Mpris`] lets media keys, the shell's player controls and
+//! Sung's place in the desktop. [`Presence`] lets media keys, the shell's player controls and
 //! tools like `playerctl` see what plays and steer it. What they see comes from a [`Board`] the
 //! engine writes on, so it is right whether or not a window is being drawn. The same connection
 //! says in a notification which song has begun, if the person wants that, and has a second interface
@@ -9,19 +9,18 @@
 //! on its battery, where a person wants that.
 
 mod board;
-mod mpris;
-mod notices;
+mod identity;
+#[cfg(target_os = "linux")]
+mod linux;
 mod order;
-mod power;
-mod remote;
-mod service;
-mod tray;
+#[cfg(not(target_os = "linux"))]
+mod others;
 mod view;
 
 pub use board::Board;
-pub use mpris::{Identity, Mpris};
-pub use notices::tell;
-pub use order::{Order, Step, Switch};
-pub use remote::{follow, pass_on, status};
-pub use tray::Wish;
-pub use zbus::Error;
+pub use identity::Identity;
+#[cfg(target_os = "linux")]
+pub use linux::{Error, Presence, follow, pass_on, status, tell};
+pub use order::{Order, Step, Switch, Wish};
+#[cfg(not(target_os = "linux"))]
+pub use others::{Error, Presence, follow, pass_on, status, tell};

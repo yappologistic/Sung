@@ -14,8 +14,9 @@ use zbus::{
     connection,
 };
 
-use crate::mpris::{ANSWER, Identity, join};
-use crate::remote::next;
+use super::mpris::{ANSWER, join};
+use super::remote::next;
+use crate::identity::Identity;
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";

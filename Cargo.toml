@@ -15,6 +15,7 @@ publish = false
 rusty-glass = { path = "crates/rusty-glass" }
 sung-assets = { path = "crates/sung-assets" }
 sung-model = { path = "crates/sung-model" }
+sung-native = { path = "crates/sung-native" }
 sung-process = { path = "crates/sung-process" }
 sung-net = { path = "crates/sung-net" }
 sung-store = { path = "crates/sung-store" }
@@ -47,10 +48,13 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958
     "bmp", "gif", "icc", "ico", "jpeg", "png", "webp",
     "accessibility", "dbus", "desktop-shell", "x11",
 ] }
+rune-fs-watch = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 
 allocation-counter = "0.8.1"
 anyhow = "1"
-cpal = { version = "0.18", features = ["pipewire"] }
+cpal = "0.18"
+# The short name of a file on Windows, where the system gives a long one.
+dunce = "1"
 md-5 = "0.11"
 # Finds words in megabytes of text; many of the others have it too.
 memchr = "2.8"
@@ -67,12 +71,15 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 tempfile = "3"
 thiserror = "2"
 ureq = { version = "3.6", features = ["socks-proxy"] }
+# The copy that cpal and Rune bring along anyway.
+windows = "0.62"
 zbus = "6.8"
 toml = "1.2"
 toml_edit = { version = "0.25", features = ["serde"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Only `sung-native` lifts this, piece by piece. `cargo xtask tidy` sees to it.
+unsafe_code = "deny"
 missing_docs = "warn"
 unreachable_pub = "warn"
 unused_qualifications = "warn"
@@ -100,6 +107,7 @@ dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
 indexing_slicing = "warn"
+undocumented_unsafe_blocks = "deny"
 unreachable = "warn"
 mem_forget = "deny"
 allow_attributes = "warn"

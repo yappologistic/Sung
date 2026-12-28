@@ -80,6 +80,7 @@ mod season;
 mod sections;
 mod sessions;
 mod settings;
+#[cfg(target_os = "linux")]
 mod shaders;
 mod sheet;
 mod shelving;
@@ -105,6 +106,7 @@ mod verses;
 mod view;
 mod viewer;
 mod volume;
+#[cfg(target_os = "linux")]
 mod waking;
 mod welcome;
 mod widening;
@@ -119,8 +121,10 @@ pub use engine::Engine;
 pub use launch::Launch;
 pub use proxy::proxied;
 pub use ready::Scripts;
+#[cfg(target_os = "linux")]
 pub use shaders::{Drawing, for_the_driver};
 pub use sung_desktop::Board;
 pub use sung_state::Sight;
+#[cfg(target_os = "linux")]
 pub use waking::read_ahead;
 pub use window::{Bell, ID, TITLE, mini_window, run, spec, window};

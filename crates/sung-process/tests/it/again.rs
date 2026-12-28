@@ -24,8 +24,8 @@ fn it_is_the_same_process_with_the_same_arguments_and_more_in_its_environment() 
         return;
     }
     if has(FIRST) {
-        let error = begin_again([(SECOND, "yes".into())]);
-        panic!("{error}");
+        let begun = begin_again([(SECOND, "yes".into())]);
+        panic!("{begun:?}");
     }
     // Only this test, by the arguments: without them all the others would run as well.
     let child = Command::new(std::env::current_exe().unwrap())

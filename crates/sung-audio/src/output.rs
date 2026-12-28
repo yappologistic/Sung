@@ -84,9 +84,8 @@ impl Output for Speakers {
             .collect()
     }
 
-    /// ALSA has nothing to say about devices that come and go.
     fn watch(&mut self, changed: Box<dyn Fn(Change) + Send>) -> Option<Watch> {
-        Watch::pipewire(changed)
+        Watch::system(changed)
     }
 
     fn open(

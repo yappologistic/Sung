@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use sung_model::{Command, Edit, Repeat, Status};
 
-use crate::view::View;
+use crate::view::{View, file_address};
 
 /// The most letters of words to look for, or of an address.
 const WORDS: usize = 500;
@@ -55,6 +55,15 @@ impl Switch {
             .into_iter()
             .find(|one| one.word() == word)
     }
+}
+
+/// Something about the window that is asked for outside it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wish {
+    /// Show it, with the token that lets it come to the front, if the desktop gave one.
+    Open(Option<String>),
+    /// End the application.
+    Quit,
 }
 
 /// One thing to do, for the player that runs.
@@ -195,7 +204,7 @@ struct Line<'a> {
     album: Option<&'a str>,
     /// The address of the cover's file.
     #[serde(skip_serializing_if = "Option::is_none")]
-    cover: Option<&'a str>,
+    cover: Option<String>,
     /// Seconds.
     position: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -265,7 +274,7 @@ impl<'a> Line<'a> {
             status,
             title: track.map(|track| &*track.title),
             album: track.and_then(|track| Some(&*track.album.as_ref()?.title)),
-            cover: now.art.as_deref(),
+            cover: now.art.as_deref().map(file_address),
             position: seconds(now.position(Instant::now())),
             length: now.length().map(seconds),
             volume,

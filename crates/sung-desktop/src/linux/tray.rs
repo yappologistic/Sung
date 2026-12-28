@@ -19,9 +19,10 @@ use sung_model::Command;
 use zbus::object_server::{InterfaceRef, SignalEmitter};
 use zbus::{Connection, MessageStream, ObjectPath, Str, Structure, Variant, block_on, interface};
 
-use crate::mpris::{ANSWER, Identity, join};
-use crate::order::{Order, Step};
-use crate::remote::next;
+use super::mpris::{ANSWER, join};
+use super::remote::next;
+use crate::identity::Identity;
+use crate::order::{Order, Step, Wish};
 use crate::view::View;
 
 const ITEM: &str = "/StatusNotifierItem";
@@ -31,15 +32,6 @@ const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const NOTCH: f64 = 5.0;
 /// The longest line in it, in letters.
 const LETTERS: usize = 60;
-
-/// Something about the window that is asked for outside it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Wish {
-    /// Show it, with the token that lets it come to the front, if the desktop gave one.
-    Open(Option<String>),
-    /// End the application.
-    Quit,
-}
 
 /// What the sign and its menu do.
 pub(crate) struct Hands {

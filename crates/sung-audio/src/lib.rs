@@ -32,6 +32,7 @@ mod gauge;
 mod input;
 mod mixer;
 mod output;
+#[cfg(target_os = "linux")]
 mod plugs;
 mod spectrum;
 mod tape;

@@ -36,8 +36,6 @@ mod tracks;
 mod whole;
 mod writer;
 
-use std::fs::DirBuilder;
-use std::os::unix::fs::DirBuilderExt as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Sender, channel};
@@ -504,10 +502,7 @@ impl Store {
         for directory in [&dirs.config, &dirs.data] {
             // Nobody else on this computer has to know what somebody listens to. One that is
             // there already keeps the rights it was given.
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(directory)?;
+            whole::make_private(directory)?;
         }
         let path = dirs.data.join("library.db");
         let choices = dirs.config.join(settings::NAME);

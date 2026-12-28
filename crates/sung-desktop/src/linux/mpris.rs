@@ -11,14 +11,17 @@ use sung_model::{Art, Command};
 use zbus::object_server::InterfaceRef;
 use zbus::{Connection, block_on, connection};
 
+use super::metadata::micros;
+use super::notices::Notices;
+use super::power::{Awake, Battery};
+use super::remote::{self, Remote};
+use super::service::{Application, Player};
+use super::tray::{Hands, Tray};
 use crate::board::{Board, Shown};
-use crate::notices::Notices;
+use crate::identity::Identity;
 use crate::order;
-use crate::power::{Awake, Battery};
-use crate::remote::{self, Remote};
-use crate::service::{Application, Player};
-use crate::tray::{Hands, Tray, Wish};
-use crate::view::{View, file_address, micros};
+use crate::order::Wish;
+use crate::view::View;
 
 pub(crate) const PATH: &str = "/org/mpris/MediaPlayer2";
 pub(crate) const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -29,22 +32,9 @@ pub(crate) const ANSWER: Duration = Duration::from_secs(2);
 /// Finds the file of a cover, which may take a while.
 type FindArt = Box<dyn Fn(&Art) -> Option<PathBuf> + Send>;
 
-/// How the player introduces itself.
-#[derive(Clone, Copy, Debug)]
-pub struct Identity {
-    /// The last part of the bus name, `org.mpris.MediaPlayer2.<this>`.
-    pub bus_name: &'static str,
-    /// The name people see.
-    pub name: &'static str,
-    /// The name of the `.desktop` file without its ending, which gives the shell the icon.
-    pub desktop_entry: &'static str,
-}
-
-impl Identity {
-    /// The whole name on the bus.
-    pub(crate) fn address(self) -> String {
-        format!("org.mpris.MediaPlayer2.{}", self.bus_name)
-    }
+/// The whole name on the bus.
+pub(super) fn name_of(identity: Identity) -> String {
+    format!("org.mpris.MediaPlayer2.{}", identity.bus_name)
 }
 
 /// The session bus, or the one at `address`.
@@ -58,12 +48,12 @@ pub(crate) fn join(address: Option<&str>) -> connection::Builder<'_> {
 /// Sung on the session bus, following <https://specifications.freedesktop.org/mpris-spec/latest/>.
 /// Dropping it leaves the bus and joins its thread.
 #[derive(Debug)]
-pub struct Mpris {
+pub struct Presence {
     board: Board,
     thread: Option<JoinHandle<()>>,
 }
 
-impl Mpris {
+impl Presence {
     /// Joins the session bus, or the bus at `address`.
     ///
     /// What is written on `board` is told from now on, and what was written last before. `send`
@@ -91,7 +81,7 @@ impl Mpris {
         };
         let (connection, player, remote) = block_on(async {
             let connection = join(address)
-                .name(identity.address())
+                .name(name_of(identity))
                 .serve_at(PATH, Application(identity))
                 .serve_at(PATH, player)
                 .serve_at(remote::PATH, remote)
@@ -130,7 +120,7 @@ impl Mpris {
     }
 }
 
-impl Drop for Mpris {
+impl Drop for Presence {
     fn drop(&mut self) {
         self.board.close();
         if let Some(thread) = self.thread.take() {
@@ -178,7 +168,7 @@ impl Teller {
             if let Some(path) = missing.and_then(|art| (self.art)(&art)) {
                 self.show(&View {
                     snapshot,
-                    art: Some(file_address(&path)),
+                    art: Some(path),
                 });
             }
             self.sign();

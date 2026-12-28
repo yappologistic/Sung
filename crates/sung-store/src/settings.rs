@@ -1,9 +1,8 @@
 //! `settings.toml`, which a person may also edit by hand.
 
 use std::fmt::Write as _;
-use std::fs::{self, DirBuilder};
+use std::fs;
 use std::io::ErrorKind;
-use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -108,10 +107,7 @@ impl Earlier {
     /// Keeps these settings unless they are those that were kept last, and says when any were,
     /// the latest first.
     pub(crate) fn keep(&self, settings: &Settings, now: u64) -> Result<Vec<u64>, StoreError> {
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&self.0)?;
+        whole::make_private(&self.0)?;
         let mut all = self.all()?;
         let last = all.first().and_then(|at| self.read(*at).ok());
         if last.as_ref() != Some(settings) {

@@ -7,8 +7,10 @@ use std::sync::mpsc::channel;
 use sung_model::Status;
 use zbus::{Connection, Variant, block_on};
 
-use crate::mpris::{ANSWER, Identity, join};
-use crate::view::View;
+use super::metadata::track_id;
+use super::mpris::{ANSWER, join};
+use crate::identity::Identity;
+use crate::view::{View, file_address};
 
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -36,7 +38,7 @@ impl Notices {
         let Some(track) = &shown.player.track else {
             return;
         };
-        let row = now.track_id();
+        let row = track_id(now);
         if self.last.as_ref() == Some(&row) {
             return;
         }
@@ -54,7 +56,7 @@ impl Notices {
             ("urgency", Variant::from(0_u8)),
         ]);
         if let Some(art) = &now.art {
-            hints.insert("image-path", Variant::from(art.as_str()));
+            hints.insert("image-path", Variant::from(file_address(art)));
         }
         let title = short(&track.title);
         let artist = plain(&track.artist_line());

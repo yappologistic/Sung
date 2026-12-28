@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
 use std::io;
-use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use sung_process::Stop;
 
@@ -80,7 +80,7 @@ fn has_ending(path: &Path, endings: &[&str]) -> bool {
 /// The one name of a file or a folder, however it was reached. One that is not there keeps the
 /// name it was given.
 pub fn plain_name(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
 impl Walk {
@@ -147,7 +147,7 @@ impl Walk {
         music.sort();
         for path in music {
             // A link stands for what it leads to.
-            match fs::canonicalize(&path).and_then(|path| file(path, &beside)) {
+            match dunce::canonicalize(&path).and_then(|path| file(path, &beside)) {
                 Ok(Some(file)) => self.files.push(file),
                 Ok(None) => {}
                 // It went away in this moment, or leads nowhere.
@@ -206,7 +206,7 @@ impl Beside {
 
 /// A single file, if it is music.
 pub(crate) fn single(path: &Path) -> io::Result<Option<File>> {
-    let path = fs::canonicalize(path)?;
+    let path = dunce::canonicalize(path)?;
     if !is_music(&path) || path.to_str().is_none() {
         return Ok(None);
     }
@@ -235,8 +235,13 @@ fn file(path: PathBuf, beside: &Beside) -> io::Result<Option<File>> {
 
 /// When a file was changed, and how large it is.
 pub(crate) fn time(about: &Metadata) -> String {
-    let (seconds, part, size) = (about.mtime(), about.mtime_nsec(), about.len());
-    format!("{seconds}.{part}:{size}")
+    let changed = about.modified().unwrap_or(UNIX_EPOCH);
+    let (sign, since) = match changed.duration_since(UNIX_EPOCH) {
+        Ok(since) => ("", since),
+        Err(before) => ("-", before.duration()),
+    };
+    let (seconds, part, size) = (since.as_secs(), since.subsec_nanos(), about.len());
+    format!("{sign}{seconds}.{part}:{size}")
 }
 
 #[cfg(test)]

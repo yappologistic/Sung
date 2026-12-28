@@ -1,9 +1,8 @@
 //! Writing a file so that it is there whole or as it was, whenever the power goes.
 
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::fs::{DirBuilder, File, OpenOptions};
 use std::io::{ErrorKind, Result, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 /// Everybody may read it, as far as the person lets them. The system takes away what they do not.
@@ -66,16 +65,39 @@ fn beside(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-/// Makes the new file.
+/// Makes a directory, and those it is in, that nobody else can look into. On Windows the ones
+/// everything of a person is in are closed to others already.
+pub(crate) fn make_private(directory: &Path) -> Result<()> {
+    let mut maker = DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut maker, 0o700);
+    maker.recursive(true).create(directory)
+}
+
+/// Closes a directory that is there to others.
+#[cfg(unix)]
+pub(crate) fn keep_private(directory: &Path) -> Result<()> {
+    let rights = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(directory, rights)
+}
+
+/// It is as closed as the one it is in.
+#[cfg(windows)]
+#[expect(clippy::unnecessary_wraps, reason = "elsewhere it can fail")]
+pub(crate) fn keep_private(_: &Path) -> Result<()> {
+    Ok(())
+}
+
+/// Makes the new file. Windows knows no `mode`: a file there is as open as its directory.
+#[cfg_attr(windows, expect(unused_variables, reason = "there is no such thing"))]
 fn part(path: &Path, mode: u32) -> Result<(PathBuf, File)> {
     let part = beside(path);
     // One that is left from before would keep its own rights.
     remove(&part)?;
-    let file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(&part)?;
+    let mut opener = OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opener, mode);
+    let file = opener.write(true).create_new(true).open(&part)?;
     Ok((part, file))
 }
 

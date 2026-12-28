@@ -18,8 +18,9 @@ use zbus::interface;
 use zbus::object_server::SignalEmitter;
 use zbus::{ObjectPath, Variant};
 
-use crate::mpris::Identity;
-use crate::view::{View, micros};
+use super::metadata::{self, micros};
+use crate::identity::Identity;
+use crate::view::View;
 
 /// `org.mpris.MediaPlayer2`: which program this is.
 pub(crate) struct Application(pub(crate) Identity);
@@ -129,7 +130,7 @@ impl Player {
     fn set_position(&self, track_id: ObjectPath<'_>, position: i64) {
         let (current, length) = {
             let view = self.view.read();
-            (view.track_id(), view.length())
+            (metadata::track_id(&view), view.length())
         };
         if let (Ok(position), Some(length)) = (u64::try_from(position), length) {
             let position = Duration::from_micros(position);
@@ -201,7 +202,7 @@ impl Player {
 
     #[zbus(property)]
     fn metadata(&self) -> HashMap<&'static str, Variant<'static>> {
-        self.view.read().metadata()
+        metadata::metadata(&self.view.read())
     }
 
     /// Changes all the time, so it is never announced: whoever shows it counts along and

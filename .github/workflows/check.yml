@@ -6,9 +6,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Limit the tests to these, such as "-p sung-audio"
+        default: "--workspace"
 
 concurrency:
-  group: check-${{ github.ref }}
+  # One that somebody asked for by hand is not ended by the next.
+  group: check-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -47,7 +52,7 @@ jobs:
       - run: cargo test --locked --workspace --doc
 
   tests:
-    name: Tests, part ${{ matrix.part }} of 4
+    name: Tests on Linux, part ${{ matrix.part }} of 4
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -73,4 +78,39 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
-      - run: cargo nextest run --locked --workspace --profile ci --no-tests pass --partition hash:${{ matrix.part }}/4
+      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}/4
+        env:
+          ONLY: ${{ inputs.only || '--workspace' }}
+
+  elsewhere:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: macOS
+            runner: macos-latest
+          - system: Windows
+            runner: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      ONLY: ${{ inputs.only || '--workspace' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: ffmpeg
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
+          else brew install --quiet ffmpeg; fi
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: cargo clippy --locked $ONLY --all-targets -- -D warnings
+      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass
+        if: ${{ !cancelled() }}

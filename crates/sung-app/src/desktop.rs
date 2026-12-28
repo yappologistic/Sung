@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use sung_desktop::{Board, Identity, Mpris, Order};
+use sung_desktop::{Board, Identity, Order, Presence};
 use sung_model::{Bands, Command, Frame, Showing, Snapshot};
 use sung_state::Sight;
 use sung_ui::Fetch;
@@ -50,7 +50,7 @@ pub fn did_not_start(why: &str) {
 #[derive(Debug)]
 pub struct OnDesktop {
     /// Dropped first, because it holds a handle to the engine.
-    _mpris: Option<Mpris>,
+    _presence: Option<Presence>,
     engine: sung_state::Engine,
 }
 
@@ -61,7 +61,7 @@ impl OnDesktop {
     pub fn new(engine: sung_state::Engine, bus: Option<&str>, board: Board, bell: Bell) -> Self {
         let (asked, art) = (engine.clone(), engine.art());
         board.begin(&engine.snapshot());
-        let mpris = Mpris::start(
+        let presence = Presence::start(
             IDENTITY,
             bus,
             board,
@@ -70,7 +70,7 @@ impl OnDesktop {
             move |picture| art.file(picture),
         );
         Self {
-            _mpris: mpris.ok(),
+            _presence: presence.ok(),
             engine,
         }
     }
@@ -90,7 +90,11 @@ impl Engine for OnDesktop {
     }
 
     fn has_card(&self) -> bool {
-        crate::Drawing::here().has_card()
+        // Elsewhere the system draws a window with what there is, and that is a card.
+        #[cfg(target_os = "linux")]
+        return crate::Drawing::here().has_card();
+        #[cfg(not(target_os = "linux"))]
+        true
     }
 
     fn bands(&self) -> Bands {

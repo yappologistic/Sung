@@ -14,7 +14,8 @@ use zbus::names::MemberName;
 use zbus::object_server::SignalEmitter;
 use zbus::{MessageStream, block_on, interface};
 
-use crate::mpris::{ANSWER, Identity, join};
+use super::mpris::{ANSWER, join, name_of};
+use crate::identity::Identity;
 use crate::order::{self, CLOSED, Order, Step, Switch};
 use crate::view::View;
 
@@ -109,7 +110,7 @@ impl Remote {
 pub fn pass_on(identity: Identity, address: Option<&str>, order: &Order) -> bool {
     let done: zbus::Result<()> = block_on(async {
         let bus = join(address).method_timeout(ANSWER).build().await?;
-        let name = identity.address();
+        let name = name_of(identity);
         // What MPRIS has words for is asked with those, so that an older player understands it.
         macro_rules! ask {
             ($path:expr, $interface:expr, $method:expr, $body:expr) => {
@@ -117,7 +118,7 @@ pub fn pass_on(identity: Identity, address: Option<&str>, order: &Order) -> bool
                     .await?
             };
         }
-        let (mpris, player) = (crate::mpris::PATH, crate::mpris::PLAYER);
+        let (mpris, player) = (super::mpris::PATH, super::mpris::PLAYER);
         let split = |step: Step| match step {
             Step::To(value) => (value, false),
             Step::By(value) => (value, true),
@@ -144,7 +145,7 @@ pub fn pass_on(identity: Identity, address: Option<&str>, order: &Order) -> bool
 pub fn status(identity: Identity, address: Option<&str>) -> String {
     let told: zbus::Result<String> = block_on(async {
         let bus = join(address).method_timeout(ANSWER).build().await?;
-        let name = identity.address();
+        let name = name_of(identity);
         let answer = bus
             .call_method(Some(name.as_str()), PATH, Some(NAME), "Status", &())
             .await?;
@@ -161,7 +162,7 @@ pub fn follow(
     out: &mut impl Write,
 ) -> std::io::Result<()> {
     let gone = |error: zbus::Error| std::io::Error::other(error.to_string());
-    let name = identity.address();
+    let name = name_of(identity);
     let mut last = String::new();
     let mut say = move |line: &str| {
         if line == last {
