@@ -54,6 +54,7 @@ use rune::compose::DeviceKey;
 use rune::render::{EffectPhase, EffectSite};
 use rune::wgpu;
 
+use crate::ahead;
 use crate::motion::interpolate;
 
 /// Most pieces in one group. The uniform block has room for as many.
@@ -145,6 +146,27 @@ struct Pipelines {
 /// millisecond, and handing these over would need the window's device before there is a window.
 pub(crate) fn warm(device: &wgpu::Device) {
     drop(Pipelines::new(device, wgpu::TextureFormat::Bgra8Unorm));
+}
+
+/// The shader of the blur.
+const BLUR: &str = include_str!("blur.wgsl");
+
+/// The shader of the glass, with what Rune gives a shader to stay inside a clip.
+fn glass_source() -> String {
+    [rune::render::CLIP_WGSL, include_str!("glass.wgsl")].concat()
+}
+
+/// Every stage of the pipelines: the text it is in, and its name there.
+#[cfg(test)]
+pub(crate) fn stages() -> [(String, &'static str); 5] {
+    let (glass, blur) = (glass_source(), BLUR.to_owned());
+    [
+        (glass.clone(), "vs"),
+        (glass, "fs"),
+        (blur.clone(), "vs"),
+        (blur.clone(), "down"),
+        (blur, "up"),
+    ]
 }
 
 struct Textures {
@@ -639,8 +661,7 @@ impl Textures {
 
 impl Pipelines {
     fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        let source = [rune::render::CLIP_WGSL, include_str!("glass.wgsl")].concat();
-        Self::from_source(device, format, source)
+        Self::from_source(device, format, glass_source())
     }
 
     /// Makes them, and finds out whether the driver takes them. What it says goes to the terminal, or
@@ -660,6 +681,7 @@ impl Pipelines {
 
     fn built(device: &wgpu::Device, format: wgpu::TextureFormat, glass: String) -> Self {
         rune::gpu::register_wgsl_compiler();
+        ahead::register();
         let block = |size: u64| wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -718,7 +740,7 @@ impl Pipelines {
             })
         };
         let glass = module("glass", glass);
-        let blur = module("glass blur", include_str!("blur.wgsl").to_owned());
+        let blur = module("glass blur", BLUR.to_owned());
         let pipeline = |module: &wgpu::ShaderModule, entry, layout, format, over: bool| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(entry),
