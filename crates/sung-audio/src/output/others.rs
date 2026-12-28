@@ -20,7 +20,19 @@ pub(super) fn open(device: Option<&str>, render: &Render, lost: Lost) -> Result<
     let render = render.clone();
     let fill = move |out: &mut [f32], delay| render.fill(out, delay);
     let stream = sound::Stream::open(device, RATE, fill, lost);
-    Ok(Open(stream.map_err(|error| failed(&error))?))
+    Ok(Open(stream.map_err(|error| refused(device, &error))?))
+}
+
+/// Why there is none. The system only has a number for what is most often the reason.
+fn refused(device: Option<&str>, error: &io::Error) -> Error {
+    let there = devices();
+    match device {
+        _ if there.is_empty() => Error::Output("there is no device".to_owned()),
+        Some(id) if there.iter().all(|device| *device.id != *id) => {
+            Error::Output("the chosen device is not there".to_owned())
+        }
+        _ => failed(error),
+    }
 }
 
 fn failed(error: &io::Error) -> Error {

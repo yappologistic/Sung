@@ -76,7 +76,7 @@ osascript -l JavaScript -e '
   ObjC.unwrap(request.localNowPlayingItem.nowPlayingInfo.description)' >"$out/controls.txt" 2>&1
 cat "$out/controls.txt"
 hand key cmd+right
-expect "the next one plays" '"Slow Window"'
+expect "the next one plays" '"Headlights"'
 hand key cmd+j
 see 08-now-playing 3
 hand key cmd+j
@@ -109,7 +109,7 @@ sleep 3
 if pgrep -x Sung; then echo "FAILED: it does not quit"; failed=1; fi
 open -a "$app"
 see 14-again 5
-expect "the queue is kept" '"Slow Window"'
+expect "the queue is kept" '"Headlights"'
 osascript -e 'quit app "Sung"'
 sleep 2
 wait

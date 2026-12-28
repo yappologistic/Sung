@@ -162,6 +162,11 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
           else brew install --quiet ffmpeg; fi
+      # Something to play into.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+        if: ${{ runner.os == 'Windows' }}
+      - run: brew install --quiet --cask blackhole-2ch && sudo killall coreaudiod
+        if: ${{ runner.os == 'macOS' }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --release --bin sung-rs
         env:

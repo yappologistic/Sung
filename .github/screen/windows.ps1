@@ -161,7 +161,7 @@ Press 'First Light'
 Expect 'a song plays' '"First Light"'
 See 07-plays 3
 Keys '^{RIGHT}'
-Expect 'the next one plays' '"Slow Window"'
+Expect 'the next one plays' '"Headlights"'
 Keys '{F11}'
 See 08-now-playing 3
 Keys '{F11}'
@@ -171,6 +171,8 @@ Keys '^m'
 See 10-mini 3
 Keys '^m'
 Start-Sleep 2
+# The queue would take the place of the list of settings.
+Keys '^l'
 Keys '^,'
 See 11-settings 2
 [void](Sung --play-pause)
@@ -210,7 +212,7 @@ Start-Sleep 3
 if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not quit' }
 Start-Process $Program
 See 15-again 5
-Expect 'the queue is kept' '"Slow Window"'
+Expect 'the queue is kept' '"Headlights"'
 Get-Process Sung | ForEach-Object { [void]$_.CloseMainWindow() }
 Start-Sleep 3
 if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not close' }
