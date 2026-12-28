@@ -111,13 +111,13 @@ fn carry_out(command: &mut Command) -> io::Result<()> {
     }
 }
 
-/// How many threads run now that are not the system's. macOS has a pool of threads without a name
-/// that come and go by themselves, and all of ours have one.
+/// How many threads run now that are not the system's. macOS and Windows have a pool of threads
+/// without a name that come and go by themselves, and all of ours have one.
 fn ours() -> usize {
     let threads = system::threads(process::id()).unwrap_or_default();
     let ours = threads
         .iter()
-        .filter(|name| !cfg!(target_os = "macos") || !name.is_empty());
+        .filter(|name| cfg!(target_os = "linux") || !name.is_empty());
     ours.count()
 }
 

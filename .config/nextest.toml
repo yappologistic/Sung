@@ -8,10 +8,16 @@ fail-fast = false
 [test-groups]
 # Headless GPU renders: one at a time, they share the adapter.
 gpu = { max-threads = 1 }
+# The keys for music go to one program of a computer, whichever that is.
+player = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = 'test(/screens::/)'
 test-group = 'gpu'
+
+[[profile.default.overrides]]
+filter = 'binary(shown) + test(/^outside::/)'
+test-group = 'player'
 
 # A machine of the test service has no graphics card, and a processor draws the same picture in
 # minutes instead of seconds.

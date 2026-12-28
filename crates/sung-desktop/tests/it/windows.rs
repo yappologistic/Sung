@@ -179,16 +179,17 @@ fn a_song_that_begins_is_announced() {
     until("it is taken away", || Ok(said()?.is_empty().then_some(())));
 }
 
-/// For each song there is a cover, a notification, a line and a sign that says something else.
-#[test]
-fn soak_songs_that_come_and_go_leave_nothing_behind() {
+/// Songs that come and go, with or without a cover and a notification.
+fn soak_songs(has_cover: bool, notifies: bool) {
     let place = Place::start();
     let folder = tempfile::tempdir().unwrap();
     let cover = folder.path().join("a cover");
-    std::fs::write(&cover, PICTURE).unwrap();
+    if has_cover {
+        std::fs::write(&cover, PICTURE).unwrap();
+    }
     let (_presence, board, _commands) = serve(&place, WHO, &cover);
     let mut wanted = with_choice(&at(true, ""), DeskChoice::Background(true));
-    Arc::make_mut(&mut wanted.settings).notifications = true;
+    Arc::make_mut(&mut wanted.settings).notifications = notifies;
     sung_testkit::assert_no_leak(200, 1024, |round| {
         let title = format!("Song {round}");
         board.put(&on_row(&wanted, round % 6, &title));
@@ -197,4 +198,19 @@ fn soak_songs_that_come_and_go_leave_nothing_behind() {
             assert!(begin.elapsed() < WAIT, "{title}");
         }
     });
+}
+
+#[test]
+fn soak_songs_leave_nothing_behind() {
+    soak_songs(false, false);
+}
+
+#[test]
+fn soak_covers_leave_nothing_behind() {
+    soak_songs(true, false);
+}
+
+#[test]
+fn soak_notifications_leave_nothing_behind() {
+    soak_songs(false, true);
 }
