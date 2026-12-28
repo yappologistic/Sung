@@ -15,6 +15,12 @@ const IDENTITY: Identity = Identity {
     desktop_entry: crate::window::ID,
 };
 
+/// Has the player that runs there show its window. Returns whether there is one and it did.
+#[cfg(target_os = "macos")]
+pub fn show(bus: Option<&str>) -> bool {
+    sung_desktop::show(IDENTITY, bus)
+}
+
 /// How long a player may take to end. It has a library to close.
 const ENDS: Duration = Duration::from_secs(10);
 

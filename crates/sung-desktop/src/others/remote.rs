@@ -34,6 +34,8 @@ enum Asked {
     Follow,
     /// To have something done.
     Do(Order),
+    /// To see the window.
+    Show,
     /// To have the program end.
     Quit,
 }
@@ -70,6 +72,7 @@ impl Remote {
         };
         match serde_json::from_str(&asked)? {
             Asked::Status => {}
+            Asked::Show => (self.wish)(Wish::Open(None)),
             Asked::Quit => (self.wish)(Wish::Quit),
             Asked::Do(order) => order.give(&self.view, &*self.send),
             Asked::Follow => {
@@ -115,6 +118,13 @@ fn ask(name: &str, ask: &Asked) -> Option<String> {
 /// there was one that answered.
 pub fn pass_on(identity: Identity, address: Option<&str>, order: &Order) -> bool {
     ask(super::name(identity, address), &Asked::Do(order.clone())).is_some()
+}
+
+/// Has the player that runs, or the one with the name at `address`, show its window. Returns
+/// whether there was one that answered.
+#[cfg(target_os = "macos")]
+pub fn show(identity: Identity, address: Option<&str>) -> bool {
+    ask(super::name(identity, address), &Asked::Show).is_some()
 }
 
 /// Has the player end that runs, or the one with the name at `address`, and waits until it has.

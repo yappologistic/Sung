@@ -101,6 +101,11 @@ fn main() -> std::process::ExitCode {
     if !rune::single_instance(&instance(&paths)) {
         return std::process::ExitCode::SUCCESS;
     }
+    // The Dock and Finder see to that themselves, but not a terminal.
+    #[cfg(target_os = "macos")]
+    if sung_app::show(there) {
+        return std::process::ExitCode::SUCCESS;
+    }
     // Before the first window and the first song: the system shows both under this name. Without
     // it they have the name of the file.
     #[cfg(windows)]
@@ -127,6 +132,9 @@ fn main() -> std::process::ExitCode {
         Err(error) => return stop(&reason(&error, &library)),
     };
     let _ = ENGINE.set(engine.clone());
+    // Nothing is said there from here on, and closing it is not to end the music.
+    #[cfg(windows)]
+    sung_native::console::leave();
     if let Some(command) = &first {
         engine.send(command.clone());
     }

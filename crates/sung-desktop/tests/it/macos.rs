@@ -190,3 +190,13 @@ fn the_computer_stays_awake_only_while_music_plays() {
         until("it is let go", || (!holds()).then_some(()));
     }
 }
+
+#[test]
+fn a_second_start_has_the_first_show_its_window() {
+    let place = crate::Place::start();
+    let show = || sung_desktop::show(WHO, Some(&place.address));
+    assert!(!show(), "nobody is there");
+    let (_presence, _board, _commands, wishes) = place.serve_window();
+    assert!(show());
+    assert_eq!(wishes.try_recv(), Ok(sung_desktop::Wish::Open(None)));
+}

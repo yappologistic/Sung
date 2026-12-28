@@ -25,6 +25,8 @@ pub use identity::Identity;
 #[cfg(target_os = "linux")]
 pub use linux::{Error, Presence, follow, pass_on, quit, status, tell};
 pub use order::{Order, Step, Switch, Wish};
+#[cfg(target_os = "macos")]
+pub use others::show;
 #[cfg(not(target_os = "linux"))]
 pub use others::{Error, Presence, Sign, follow, pass_on, quit, status, tell};
 pub use sign::{Entry, Hands, LINES, Said};

@@ -120,6 +120,8 @@ pub mod words;
 mod zone;
 
 pub use app::App;
+#[cfg(target_os = "macos")]
+pub use desktop::show;
 pub use desktop::{OnDesktop, did_not_start, follow, pass_on, quit, status};
 pub use engine::Engine;
 pub use launch::Launch;

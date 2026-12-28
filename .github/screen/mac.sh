@@ -55,6 +55,12 @@ see 06-library
 hand press "First Light"
 expect "a song plays" '"First Light"'
 see 07-plays 3
+# What the system itself says, as the menu bar shows it. It tells only its own programs.
+osascript -l JavaScript -e '
+  $.NSBundle.bundleWithPath("/System/Library/PrivateFrameworks/MediaRemote.framework").load
+  const request = $.NSClassFromString("MRNowPlayingRequest")
+  ObjC.unwrap(request.localNowPlayingItem.nowPlayingInfo.description)' >"$out/controls.txt" 2>&1
+cat "$out/controls.txt"
 hand key cmd+right
 expect "the next one plays" '"Slow Window"'
 hand key cmd+j
