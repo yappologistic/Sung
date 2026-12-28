@@ -138,9 +138,10 @@ Press 'Add folder'
 Start-Sleep 3
 Keys ($Songs -replace '([+^%~(){}\[\]])', '{$1}')
 See 02-folder-dialog
+# The first one goes into the folder, and the second one takes it.
 Keys '{ENTER}'
-Start-Sleep 1
-# The first one only goes into the folder on some versions.
+Start-Sleep 2
+Keys '{ENTER}'
 See 03-folder-added 3
 Press 'Done'
 Start-Sleep 1

@@ -97,7 +97,13 @@ impl Purpose {
             Self::ExportPlaylist(..) | Self::ImportPlaylist => {
                 options.filter("Playlist", &["m3u8", "m3u"])
             }
-            Self::Folder => options,
+            // Where most people have it, under every system.
+            Self::Folder => FileDialogOptions {
+                directory: std::env::home_dir()
+                    .map(|home| home.join("Music"))
+                    .filter(|music| music.is_dir()),
+                ..options
+            },
             Self::Film(_) => options.filter("Film", &FILM),
             Self::Cookies => options.filter("Cookies", &["txt"]),
             Self::Words(_) => options.filter("Lyrics", &["lrc"]),
