@@ -15,6 +15,11 @@ hand() { "$work/hand" "$@" || { echo "FAILED: $*"; failed=1; }; }
 see() { sleep "${2:-1.5}"; screencapture -x "$out/$1.png"; }
 # One that does not answer is ended.
 sung() { perl -e 'alarm 20; exec @ARGV' "$app/Contents/MacOS/Sung" "$@"; }
+# The memory as the Activity Monitor counts it, and what it is used for.
+weigh() {
+  footprint "$(pgrep -x Sung)" | head -40 >"$out/$1.txt"
+  ps -o rss,%cpu,command -p "$(pgrep -x Sung)" | cat - "$out/$1.txt"
+}
 # What plays, as whoever asks on the command line is told it.
 expect() {
   local told
@@ -89,10 +94,10 @@ sung --play-pause
 hand key cmd+w
 see 12-closed 3
 expect "it plays on without a window" '"playing"'
-ps -o rss,%cpu,command -p "$(pgrep -x Sung)" | tee "$out/closed.txt"
+weigh closed
 open -a "$app"
 see 13-back 3
-ps -o rss,%cpu,command -p "$(pgrep -x Sung)" | tee "$out/open.txt"
+weigh open
 hand key cmd+w
 sleep 2
 sung --quit
