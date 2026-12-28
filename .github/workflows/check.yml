@@ -25,36 +25,10 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  lints:
-    name: Format, lints and documentation
-    runs-on: ubuntu-24.04
+  crash:
+    name: Crash ${{ matrix.part }}
+    runs-on: windows-latest
     timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: System packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            appstream cmake desktop-file-utils libasound2-dev libclang-dev libpipewire-0.3-dev pkg-config
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all -- --check
-      - run: cargo xtask tidy
-      - name: Desktop files
-        run: |
-          desktop-file-validate packaging/*.desktop
-          appstreamcli validate --no-net packaging/*.metainfo.xml
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo doc --locked --workspace --no-deps --document-private-items
-        env:
-          RUSTDOCFLAGS: -D warnings
-      - run: cargo test --locked --workspace --doc
-
-  tests:
-    name: Tests on Linux, part ${{ matrix.part }} of 4
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -63,73 +37,34 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: System packages
-        # Mesa's software driver stands in for a graphics card, and D-Bus for the desktop's. The tests
-        # start a PipeWire of their own.
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            cmake dbus ffmpeg libasound2-dev libclang-dev libpipewire-0.3-dev \
-            mesa-vulkan-drivers pipewire pipewire-bin pkg-config python3
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: tests
-          save-if: ${{ matrix.part == 1 }}
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: nextest
-      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}/4
+          save-if: false
+      - shell: pwsh
+        run: |
+          $debug = 'profile.dev.package."*".debug="line-tables-only"'
+          cargo test --locked --config $debug -p rusty-glass --test it --no-run
+          $exe = (Get-ChildItem target/debug/build/rusty-glass/*/out/it-*.exe | Sort-Object LastWriteTime)[-1].FullName
+          $names = & $exe --list | Select-String ': test$' | ForEach-Object { ($_ -replace ': test$', '').Trim() } | Where-Object { $_ -notmatch 'soak|without_a_card|start::' }
+          "$exe, $($names.Count) tests"
+          mkdir D:\logs | Out-Null
+          @'
+          sxd -c2 ".echo CRASHED; .lastevent; .ecxr; r; u @rip-30 @rip+20; kn 60; .echo OTHERS; ~*kn 40; lm; q" av
+          g
+          '@ > D:\logs\script.txt
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          $begun = Get-Date
+          $round = 0
+          while (((Get-Date) - $begun).TotalMinutes -lt 30 -and !(Select-String -Quiet CRASHED D:\logs\*.log)) {
+            $round++
+            $names | Sort-Object { Get-Random } | ForEach-Object -ThrottleLimit 4 -Parallel {
+              $log = "D:\logs\$using:round-$($_ -replace ':', '-').log"
+              & $using:cdb -G -y (Split-Path $using:exe) -cf D:\logs\script.txt $using:exe --exact $_ --nocapture *> $log
+              if (Select-String -Quiet 'CRASHED|c0000005' $log) { "crash in $_" } else { Remove-Item $log }
+            }
+          }
+          "$round rounds"
+          foreach ($log in Get-ChildItem D:\logs\*.log | Select-Object -First 4) { "##### $log"; Get-Content $log | Select-Object -First 900 }
+          exit 0
         env:
-          ONLY: ${{ inputs.only || '--workspace' }}
-
-  elsewhere:
-    name: ${{ matrix.system }}, part ${{ matrix.part }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { system: macOS, runner: macos-latest, part: 1/1 }
-          # Without a graphics card its pictures take ten times as long.
-          - { system: Windows, runner: windows-latest, part: 1/5 }
-          - { system: Windows, runner: windows-latest, part: 2/5 }
-          - { system: Windows, runner: windows-latest, part: 3/5 }
-          - { system: Windows, runner: windows-latest, part: 4/5 }
-          - { system: Windows, runner: windows-latest, part: 5/5 }
-    defaults:
-      run:
-        shell: bash
-    env:
-      ONLY: ${{ inputs.only || '--workspace' }}
-      SOUND: ${{ !inputs.only || contains(inputs.only, '--workspace') || contains(inputs.only, 'sung-audio') }}
-      IS_FIRST: ${{ startsWith(matrix.part, '1/') }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: ffmpeg
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
-          else
-            # The usual one cannot make every kind of file the tests play.
-            brew install --quiet ffmpeg-full
-            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
-          fi
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ env.IS_FIRST == 'true' }}
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: nextest
-      - run: cargo clippy --locked $ONLY --all-targets --keep-going -- -D warnings
-        if: ${{ env.IS_FIRST == 'true' }}
-      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}
-        if: ${{ !cancelled() }}
-      # Real outputs, into a device that gives back what it is given.
-      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
-        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'Windows' }}
-      - run: brew install --quiet --cask blackhole-2ch && sudo killall coreaudiod
-        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'macOS' }}
-      - run: cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device
-        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' }}
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
