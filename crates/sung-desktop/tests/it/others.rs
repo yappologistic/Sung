@@ -305,7 +305,9 @@ fn a_slow_follower_ends_up_with_what_plays() {
 fn soak_players_and_callers_leave_nothing_behind() {
     let place = Place::start();
     let now = paused();
-    assert_no_leak(200, 1024, |_| {
+    // The controls of Windows have some twenty threads of their own, which come one by one, and
+    // keep 5 kB of each player that has joined them. Sung joins them once.
+    assert_no_leak(200, 2048, |_| {
         let (presence, board, _commands) = place.serve();
         board.put(&now);
         until(&place, |now| now["status"] == "paused");

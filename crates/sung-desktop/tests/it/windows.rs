@@ -4,8 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use sung_desktop::{Board, Identity, Presence};
-use sung_model::{Command, Repeat, Setting};
+use sung_desktop::{Board, Identity, Presence, status};
+use sung_model::{Command, DeskChoice, Repeat, Setting};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -14,8 +14,9 @@ use windows::Media::Control::{
 use windows::Media::MediaPlaybackAutoRepeatMode;
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 
+use crate::Place;
 use crate::others::{at, nobody};
-use crate::player::{WAIT, WHO, inbox, on_row};
+use crate::player::{WAIT, WHO, inbox, on_row, with_choice};
 
 /// One red dot.
 const PICTURE: &[u8] = &[
@@ -51,10 +52,13 @@ fn is(session: &Session, wanted: Playback) -> windows::core::Result<Option<()>> 
     Ok((session.GetPlaybackInfo()?.PlaybackStatus()? == wanted).then_some(()))
 }
 
-fn serve(who: Identity, cover: &Path) -> (Presence, Board, std::sync::mpsc::Receiver<Command>) {
+fn serve(
+    place: &Place,
+    who: Identity,
+    cover: &Path,
+) -> (Presence, Board, std::sync::mpsc::Receiver<Command>) {
     let (board, cover) = (Board::default(), cover.to_owned());
     let (send, commands) = inbox();
-    let place = crate::Place::start();
     let presence = Presence::start(
         who,
         Some(&place.address),
@@ -73,7 +77,7 @@ fn windows_shows_the_song_and_what_is_pressed_there_arrives() {
     let folder = tempfile::tempdir().unwrap();
     let cover = folder.path().join("a cover");
     std::fs::write(&cover, PICTURE).unwrap();
-    let (presence, board, commands) = serve(WHO, &cover);
+    let (presence, board, commands) = serve(&Place::start(), WHO, &cover);
     let title_now = format!("Sung test {}", std::process::id());
     let playing = at(true, &title_now);
     board.put(&playing);
@@ -148,7 +152,7 @@ fn a_song_that_begins_is_announced() {
     let folder = tempfile::tempdir().unwrap();
     let cover = folder.path().join("a cover");
     std::fs::write(&cover, PICTURE).unwrap();
-    let (presence, board, _commands) = serve(who, &cover);
+    let (presence, board, _commands) = serve(&Place::start(), who, &cover);
     let mut wanted = at(true, "");
     Arc::make_mut(&mut wanted.settings).notifications = true;
     let history = ToastNotificationManager::History().unwrap();
@@ -175,16 +179,22 @@ fn a_song_that_begins_is_announced() {
     until("it is taken away", || Ok(said()?.is_empty().then_some(())));
 }
 
-/// What comes and goes are windows, handles and threads.
+/// For each song there is a cover, a notification, a line and a sign that says something else.
 #[test]
-fn soak_joining_and_leaving_the_controls_leaves_nothing_behind() {
+fn soak_songs_that_come_and_go_leave_nothing_behind() {
+    let place = Place::start();
     let folder = tempfile::tempdir().unwrap();
     let cover = folder.path().join("a cover");
     std::fs::write(&cover, PICTURE).unwrap();
-    let now = at(true, "again");
-    sung_testkit::assert_no_leak(20, 4096, |_| {
-        let (presence, board, _commands) = serve(WHO, &cover);
-        board.put(&now);
-        drop(presence);
+    let (_presence, board, _commands) = serve(&place, WHO, &cover);
+    let mut wanted = with_choice(&at(true, ""), DeskChoice::Background(true));
+    Arc::make_mut(&mut wanted.settings).notifications = true;
+    sung_testkit::assert_no_leak(200, 1024, |round| {
+        let title = format!("Song {round}");
+        board.put(&on_row(&wanted, round % 6, &title));
+        let begin = Instant::now();
+        while !status(WHO, Some(&place.address)).contains(&title) {
+            assert!(begin.elapsed() < WAIT, "{title}");
+        }
     });
 }
