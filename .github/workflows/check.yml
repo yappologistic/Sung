@@ -25,65 +25,111 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  crash:
-    name: Windows, part ${{ matrix.part }}
-    runs-on: windows-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6]
-    defaults:
-      run:
-        shell: pwsh
+  lints:
+    name: Format, lints and documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            appstream cmake desktop-file-utils libasound2-dev libclang-dev libpipewire-0.3-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo xtask tidy
+      - name: Desktop files
+        run: |
+          desktop-file-validate packaging/*.desktop
+          appstreamcli validate --no-net packaging/*.metainfo.xml
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo doc --locked --workspace --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo test --locked --workspace --doc
+
+  tests:
+    name: Tests on Linux, part ${{ matrix.part }} of 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: System packages
+        # Mesa's software driver stands in for a graphics card, and D-Bus for the desktop's. The tests
+        # start a PipeWire of their own.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake dbus ffmpeg libasound2-dev libclang-dev libpipewire-0.3-dev \
+            mesa-vulkan-drivers pipewire pipewire-bin pkg-config python3
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: false
+          shared-key: tests
+          save-if: ${{ matrix.part == 1 }}
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
-      - name: Keep what is left of a crash
-        run: |
-          mkdir D:\dumps | Out-Null
-          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
-          New-Item $key -Force | Out-Null
-          Set-ItemProperty $key DumpFolder D:\dumps
-          Set-ItemProperty $key DumpType 2 -Type DWord
-          Set-ItemProperty $key DumpCount 4 -Type DWord
-          'fn main() { unsafe { std::ptr::null_mut::<u8>().write_volatile(1) } }' > D:\crash.rs
-          rustc D:\crash.rs -o D:\crash.exe
-          D:\crash.exe
-          Start-Sleep 10
-          dir D:\dumps
-          Remove-Item D:\dumps\*
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-          "cdb is there: $(Test-Path $cdb)"
-          if (!(Test-Path $cdb)) { choco install --no-progress -y windows-sdk-10-version-2004-windbg }
-          "cdb is there: $(Test-Path $cdb)"
-          (Get-Item C:\Windows\System32\d3d10warp.dll).VersionInfo.FileVersion
-          exit 0
-      - name: Again and again
-        run: |
-          $debug = 'profile.dev.package."*".debug="line-tables-only"'
-          if (${{ matrix.part }} -le 2) {
-            $which = '-p', 'sung-app', '-E', 'test(the_colours_behind_a_page) + test(the_sky_goes_gently)'
-          } else {
-            $which = '-p', 'rusty-glass', '-E', 'test(/^opening::/) + test(/screens::a_/) + test(/^large::/) - test(soak)'
-          }
-          cargo nextest run --locked --config $debug --profile ci --no-fail-fast --stress-duration 40m @which 2>&1 | Select-String -NotMatch 'SLOW|PASS'
-          exit 0
+      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}/4
         env:
-          CARGO_PROFILE_DEV_DEBUG: line-tables-only
-      - name: What was left
-        if: always()
+          ONLY: ${{ inputs.only || '--workspace' }}
+
+  elsewhere:
+    name: ${{ matrix.system }}, part ${{ matrix.part }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macOS, runner: macos-latest, part: 1/1 }
+          # Without a graphics card its pictures take ten times as long.
+          - { system: Windows, runner: windows-latest, part: 1/5 }
+          - { system: Windows, runner: windows-latest, part: 2/5 }
+          - { system: Windows, runner: windows-latest, part: 3/5 }
+          - { system: Windows, runner: windows-latest, part: 4/5 }
+          - { system: Windows, runner: windows-latest, part: 5/5 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      ONLY: ${{ inputs.only || '--workspace' }}
+      SOUND: ${{ !inputs.only || contains(inputs.only, '--workspace') || contains(inputs.only, 'sung-audio') }}
+      IS_FIRST: ${{ startsWith(matrix.part, '1/') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: ffmpeg
         run: |
-          dir D:\dumps
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-          foreach ($dump in Get-ChildItem D:\dumps\*.dmp) {
-            & $cdb -z $dump.FullName -y 'srv*D:\symbols*https://msdl.microsoft.com/download/symbols' -c '.lines; !analyze -v; .ecxr; r; kn 60; ~*kn 40; lmvm d3d10warp; q' 2>&1 | Select-Object -First 900
-          }
-          exit 0
+          if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
+          else
+            # The usual one cannot make every kind of file the tests play.
+            brew install --quiet ffmpeg-full
+            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+          fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ env.IS_FIRST == 'true' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: cargo clippy --locked $ONLY --all-targets --keep-going -- -D warnings
+        if: ${{ env.IS_FIRST == 'true' }}
+      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}
+        if: ${{ !cancelled() }}
+      # Real outputs, into a device that gives back what it is given.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'Windows' }}
+      - run: brew install --quiet --cask blackhole-2ch && sudo killall coreaudiod
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'macOS' }}
+      - run: cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' }}
