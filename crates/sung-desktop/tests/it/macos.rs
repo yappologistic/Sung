@@ -1,5 +1,6 @@
 //! What macOS itself says about the player.
 
+use std::path::Path;
 use std::process::Command as Program;
 use std::time::Instant;
 
@@ -45,4 +46,19 @@ fn a_second_start_has_the_first_show_its_window() {
     let (_presence, _board, _commands, wishes) = place.serve_window();
     assert!(show());
     assert_eq!(wishes.try_recv(), Ok(Wish::Open(None)));
+}
+
+/// The system keeps the shaders of a program there, in a folder with its name.
+#[test]
+fn a_folder_of_the_same_name_is_not_in_the_way() {
+    let place = crate::Place::start();
+    let cache = Program::new("getconf")
+        .arg("DARWIN_USER_CACHE_DIR")
+        .output();
+    let cache = String::from_utf8(cache.unwrap().stdout).unwrap();
+    let folder = Path::new(cache.trim()).join(&place.address);
+    std::fs::create_dir(&folder).unwrap();
+    let served = std::panic::catch_unwind(|| drop(place.serve()));
+    std::fs::remove_dir(&folder).unwrap();
+    assert!(served.is_ok());
 }

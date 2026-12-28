@@ -1,5 +1,6 @@
 //! The engine together with the desktop's player controls.
 
+use std::io::Write as _;
 use std::time::Duration;
 
 use sung_desktop::{Board, Identity, Order, Presence};
@@ -85,6 +86,11 @@ impl OnDesktop {
             |hands| Box::new(crate::tray::Place::new(hands)),
             move |picture| art.file(picture),
         );
+        if let Err(error) = &presence {
+            let what = "There are no media keys, no tray and no words from outside";
+            // Nothing is left to do if even this cannot be written.
+            let _ = writeln!(std::io::stderr(), "{}: {what}: {error}.", crate::TITLE);
+        }
         Self {
             _presence: presence.ok(),
             engine,
