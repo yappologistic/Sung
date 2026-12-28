@@ -22,7 +22,7 @@ done
 bash "$here/helpers.sh" "$inside/Helpers" "$inside/Resources/python/bin/python3"
 
 # It opens, and what its window needs is there.
-open -a Sung --stderr "$RUNNER_TEMP/stderr.txt"
+open /Applications/Sung.app --stderr "$RUNNER_TEMP/stderr.txt"
 sleep 8
 pgrep -x Sung || { cat "$RUNNER_TEMP/stderr.txt"; ls ~/Library/Logs/DiagnosticReports; exit 1; }
 [ -f ~/Library/Application\ Support/Sung/library.db ]

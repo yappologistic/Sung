@@ -168,6 +168,22 @@ fn letters_that_come_at_once_are_one_question() {
     assert!(!is_at_once || hints == ["hint miles davis"], "{hints:?}");
 }
 
+/// Questions bring more questions, and the end comes between any two of them.
+#[test]
+fn a_search_that_is_ended_anywhere_leaves_no_connection_open() {
+    for _ in 0..30 {
+        let dir = tempfile::tempdir().unwrap();
+        let site = Site::new(miles);
+        let catalog = open_at(&site, dir.path(), None);
+        for letters in ["m", "mi", "mil", "mile", "miles"] {
+            drop(type_in(&catalog, letters));
+        }
+        next(&type_in(&catalog, "miles davis"));
+        drop(catalog);
+        site.wait_until_left();
+    }
+}
+
 #[test]
 fn words_that_nobody_expects_are_searched_for_after_a_pause() {
     let dir = tempfile::tempdir().unwrap();
