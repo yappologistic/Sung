@@ -422,18 +422,18 @@ fn an_output_that_is_not_there_is_named_so() {
 }
 
 /// Each time the output asks for more, some of what it had is left. If that were not so there would
-/// be a gap, whatever the device makes of it.
+/// be a gap. One that is in the recording all the same was made on the way from there.
 #[cfg(not(target_os = "linux"))]
 #[test]
 #[ignore = "needs a device that gives back what it is given"]
-fn an_output_never_runs_dry() {
+fn a_buffer_never_runs_dry() {
     never_runs_dry(&Sink::new());
 }
 
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "needs a device that gives back what it is given"]
-fn an_output_with_another_rate_never_runs_dry() {
+fn a_buffer_at_another_rate_never_runs_dry() {
     never_runs_dry(&Sink::with_rate(44_100));
 }
 
@@ -470,17 +470,10 @@ fn never_runs_dry(_there: &Sink) {
     drop(stream);
     drop(recorder);
     let asked: Vec<_> = told.iter().collect();
-    // The first finds an empty buffer, so its delay is that of the device alone.
-    let (_, _, empty) = asked[0];
-    let left = asked[1..]
-        .iter()
-        .map(|(_, _, delay)| delay.saturating_sub(empty));
-    let least = left.min().unwrap();
+    // Only the first may find nothing.
+    let least = asked[1..].iter().map(|(_, _, left)| *left).min().unwrap();
     let waits = asked.windows(2).map(|two| two[1].0 - two[0].0);
-    println!(
-        "{} pieces, {least:?} left at least, {empty:?} for the device",
-        asked.len()
-    );
+    println!("{} pieces, {least:?} left at least", asked.len());
     println!("the longest wait was {:?}", waits.max().unwrap());
     let heard = heard_in(&recording);
     println!(
