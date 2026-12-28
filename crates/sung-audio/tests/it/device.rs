@@ -130,11 +130,15 @@ fn wakes_a_second() -> u64 {
     (wakes() - begin).saturating_sub(begin - before) / LONG
 }
 
-/// Whether this process sleeps while nothing plays and nothing changes.
+/// Whether this process sleeps while nothing plays and nothing changes. The system may still be busy
+/// with what was before, for some seconds.
 fn assert_quiet() {
-    let woken = wakes_a_second();
-    println!("{woken} wakes in a quiet second");
-    assert!(woken < 3);
+    let is_quiet = (0..3).any(|_| {
+        let woken = wakes_a_second();
+        println!("{woken} wakes in a quiet second");
+        woken < 3
+    });
+    assert!(is_quiet);
 }
 
 /// The device's id. It shows up a moment after it was made.
@@ -164,6 +168,9 @@ fn tone(frame: usize) -> f32 {
     (turn.cos() * 0.5) as f32
 }
 
+/// Anything lower is no sound of ours.
+const QUIET: f32 = 0.01;
+
 /// The left channel of a recording, from the first sound on.
 fn heard_in(recording: &Path) -> Vec<f32> {
     let recorded = fs::read(recording).unwrap();
@@ -172,7 +179,8 @@ fn heard_in(recording: &Path) -> Vec<f32> {
         .0
         .iter()
         .map(|frame| f32::from_le_bytes(frame[..4].try_into().unwrap()));
-    left.skip_while(|sample| *sample == 0.0).collect()
+    // A device may hiss a little while nothing plays.
+    left.skip_while(|sample| sample.abs() < QUIET).collect()
 }
 
 /// Whether four seconds of the tone were heard without a gap, a jump or a sample that was changed.
@@ -188,21 +196,20 @@ fn assert_whole(heard: &[f32], exact: bool) {
     // The device may have another rate and fewer bits. A tone is still one where every sample
     // follows from the two before it, and a piece that is missing or silent is where it does not.
     let bend = 2.0 * (std::f64::consts::TAU / ROUND as f64).cos();
-    let end = heard
-        .iter()
-        .rposition(|sample| sample.abs() > 0.01)
-        .unwrap();
+    let end = heard.iter().rposition(|sample| sample.abs() > QUIET);
+    let end = end.unwrap() + 1;
     let inside = &heard[200..end - 200];
     let off = inside
         .array_windows()
         .map(|[a, b, c]| (f64::from(*a) + f64::from(*c) - bend * f64::from(*b)).abs());
-    let (most, at) = off
-        .zip(0..)
-        .max_by(|(one, _), (other, _)| one.total_cmp(other))
-        .unwrap();
-    println!("{end} frames of the tone, off by {most} at most, at {at}");
+    let jumps: Vec<_> = (200..).zip(off).filter(|(_, off)| *off > 0.002).collect();
+    println!("{end} frames of the tone, {} jumps", jumps.len());
+    let first = jumps.get(..20).unwrap_or(&jumps);
+    assert!(
+        jumps.is_empty(),
+        "frames and how far off they are: {first:?}"
+    );
     assert!(end.abs_diff(192_000) < 200, "{end}");
-    assert!(most < 0.002, "{most} at {at}");
 }
 
 #[test]

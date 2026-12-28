@@ -26,7 +26,8 @@ const SETTLE: Duration = Duration::from_secs(2);
 /// Threads, open files, child processes and memory of a process at one moment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Usage {
-    /// Running threads.
+    /// Running threads. On macOS those with a name, which all of ours have: the system has a pool of
+    /// others that come and go by themselves.
     pub threads: usize,
     /// Open files, sockets and pipes. On Windows everything else it has a handle to as well.
     pub files: usize,
@@ -46,8 +47,10 @@ impl Usage {
 
     /// Those of another process of this user.
     pub fn of(process: u32) -> io::Result<Self> {
+        let mut threads = system::threads(process)?;
+        threads.retain(|name| !cfg!(target_os = "macos") || !name.is_empty());
         Ok(Self {
-            threads: system::threads(process)?.len(),
+            threads: threads.len(),
             files: system::files(process)?,
             children: system::children(process)?.len(),
             memory: usize::try_from(system::memory(process)? / 1024).unwrap_or(usize::MAX),
