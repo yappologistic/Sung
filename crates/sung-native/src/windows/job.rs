@@ -70,7 +70,11 @@ impl Job {
         // SAFETY: both handles are open, the child's as long as `child` is there.
         unsafe { AssignProcessToJobObject(raw(&self.0), HANDLE(child.as_raw_handle())) }?;
         // The first one, which is the only one a program begins with.
-        for thread in list::threads(child.id())? {
+        let threads = list::threads(child.id())?;
+        if threads.is_empty() {
+            return Err(io::Error::other("it has no thread"));
+        }
+        for thread in threads {
             #[expect(unsafe_code, reason = "a call of the system without pointers")]
             // SAFETY: it has no conditions.
             let thread = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread) }?);
