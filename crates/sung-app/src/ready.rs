@@ -224,7 +224,9 @@ mod tests {
     #[test]
     fn titles_in_other_scripts_have_their_letters_from_the_first_frame() {
         let in_window = |word| has(like_window(|| {}), word);
-        assert!(!in_window(SCRIPTS[COMMON]), "nobody looked it up");
+        // Windows has the usual fonts of its own there without asking.
+        let nobody_looked = !in_window(SCRIPTS[COMMON]);
+        assert!(cfg!(windows) || nobody_looked, "it is there already");
         // A busy computer may take longer than anybody waits for a window.
         let begun = Instant::now();
         let looking = Scripts::look_up_within(Duration::from_secs(60));
