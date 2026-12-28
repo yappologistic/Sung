@@ -5,6 +5,8 @@
 
 #[cfg(any(windows, target_os = "macos"))]
 pub mod folders;
+#[cfg(target_os = "macos")]
+pub mod fonts;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod line;
 #[cfg(target_os = "macos")]

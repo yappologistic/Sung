@@ -243,4 +243,94 @@ mod tests {
         assert!(boxes.is_empty(), "{boxes:?} are boxes after {took:?}");
         assert!(took < Duration::from_secs(30), "it waited {took:?}");
     }
+
+    #[cfg(target_os = "macos")]
+    mod facts {
+        use std::fmt::Write as _;
+        use std::path::Path;
+        use std::process::Command;
+
+        use super::*;
+        use sung_testkit::Usage;
+
+        const PINGFANG: &str = "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc";
+
+        fn family(mut text: TextSystem, word: &str) -> Option<String> {
+            let set = text.layout_live(word, type_scale::BODY_MEDIUM, 1.0);
+            resolved_family_of(&TextLayout::Single(set))
+        }
+
+        fn memory() -> usize {
+            Usage::now().memory
+        }
+
+        #[test]
+        fn facts_files() {
+            let mut code = String::from(
+                "import CoreText\nimport Foundation\nlet ui = CTFontCreateUIFontForLanguage(.system, 14, nil)!\nfor w in [",
+            );
+            for word in SCRIPTS {
+                write!(code, "\"{word}\",").unwrap();
+            }
+            code.push_str(
+                "] {\n for c in Set(w.map { String($0) }) {\n let f = CTFontCreateForStringWithLanguage(ui, c as CFString, CFRange(location: 0, length: c.utf16.count), nil)\n let u = CTFontCopyAttribute(f, kCTFontURLAttribute) as? URL\n let n = u.flatten { try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int }\n print(\"FACT\", c, CTFontCopyFamilyName(f), u?.path ?? \"-\", n ?? 0)\n }\n}\n",
+            );
+            let code = code.replace("u.flatten {", "u.flatMap {");
+            let folder = tempfile::tempdir().unwrap();
+            let file = folder.path().join("fonts.swift");
+            std::fs::write(&file, code).unwrap();
+            let said = Command::new("swift").arg(&file).output().unwrap();
+            println!("{}", String::from_utf8_lossy(&said.stdout));
+            println!("{}", String::from_utf8_lossy(&said.stderr));
+            let found = Command::new("find")
+                .args(["/System/Library", "-iname", "*pingfang*", "-size", "+100k"])
+                .output()
+                .unwrap();
+            println!("FOUND {}", String::from_utf8_lossy(&found.stdout));
+        }
+
+        #[test]
+        fn facts_memory_each() {
+            let _fonts = with_fonts(&[FONT], (FONT_FAMILY, "ui-monospace"));
+            measure("abc", &[], type_scale::BODY_MEDIUM, None);
+            println!("FACT begin {} kB", memory());
+            for word in SCRIPTS {
+                let before = memory();
+                let begun = Instant::now();
+                measure(word, &[], type_scale::BODY_MEDIUM, None);
+                let took = begun.elapsed();
+                let now = memory();
+                println!(
+                    "FACT {word} {} kB more, {now} kB, {took:?}",
+                    now - before.min(now)
+                );
+            }
+            for word in SCRIPTS {
+                println!("FACT {word} in {:?}", family(like_window(|| {}), word));
+            }
+        }
+
+        #[test]
+        fn facts_mapped() {
+            let _fonts = with_fonts(&[FONT], (FONT_FAMILY, "ui-monospace"));
+            measure("abc", &[], type_scale::BODY_MEDIUM, None);
+            let before = memory();
+            for word in &SCRIPTS[1..COMMON] {
+                measure(word, &[], type_scale::BODY_MEDIUM, None);
+            }
+            println!("FACT others {before} to {} kB", memory());
+            let begun = Instant::now();
+            let bytes = sung_native::fonts::mapped(Path::new(PINGFANG)).unwrap();
+            println!("FACT mapped {} bytes", bytes.len());
+            let names = text::add_static_font(bytes);
+            println!("FACT added {names:?} {:?} {} kB", begun.elapsed(), memory());
+            for word in SCRIPTS {
+                let mut window = like_window(|| {});
+                window.measure(word, type_scale::BODY_MEDIUM, 1.0);
+                let waits = window.async_fallbacks_unresolved();
+                println!("FACT {word} waits {waits} in {:?}", family(window, word));
+            }
+            println!("FACT end {} kB", memory());
+        }
+    }
 }
