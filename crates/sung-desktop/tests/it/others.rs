@@ -2,15 +2,18 @@
 
 use std::hash::{BuildHasher as _, RandomState};
 use std::io::{ErrorKind, Write};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use sung_desktop::{Board, Order, Presence, follow, pass_on, status};
-use sung_model::Command;
+use sung_desktop::{
+    Board, Hands, LINES, Order, Presence, Said, Sign, Wish, follow, pass_on, status,
+};
+use sung_model::{Command, DeskChoice, Repeat, Snapshot, Status};
 use sung_native::line::Line;
-use sung_testkit::assert_no_leak;
+use sung_testkit::{State, assert_no_leak, snapshot};
 
-use crate::player::{Served, WAIT, WHO, serve, with_player};
+use crate::player::{COVER, Served, WAIT, WHO, inbox, with_choice, with_player};
 use crate::remote::{Lines, line, paused, until};
 
 /// A name that nobody else has, also not another test.
@@ -32,12 +35,145 @@ impl Place {
     }
 
     pub(crate) fn serve_window(&self) -> Served {
-        serve(&self.address)
+        let (presence, board, commands, wishes, _) = self.serve_sign();
+        (presence, board, commands, wishes)
+    }
+
+    /// The same with the signs that are put in the tray.
+    fn serve_sign(
+        &self,
+    ) -> (
+        Presence,
+        Board,
+        Receiver<Command>,
+        Receiver<Wish>,
+        Receiver<Seen>,
+    ) {
+        let board = Board::default();
+        let ((send, commands), (wish, wishes)) = (inbox(), inbox());
+        let (tell, seen) = channel();
+        let sign = move |hands| -> Box<dyn Sign> {
+            let _ = tell.send(Seen::Put(hands));
+            Box::new(Paper(tell.clone()))
+        };
+        let (place, cover) = (Some(&*self.address), |_: &_| Some(COVER.into()));
+        let presence = Presence::start(WHO, place, board.clone(), send, wish, sign, cover);
+        (presence.unwrap(), board, commands, wishes, seen)
     }
 
     /// Nobody else can say anything on a connection.
     #[expect(clippy::unused_self, reason = "on a bus somebody can")]
     pub(crate) fn is_spoken_for(&self) {}
+}
+
+/// What happened to the sign in the tray.
+enum Seen {
+    Put(Hands),
+    Said(Said),
+    Gone,
+}
+
+/// For a player whose signs nobody looks at.
+pub(crate) fn nobody(_: Hands) -> Box<dyn Sign> {
+    Box::new(Paper(channel().0))
+}
+
+/// The song at a minute.
+pub(crate) fn at(is_playing: bool, title: &str) -> Snapshot {
+    with_player(&snapshot(State::Playing), |player| {
+        player.status = if is_playing {
+            Status::Playing
+        } else {
+            Status::Paused
+        };
+        player.clock.at = Duration::from_secs(60);
+        player.clock.taken = Instant::now();
+        player.clock.rate = f32::from(u8::from(is_playing));
+        player.shuffle = false;
+        player.repeat = Repeat::Off;
+        let track = Arc::make_mut(player.track.as_mut().unwrap());
+        track.title = title.into();
+        track.duration = Some(Duration::from_secs(200));
+    })
+}
+
+/// A sign in no tray.
+struct Paper(Sender<Seen>);
+
+impl Sign for Paper {
+    fn say(&mut self, said: &Said) {
+        let _ = self.0.send(Seen::Said(said.clone()));
+    }
+}
+
+impl Drop for Paper {
+    fn drop(&mut self) {
+        let _ = self.0.send(Seen::Gone);
+    }
+}
+
+#[test]
+fn the_sign_is_there_while_it_is_wanted_and_does_what_its_menu_says() {
+    let place = Place::start();
+    let (_presence, board, commands, wishes, seen) = place.serve_sign();
+    let paused = with_player(&paused(), |player| {
+        let track = Arc::make_mut(player.track.as_mut().unwrap());
+        track.title = "One".into();
+    });
+    let shown = |now: &Snapshot, on| with_choice(now, DeskChoice::Background(on));
+    let lines = || match seen.recv_timeout(WAIT).unwrap() {
+        Seen::Said(said) => LINES.map(|entry| said.line(entry, "Sung")),
+        Seen::Put(_) => panic!("another one"),
+        Seen::Gone => panic!("it has gone"),
+    };
+    let named = |lines: &[Option<(String, bool)>], on: bool| -> Vec<String> {
+        let lines = lines.iter().flatten().filter(|(_, enabled)| *enabled == on);
+        lines.map(|(words, _)| words.clone()).collect()
+    };
+    board.put(&shown(&paused, false));
+    board.put(&shown(&paused, true));
+    let Ok(Seen::Put(hands)) = seen.recv_timeout(WAIT) else {
+        panic!("there is none");
+    };
+    let all = named(&lines(), true);
+    assert!(all[0].starts_with("One · "), "{all:?}");
+    let rest = ["Play", "Next song", "Previous song", "Open Sung", "Quit"];
+    assert_eq!(all[1..], rest);
+    for entry in LINES {
+        hands.press(entry);
+    }
+    let asked: Vec<_> = commands.try_iter().collect();
+    assert_eq!(asked, [Command::Toggle, Command::Next, Command::Previous]);
+    let asked: Vec<_> = wishes.try_iter().collect();
+    assert_eq!(asked, [Wish::Open(None), Wish::Open(None), Wish::Quit]);
+    // What it does not show is nothing to it.
+    let louder = with_player(&paused, |player| player.volume = 0.9);
+    board.put(&shown(&louder, true));
+    let playing = with_player(&louder, |player| player.status = Status::Playing);
+    board.put(&shown(&playing, true));
+    assert_eq!(named(&lines(), true)[1], "Pause");
+    let mut nothing = with_player(&paused, |player| player.track = None);
+    nothing.library = Arc::default();
+    board.put(&shown(&nothing, true));
+    let still = ["Nothing is playing", "Play", "Next song", "Previous song"];
+    assert_eq!(named(&lines(), false), still);
+    board.put(&shown(&nothing, false));
+    assert!(matches!(seen.recv_timeout(WAIT), Ok(Seen::Gone)));
+}
+
+/// The machines of the tests are not told to change to a battery, so this is about the first word.
+#[test]
+fn the_battery_is_told_while_somebody_wants_to_know() {
+    let place = Place::start();
+    let (_presence, board, commands) = place.serve();
+    let wants = |on| with_choice(&paused(), DeskChoice::SavePower(on));
+    for _ in 0..3 {
+        board.put(&wants(true));
+        let told = commands.recv_timeout(WAIT).unwrap();
+        assert!(matches!(told, Command::OnBattery(_)), "{told:?}");
+        board.put(&wants(false));
+        until(&place, |now| now["status"] == "paused");
+    }
 }
 
 #[test]
@@ -52,6 +188,7 @@ fn only_one_player_has_a_name() {
             Board::default(),
             |_| {},
             |_| {},
+            nobody,
             |_| None,
         )
     };

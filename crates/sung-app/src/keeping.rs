@@ -17,7 +17,7 @@ use crate::{proxy, rebinding};
 
 const BACKGROUND: &str = "Keep playing when the window is closed";
 const BACK: &str = if cfg!(target_os = "macos") {
-    "The Dock brings the window back"
+    "The menu bar brings the window back, or the Dock"
 } else {
     "The tray brings the window back, or starting Sung again"
 };

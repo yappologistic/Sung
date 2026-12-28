@@ -56,6 +56,11 @@ impl Notice {
             Err(io::Error::other(format!("no notices: {status}")))
         }
     }
+
+    /// Does something between two of them.
+    pub(super) fn first(&self, work: impl FnOnce() + Send + 'static) {
+        self.queue.exec_async(work);
+    }
 }
 
 impl Drop for Notice {

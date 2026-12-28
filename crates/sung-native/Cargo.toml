@@ -8,7 +8,13 @@ license.workspace = true
 publish.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+parking_lot.workspace = true
 windows = { workspace = true, features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "Media",
+    "Storage_Streams",
+    "UI_Notifications",
     "Win32_Foundation",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
@@ -16,7 +22,12 @@ windows = { workspace = true, features = [
     "Win32_System_IO",
     "Win32_System_JobObjects",
     "Win32_System_Pipes",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
@@ -24,11 +35,33 @@ windows = { workspace = true, features = [
 block2.workspace = true
 dispatch2.workspace = true
 libc.workspace = true
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = ["NSImage"] }
 objc2-core-foundation = { workspace = true, features = [
+    "CFCGTypes",
     "CFDate",
     "CFString",
     "CFURL",
     "CFUserNotification",
+] }
+objc2-foundation = { workspace = true, features = [
+    "NSArray",
+    "NSData",
+    "NSDictionary",
+    "NSString",
+    "NSValue",
+] }
+objc2-media-player = { workspace = true, features = [
+    "block2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
+    "MPMediaEntity",
+    "MPMediaItem",
+    "MPNowPlayingInfoCenter",
+    "MPRemoteCommand",
+    "MPRemoteCommandCenter",
+    "MPRemoteCommandEvent",
+    "MPRemoteControlTypes",
 ] }
 rustix.workspace = true
 

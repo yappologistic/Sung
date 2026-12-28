@@ -103,6 +103,8 @@ mod themes;
 mod tone;
 mod tops;
 mod transport;
+#[cfg(not(target_os = "linux"))]
+mod tray;
 mod tuning;
 mod verses;
 mod view;

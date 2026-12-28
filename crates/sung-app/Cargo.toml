@@ -28,7 +28,7 @@ sung-ui.workspace = true
 [target.'cfg(unix)'.dependencies]
 signal-hook.workspace = true
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(not(target_os = "linux"))'.dependencies]
 sung-native.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]

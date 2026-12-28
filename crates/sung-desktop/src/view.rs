@@ -41,10 +41,6 @@ impl View {
         self.snapshot.player.track.is_some()
     }
 
-    pub(crate) fn can_seek(&self) -> bool {
-        self.length().is_some()
-    }
-
     pub(crate) fn length(&self) -> Option<Duration> {
         self.snapshot.player.track.as_ref()?.duration
     }

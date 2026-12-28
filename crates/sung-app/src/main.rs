@@ -100,6 +100,10 @@ fn main() -> std::process::ExitCode {
     if !rune::single_instance(&instance(&paths)) {
         return std::process::ExitCode::SUCCESS;
     }
+    // Before the first window and the first song: the system shows both under this name. Without
+    // it they have the name of the file.
+    #[cfg(windows)]
+    let _ = sung_native::identity::take(ID, TITLE);
     // On a thread of its own: it takes a moment even to ask, if the disk is slow.
     #[cfg(target_os = "linux")]
     let _ = std::thread::Builder::new()

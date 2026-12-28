@@ -51,10 +51,12 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958
     "metal-backend", "metal-wgsl-compiler",
 ] }
 rune-fs-watch = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 
 allocation-counter = "0.8.1"
 anyhow = "1"
-# This, `dispatch2` and `objc2` are for macOS, and what cpal and Rune bring along anyway.
+# This, `dispatch2` and `objc2` are for macOS. But for the media player they are what cpal and Rune
+# bring along anyway.
 block2 = "0.6"
 cpal = "0.18"
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2", "objc2"] }
@@ -64,7 +66,11 @@ libc = "0.2"
 md-5 = "0.11"
 # Finds words in megabytes of text; many of the others have it too.
 memchr = "2.8"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
+objc2-media-player = { version = "0.3", default-features = false, features = ["std"] }
 parking_lot = "0.13"
 # The copy that cpal brings along anyway.
 pipewire = "0.10"

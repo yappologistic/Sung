@@ -7,10 +7,12 @@
 pub mod line;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(any(windows, target_os = "macos"))]
+pub mod media;
 #[cfg(windows)]
 mod windows;
 
 #[cfg(target_os = "macos")]
-pub use macos::alert;
+pub use macos::{alert, power, queue};
 #[cfg(windows)]
-pub use windows::{alert, console, environment, job};
+pub use windows::{alert, console, environment, identity, job, power, toast};

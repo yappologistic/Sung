@@ -67,6 +67,8 @@ impl OnDesktop {
             board,
             move |command| asked.send(command),
             move |wish| bell.wish(wish),
+            #[cfg(not(target_os = "linux"))]
+            |hands| Box::new(crate::tray::Place::new(hands)),
             move |picture| art.file(picture),
         );
         Self {

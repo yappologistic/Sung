@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use parking_lot::RwLock;
-use sung_model::Command;
+use sung_model::{Command, Repeat};
 use zbus::export::futures_core::Stream;
 use zbus::names::MemberName;
 use zbus::object_server::SignalEmitter;
@@ -35,6 +35,34 @@ impl Remote {
     fn give(&self, order: Order) {
         order.give(&self.view, &*self.send);
     }
+}
+
+/// The word for it on the bus.
+fn word(switch: Switch) -> &'static str {
+    match switch {
+        Switch::On => "on",
+        Switch::Off => "off",
+        Switch::Turn => "turn",
+    }
+}
+
+fn switch(name: &str) -> zbus::fdo::Result<Switch> {
+    [Switch::On, Switch::Off, Switch::Turn]
+        .into_iter()
+        .find(|one| word(*one) == name)
+        .ok_or_else(|| wrong(name))
+}
+
+fn repeat(name: &str) -> zbus::fdo::Result<Option<Repeat>> {
+    [
+        None,
+        Some(Repeat::Off),
+        Some(Repeat::All),
+        Some(Repeat::One),
+    ]
+    .into_iter()
+    .find(|one| order::repeat_word(*one) == name)
+    .ok_or_else(|| wrong(name))
 }
 
 fn wrong(what: &str) -> zbus::fdo::Error {
@@ -76,17 +104,17 @@ impl Remote {
     }
 
     fn like(&self, to: &str) -> zbus::fdo::Result<()> {
-        self.give(Order::Like(Switch::read(to).ok_or_else(|| wrong(to))?));
+        self.give(Order::Like(switch(to)?));
         Ok(())
     }
 
     fn shuffle(&self, to: &str) -> zbus::fdo::Result<()> {
-        self.give(Order::Shuffle(Switch::read(to).ok_or_else(|| wrong(to))?));
+        self.give(Order::Shuffle(switch(to)?));
         Ok(())
     }
 
     fn repeat(&self, to: &str) -> zbus::fdo::Result<()> {
-        self.give(order::read_repeat(to).ok_or_else(|| wrong(to))?);
+        self.give(Order::Repeat(repeat(to)?));
         Ok(())
     }
 
@@ -127,8 +155,8 @@ pub fn pass_on(identity: Identity, address: Option<&str>, order: &Order) -> bool
             Order::Previous => ask!(mpris, player, "Previous", &()),
             Order::Volume(step) => ask!(PATH, NAME, "Volume", &split(*step)),
             Order::Seek(step) => ask!(PATH, NAME, "Seek", &split(*step)),
-            Order::Like(to) => ask!(PATH, NAME, "Like", &(to.word(),)),
-            Order::Shuffle(to) => ask!(PATH, NAME, "Shuffle", &(to.word(),)),
+            Order::Like(to) => ask!(PATH, NAME, "Like", &(word(*to),)),
+            Order::Shuffle(to) => ask!(PATH, NAME, "Shuffle", &(word(*to),)),
             Order::Repeat(to) => ask!(PATH, NAME, "Repeat", &(order::repeat_word(*to),)),
             Order::Play(words) => ask!(PATH, NAME, "Play", &(words,)),
             Order::Queue(words) => ask!(PATH, NAME, "Queue", &(words,)),

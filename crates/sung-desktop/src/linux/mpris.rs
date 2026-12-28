@@ -195,7 +195,7 @@ impl Desktop for Teller {
             if now.snapshot.playable != before.snapshot.playable {
                 player.can_play_changed(emitter).await?;
             }
-            if now.can_seek() != before.can_seek() {
+            if now.length().is_some() != before.length().is_some() {
                 player.can_seek_changed(emitter).await?;
             }
             if !now.same_metadata(before) {

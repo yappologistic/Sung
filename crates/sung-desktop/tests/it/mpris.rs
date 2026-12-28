@@ -11,7 +11,7 @@ use sung_testkit::{State, assert_no_leak, snapshot};
 use zbus::block_on;
 use zbus::{ObjectPath, OwnedVariant};
 
-use crate::player::{Served, WAIT, serve, with_player};
+use crate::player::{COVER, Served, WAIT, WHO, inbox, with_player};
 use crate::remote::{paused, until as until_it_says};
 
 const NAME: &str = "org.mpris.MediaPlayer2.sung_test";
@@ -63,7 +63,11 @@ impl Bus {
 
     /// The same with what is asked of the window.
     pub(crate) fn serve_window(&self) -> Served {
-        serve(&self.address)
+        let board = Board::default();
+        let ((send, commands), (wish, wishes)) = (inbox(), inbox());
+        let (place, cover) = (Some(&*self.address), |_: &_| Some(COVER.into()));
+        let presence = Presence::start(WHO, place, board.clone(), send, wish, cover);
+        (presence.unwrap(), board, commands, wishes)
     }
 
     pub(crate) fn client(&self) -> zbus::Connection {

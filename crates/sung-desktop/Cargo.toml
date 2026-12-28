@@ -19,9 +19,18 @@ zbus.workspace = true
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 sung-native.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+rune-notify.workspace = true
+
 [dev-dependencies]
 sung-testkit.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Media_Control", "Storage_Streams"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop"] }
 
 [lints]
 workspace = true
