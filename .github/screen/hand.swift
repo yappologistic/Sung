@@ -69,9 +69,11 @@ case "press":
       guard size.width > 0, size.height > 0 else { return false }
       let middle = CGPoint(x: place.x + size.width / 2, y: place.y + size.height / 2)
       for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-        CGEvent(
-          mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .left)?
-          .post(tap: .cghidEventTap)
+        let event = CGEvent(
+          mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .left)!
+        // Otherwise those of the last keys still count.
+        event.flags = []
+        event.post(tap: .cghidEventTap)
         usleep(60_000)
       }
       return true
