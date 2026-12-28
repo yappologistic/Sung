@@ -15,6 +15,8 @@ use std::io::{Read as _, Write as _};
 use std::time::{Duration, Instant};
 
 use sung_process::{Error, Program, Running, Stop};
+#[cfg(windows)]
+use sung_testkit::kill;
 use sung_testkit::{alone, children, family, runs, stop};
 
 const SOON: Duration = Duration::from_secs(5);
@@ -169,13 +171,19 @@ fn nothing_runs_any_more_once_it_is_dropped() {
     }
 }
 
+/// What it opened for somebody, such as a browser, stays.
+///
 /// Elsewhere one that is left ends by itself, because nobody reads what it says any more.
 #[cfg(windows)]
 #[test]
 fn nothing_is_left_of_a_program_that_is_killed_while_it_starts_others() {
     const WORD: &str = "starts-others";
     if std::env::args().any(|word| word == WORD) {
-        println!("begun");
+        drop(Program::new("sleep").args(["100"]).spawn().unwrap());
+        let mut opens = std::process::Command::new("sleep");
+        let null = std::process::Stdio::null;
+        let opens = opens.arg("20").stdout(null()).stderr(null());
+        println!("begun {}", opens.spawn().unwrap().id());
         loop {
             drop(Program::new("sleep").args(["100"]).spawn().unwrap());
         }
@@ -188,12 +196,16 @@ fn nothing_is_left_of_a_program_that_is_killed_while_it_starts_others() {
             .spawn()
             .unwrap();
         let mut said = std::io::BufReader::new(starts.stdout.take().unwrap()).lines();
-        assert!(said.any(|line| line.unwrap().contains("begun")));
+        let opened = said.find_map(|line| line.unwrap().split_once("begun ")?.1.parse().ok());
+        let opened: u32 = opened.unwrap();
         std::thread::park_timeout(Duration::from_millis(time));
         starts.kill().unwrap();
         starts.wait().unwrap();
-        let left = children(starts.id(), None).unwrap();
+        let mut left = children(starts.id(), None).unwrap();
+        left.retain(|program| *program != opened);
         assert!(left.iter().copied().all(gone), "{time}: {left:?}");
+        assert!(runs(opened), "{time}");
+        kill(opened).unwrap();
     }
 }
 
