@@ -155,16 +155,19 @@ impl Rig {
     #[track_caller]
     pub(crate) fn until(&mut self, wanted: impl Fn(&Snapshot) -> bool) -> Snapshot {
         let begin = Instant::now();
+        let mut seen = Vec::new();
         self.engine().catch_up();
         loop {
             let now = self.now();
+            seen.push(format!("{:?} {}", now.player.status, current(&now)));
+            seen.dedup();
             if wanted(&now) {
                 self.listener.grant(Duration::ZERO);
                 return now;
             }
             assert!(
                 begin.elapsed() < PATIENCE,
-                "never came. {:?} {:?} {:?}",
+                "never came, after {seen:?}. {:?} {:?} {:?}",
                 now.player,
                 now.notices,
                 self.requests
