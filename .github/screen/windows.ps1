@@ -39,6 +39,34 @@ function Windows-Of-Sung {
   $all | Where-Object { $ours -contains $_.Current.ProcessId }
 }
 
+# The sign in the tray, which may be behind the arrow beside it.
+function Sign-Of-Sung {
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  foreach ($try in 1..20) {
+    foreach ($class in 'Shell_TrayWnd', 'TopLevelWindowForOverflowXamlIsland', 'NotifyIconOverflowWindow') {
+      $in = New-Object System.Windows.Automation.PropertyCondition(
+        [System.Windows.Automation.AutomationElement]::ClassNameProperty, $class)
+      foreach ($window in $root.FindAll('Children', $in)) {
+        $all = $window.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)
+        $named = @($all | Where-Object { $_.Current.Name -match '^Sung\s' -and $_.Current.ClassName -notmatch 'TaskList' })
+        if ($named) { return $named[0] }
+        $arrow = @($all | Where-Object { $_.Current.Name -match 'hidden icons' })
+        if ($arrow -and $try % 5 -eq 1) { Click $arrow[0] }
+      }
+    }
+    Start-Sleep -Milliseconds 400
+  }
+}
+
+function Click($one, $down = 2, $up = 4) {
+  $at = $one.Current.BoundingRectangle
+  [void][Hand]::SetCursorPos($at.X + $at.Width / 2, $at.Y + $at.Height / 2)
+  Start-Sleep -Milliseconds 80
+  [Hand]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 60
+  [Hand]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
+}
+
 # Presses what has this name for screen readers.
 function Press($name) {
   $named = New-Object System.Windows.Automation.PropertyCondition(
@@ -47,12 +75,7 @@ function Press($name) {
     foreach ($window in Windows-Of-Sung) {
       $one = $window.FindFirst('Descendants', $named)
       if ($one -and -not $one.Current.BoundingRectangle.IsEmpty) {
-        $at = $one.Current.BoundingRectangle
-        [void][Hand]::SetCursorPos($at.X + $at.Width / 2, $at.Y + $at.Height / 2)
-        Start-Sleep -Milliseconds 80
-        [Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-        Start-Sleep -Milliseconds 60
-        [Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Click $one
         return
       }
     }
@@ -147,6 +170,17 @@ Keys '%{F4}'
 See 13-closed 3
 Expect 'it plays on without a window' '"playing"'
 Weigh closed
+$sign = Sign-Of-Sung
+if ($sign) {
+  Click $sign 8 16
+  See 13-tray-menu
+  Keys '{ESC}'
+  Click (Sign-Of-Sung)
+  See 13-back-from-tray 3
+  if (-not (Windows-Of-Sung)) { Fail 'the tray does not bring the window back' }
+  Keys '%{F4}'
+  Start-Sleep 2
+} else { See 13-tray; Fail 'there is no sign in the tray' }
 Start-Process $Program
 See 14-back 3
 Keys '^q'
