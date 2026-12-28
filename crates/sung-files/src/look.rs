@@ -13,7 +13,7 @@ use sung_model::{Art, TrackId};
 use sung_process::Stop;
 
 use crate::read::{Found, found};
-use crate::walk::{File, Walk, Whole, single};
+use crate::walk::{File, Walk, Whole, plain_name, single};
 
 /// How many files are read at once. Each starts a program, and more than a few of those get in
 /// the way of the music.
@@ -111,7 +111,10 @@ pub fn look(folders: &[PathBuf], known: &Known, stop: &Stop, say: &dyn Fn(Step))
     // Which roots have music in them. An empty folder where there was some is where a disk is
     // mounted when it is plugged in.
     let filled = |root: &PathBuf| there.iter().any(|path| path.starts_with(root));
-    let roots: Vec<_> = folders
+    // By the names that files have, which may write a folder in other letters than it was added
+    // with.
+    let named: Vec<PathBuf> = folders.iter().map(|root| plain_name(root)).collect();
+    let roots: Vec<_> = named
         .iter()
         .zip(&walk.roots)
         .map(|(root, whole)| (root, *whole, filled(root)))
@@ -125,7 +128,16 @@ pub fn look(folders: &[PathBuf], known: &Known, stop: &Stop, say: &dyn Fn(Step))
             Some(_) => {}
             // Added by itself, not with a folder.
             None => match single(path) {
-                Ok(Some(found)) => judge(found, known, &mut looked, &mut new),
+                Ok(Some(found)) => {
+                    // Where small and capital letters are the same, this is found by a name it
+                    // does not have any more.
+                    if found.path != *path && !file.gone {
+                        looked.gone.push(file.id.clone());
+                    }
+                    if there.insert(found.path.clone()) {
+                        judge(found, known, &mut looked, &mut new);
+                    }
+                }
                 Err(error) if error.kind() == io::ErrorKind::NotFound && !file.gone => {
                     looked.gone.push(file.id.clone());
                 }
@@ -133,8 +145,8 @@ pub fn look(folders: &[PathBuf], known: &Known, stop: &Stop, say: &dyn Fn(Step))
             },
         }
     }
-    for (root, whole, is_filled) in roots {
-        let had = || known.files.keys().any(|path| path.starts_with(root));
+    for (root, (named, whole, is_filled)) in folders.iter().zip(roots) {
+        let had = || known.files.keys().any(|path| path.starts_with(named));
         if whole == Whole::Absent || whole == Whole::Yes && !is_filled && had() {
             looked.absent.push(root.clone());
             let above = root.ancestors().skip(1).find(|above| above.is_dir());

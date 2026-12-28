@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 
-use rune_fs_watch::{RecursiveMode, WatchEvent, Watcher};
+use rune_fs_watch::{EventKind, RecursiveMode, WatchEvent, Watcher};
 
 use super::{News, QUIET, is_newer};
 use crate::walk::{is_music, is_picture};
@@ -56,7 +56,11 @@ impl Watch {
         let heard = move |event: Result<WatchEvent, rune_fs_watch::Error>| {
             // An error means that something was missed.
             let is_news = event.map_or(true, |event| {
-                let is_news = |path: &PathBuf| is_wanted(path) || may_be_folder(path);
+                // A folder is also said to have changed when anything in it did, and that is told
+                // by itself.
+                let may_be_news = event.kind != EventKind::Modify;
+                let is_news =
+                    |path: &PathBuf| is_wanted(path) || may_be_news && may_be_folder(path);
                 event.rescan || event.paths.is_empty() || event.paths.iter().any(is_news)
             });
             if is_news {
@@ -145,6 +149,11 @@ fn start(
     }
     let mut watch = Watcher::new(heard).ok()?;
     for folder in topmost(folders) {
+        // Windows would not let anybody pull out a disk while it is watched.
+        #[cfg(windows)]
+        if sung_native::folders::is_removable(folder) {
+            continue;
+        }
         // One that went away since is what the time is compared for.
         let _ = watch.watch(folder, RecursiveMode::Recursive);
     }
@@ -169,6 +178,6 @@ mod tests {
         let all = ["b/c", "a", "a/b/c", "a b", "a/b", "b/c d"].map(PathBuf::from);
         let top = ["a", "a b", "b/c", "b/c d"].map(Path::new);
         assert_eq!(topmost(&all), top);
-        assert!(topmost(&[]).is_empty());
+        assert_eq!(topmost(&[]), Vec::<PathBuf>::new());
     }
 }

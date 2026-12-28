@@ -8,6 +8,8 @@
 )]
 
 mod looking;
+#[cfg(any(windows, target_os = "macos"))]
+mod native;
 mod watching;
 
 use std::cell::RefCell;
@@ -44,6 +46,19 @@ fn song_with_picture(path: &Path, tags: &[&str]) {
         program.args(["-metadata", tag]);
     }
     assert!(program.arg(path).status().unwrap().success());
+}
+
+/// A link to a file or a folder, whether that is there or not.
+fn link(to: &Path, name: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(to, name).unwrap();
+    // Whoever makes one needs a right, which a developer has.
+    #[cfg(windows)]
+    if to.is_dir() {
+        std::os::windows::fs::symlink_dir(to, name).unwrap();
+    } else {
+        std::os::windows::fs::symlink_file(to, name).unwrap();
+    }
 }
 
 /// A library in memory that follows what [`look`] says, as the real one does on disk.
