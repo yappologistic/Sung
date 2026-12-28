@@ -48,4 +48,4 @@ import yt_dlp.extractor.youtube
 assert "newer" in yt_dlp.__file__
 print("fetched", [one.version for one in importlib.metadata.distributions(name="yt-dlp", path=["newer"])])
 END
-du -sk "$helpers" "$(dirname "$python")"
+du -sk "$helpers"/* "$(dirname "$python")"

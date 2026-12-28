@@ -1,5 +1,6 @@
 #!/bin/bash
-# Installs Sung from its disk image as a person does, and starts it: mac.sh DISK_IMAGE VERSION
+# Installs Sung from its disk image as a person does, and starts it, or uses it for pictures if there
+# is a folder for them: mac.sh DISK_IMAGE VERSION [FOLDER_FOR_PICTURES]
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 disk=$(mktemp -d)
@@ -20,7 +21,10 @@ for program in "$inside/MacOS/Sung" "$inside"/Helpers/* "$inside/Resources/pytho
   if otool -L "$program" | tail -n +2 | grep -v -E '^\s+(/usr/lib/|/System/|@)'; then exit 1; fi
 done
 bash "$here/helpers.sh" "$inside/Helpers" "$inside/Resources/python/bin/python3"
+du -sk /Applications/Sung.app
+wc -c "$1" "$inside/MacOS/Sung"
 
+if [ -n "${3-}" ]; then exec bash "$here/../screen/mac.sh" /Applications/Sung.app "$3"; fi
 # It opens, and what its window needs is there.
 open /Applications/Sung.app --stderr "$RUNNER_TEMP/stderr.txt"
 sleep 8

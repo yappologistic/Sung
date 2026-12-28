@@ -52,8 +52,9 @@ The systems differ in few places, and each of those is one module with a file fo
 as `sung-audio`'s `watch`, `sung-process`'s `group` and all of `sung-desktop`. What is outside sees
 the same types everywhere, so a `cfg` in the middle of other code is an exception.
 
-`.github/screen` uses the finished program on a real screen of macOS and Windows and keeps pictures
-of it. The input `screen` of the check workflow starts that.
+`.github/try` installs each package on a computer that has nothing of ours. With the input `screen` of
+the release workflow `.github/screen` then uses it on a real screen of macOS and Windows and keeps
+pictures of it.
 
 ## Rules that hold everywhere
 

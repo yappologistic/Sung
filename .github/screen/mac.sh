@@ -88,6 +88,9 @@ hand key cmd+shift+m
 sleep 2
 hand key cmd+,
 see 11-settings 2
+osascript -e 'tell application "System Events" to tell process "Sung" to click menu item "About Sung" of menu 1 of menu bar item "Sung" of menu bar 1' >/dev/null || failed=1
+see 11-about
+hand key cmd+w
 sung --play-pause
 expect "it pauses from outside" '"paused"'
 sung --play-pause

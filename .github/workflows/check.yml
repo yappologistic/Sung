@@ -10,9 +10,6 @@ on:
       only:
         description: Limit the tests to these, such as "-p sung-audio"
         default: "--workspace"
-      screen:
-        description: Only use Sung on the screens of a Mac and a Windows computer, for pictures
-        type: boolean
 
 concurrency:
   # One that somebody asked for by hand is not ended by the next.
@@ -29,7 +26,6 @@ env:
 
 jobs:
   lints:
-    if: ${{ !inputs.screen }}
     name: Format, lints and documentation
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -56,7 +52,6 @@ jobs:
       - run: cargo test --locked --workspace --doc
 
   tests:
-    if: ${{ !inputs.screen }}
     name: Tests on Linux, part ${{ matrix.part }} of 4
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -88,7 +83,6 @@ jobs:
           ONLY: ${{ inputs.only || '--workspace' }}
 
   elsewhere:
-    if: ${{ !inputs.screen }}
     name: ${{ matrix.system }}, part ${{ matrix.part }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -137,64 +131,3 @@ jobs:
         if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'macOS' }}
       - run: cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device
         if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' }}
-
-  screen:
-    if: ${{ inputs.screen }}
-    name: On the screen of ${{ matrix.system }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - system: macOS
-            runner: macos-latest
-          - system: Windows
-            runner: windows-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: ffmpeg
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
-          else brew install --quiet ffmpeg; fi
-      # Something to play into.
-      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
-        if: ${{ runner.os == 'Windows' }}
-      - run: brew install --quiet --cask blackhole-2ch && sudo killall coreaudiod
-        if: ${{ runner.os == 'macOS' }}
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --locked --release --bin sung-rs
-        env:
-          # As fast as the real one, and done in half the time.
-          CARGO_PROFILE_RELEASE_LTO: "off"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-      - name: macOS
-        if: ${{ runner.os == 'macOS' }}
-        run: |
-          mkdir -p Sung.app/Contents/MacOS
-          cp target/release/sung-rs Sung.app/Contents/MacOS/Sung
-          plutil -create xml1 Sung.app/Contents/Info.plist
-          for pair in CFBundleExecutable=Sung CFBundleName=Sung CFBundlePackageType=APPL \
-            CFBundleIdentifier=io.github.yappologistic.sung-next; do
-            plutil -insert "${pair%%=*}" -string "${pair#*=}" Sung.app/Contents/Info.plist
-          done
-          bash .github/screen/mac.sh "$PWD/Sung.app" pictures
-      - name: Windows
-        if: ${{ runner.os == 'Windows' }}
-        shell: pwsh
-        run: |
-          Copy-Item target/release/sung-rs.exe Sung.exe
-          .github/screen/windows.ps1 ./Sung.exe pictures
-      - name: What was seen, to read here
-        if: ${{ always() }}
-        run: bash .github/screen/print.sh pictures
-      - uses: actions/upload-artifact@v7
-        if: ${{ always() }}
-        with:
-          name: pictures-${{ matrix.system }}
-          path: pictures

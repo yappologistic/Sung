@@ -3,14 +3,14 @@
 use std::io;
 use std::os::windows::io::OwnedHandle;
 
-use windows::Win32::Foundation::{HLOCAL, LocalFree};
+use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, HLOCAL, LocalFree, WAIT_OBJECT_0};
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
 use windows::Win32::System::Threading::{
     GetProcessHandleCount, GetThreadDescription, OpenProcess, OpenThread,
-    PROCESS_QUERY_LIMITED_INFORMATION, SuspendThread, THREAD_QUERY_LIMITED_INFORMATION,
-    THREAD_SUSPEND_RESUME,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, SuspendThread,
+    THREAD_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
 use windows::core::Result;
 
@@ -57,7 +57,24 @@ pub fn files(process: u32) -> io::Result<usize> {
 
 /// The programs it started that still run, by number and name without the ending.
 pub fn children(process: u32) -> io::Result<Vec<(u32, String)>> {
-    Ok(list::children(process)?)
+    let mut children = list::children(process)?;
+    children.retain(|(child, _)| !has_ended(*child));
+    Ok(children)
+}
+
+/// Whether it has ended, which it may have and still be on the list for a moment.
+fn has_ended(process: u32) -> bool {
+    #[expect(unsafe_code, reason = "a call of the system without pointers")]
+    // SAFETY: it has no conditions.
+    let process = match unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, process) } {
+        Ok(process) => own(process),
+        // What the system says of a number that no process has any more.
+        Err(error) => return error.code() == ERROR_INVALID_PARAMETER.to_hresult(),
+    };
+    #[expect(unsafe_code, reason = "a call of the system without pointers")]
+    // SAFETY: the handle is open.
+    let state = unsafe { WaitForSingleObject(raw(&process), 0) };
+    state == WAIT_OBJECT_0
 }
 
 /// Its memory in bytes, as the Task Manager shows it as committed: also what was swapped out, and

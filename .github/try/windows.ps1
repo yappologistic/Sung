@@ -1,6 +1,7 @@
-# Installs Sung as a person does, starts it, installs over it while it runs, and removes it:
-# windows.ps1 INSTALLER ARCHIVE VERSION
-param([string]$Installer, [string]$Archive, [string]$Version)
+# Installs Sung as a person does, starts it, installs over it while it runs, and removes it. If there
+# is a folder for pictures it is used for them in between:
+# windows.ps1 INSTALLER ARCHIVE VERSION [FOLDER_FOR_PICTURES]
+param([string]$Installer, [string]$Archive, [string]$Version, [string]$Pictures)
 $ErrorActionPreference = 'Stop'
 $There = "$env:LOCALAPPDATA\Programs\Sung"
 $Data = "$env:APPDATA\Sung"
@@ -36,6 +37,14 @@ Expect "it is in the start menu" (Test-Path $Link)
 $name = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $Link)).ParseName('Sung.lnk').ExtendedProperty('System.AppUserModel.ID')
 Expect "by the name Windows knows it by" ($name -eq 'io.github.yappologistic.sung-next')
 Helpers $There
+$size = (Get-ChildItem $There -Recurse -File | Measure-Object Length -Sum).Sum
+Write-Host "Bytes: installer $((Get-Item $Installer).Length), archive $((Get-Item $Archive).Length)," `
+  "installed $size, program $((Get-Item "$There\Sung.exe").Length)"
+
+if ($Pictures) {
+  & "$PSScriptRoot/../screen/windows.ps1" "$There\Sung.exe" $Pictures
+  Expect "it can be used" ($LASTEXITCODE -eq 0)
+}
 
 Start-Process $Link
 Start-Sleep 10

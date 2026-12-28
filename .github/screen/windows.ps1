@@ -213,6 +213,12 @@ if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not quit' }
 Start-Process $Program
 See 15-again 5
 Expect 'the queue is kept' '"Headlights"'
+Keys '^{ESC}'
+Start-Sleep 2
+Keys 'Sung'
+See 16-start-menu 4
+Keys '{ESC}'
+Start-Sleep 1
 Get-Process Sung | ForEach-Object { [void]$_.CloseMainWindow() }
 Start-Sleep 3
 if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not close' }

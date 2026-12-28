@@ -15,6 +15,10 @@ on:
       - "crates/sung-app/build.rs"
       - "rust-toolchain.toml"
   workflow_dispatch:
+    inputs:
+      screen:
+        description: Also use the packages on the screens of a Mac and a Windows computer, for pictures
+        type: boolean
 
 concurrency:
   group: release-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
@@ -200,7 +204,9 @@ jobs:
     needs: [linux, others]
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 40
+    env:
+      PICTURES: ${{ inputs.screen && endsWith(matrix.runner, '-latest') && 'pictures' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -227,17 +233,39 @@ jobs:
           tar -xf dist/*.tar.gz -C "$RUNNER_TEMP"
           "$RUNNER_TEMP"/sung-next-*/install.sh "$RUNNER_TEMP/there"
           "$RUNNER_TEMP/there/bin/sung-next" --version
+          wc -c dist/* "$RUNNER_TEMP/there/bin/sung-next"
+          du -sk "$RUNNER_TEMP/there"
+      # To make songs and a film with, and something to play into.
+      - name: What pictures need on macOS
+        if: env.PICTURES && runner.os == 'macOS'
+        run: |
+          brew install --quiet ffmpeg
+          brew install --quiet --cask blackhole-2ch
+          sudo killall coreaudiod
+      - run: choco install --no-progress -y ffmpeg
+        if: env.PICTURES && runner.os == 'Windows'
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+        if: env.PICTURES && runner.os == 'Windows'
       - name: macOS
         if: runner.os == 'macOS'
         run: |
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-          .github/try/mac.sh dist/*.dmg "$version"
+          .github/try/mac.sh dist/*.dmg "$version" "$PICTURES"
       - name: Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $version = (Select-String Cargo.toml -Pattern '^version = "(.*)"')[0].Matches.Groups[1].Value
-          .github/try/windows.ps1 (Resolve-Path dist/*-setup.exe) (Resolve-Path dist/*.zip) $version
+          .github/try/windows.ps1 (Resolve-Path dist/*-setup.exe) (Resolve-Path dist/*.zip) $version $env:PICTURES
+      - name: What was seen, to read here
+        if: ${{ always() && env.PICTURES }}
+        shell: bash
+        run: bash .github/screen/print.sh pictures
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() && env.PICTURES }}
+        with:
+          name: pictures-${{ matrix.system }}
+          path: pictures
 
   publish:
     name: Put it on the release
