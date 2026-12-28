@@ -5,8 +5,8 @@ use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use sung_audio::{Error, Event, Gauge, Loudness, Song};
+use sung_testkit::{alone, children};
 
-use crate::faults::{alone, children};
 use crate::rig::{Rig, decoded, decoded_whole, ffmpeg, mark, over, ruler, song, wave};
 
 fn measure(path: &Path) -> Result<Loudness, Error> {
@@ -76,21 +76,22 @@ fn silence_and_what_is_no_sound() {
 
 #[test]
 fn dropping_it_gives_up() {
-    if !alone("loudness::dropping_it_gives_up") {
+    if !alone() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
     let path = made(dir.path(), "0.1|0.1", 600);
     let (sender, inbox) = channel();
     let gauge = Gauge::start(&path, move |answer| sender.send(answer).unwrap()).unwrap();
-    while children("ffmpeg").is_empty() {
+    let me = std::process::id();
+    while children(me, "ffmpeg").unwrap().is_empty() {
         std::thread::park_timeout(Duration::from_millis(5));
     }
     let begin = Instant::now();
     drop(gauge);
     assert!(begin.elapsed() < Duration::from_millis(500));
     assert!(inbox.recv().is_err(), "it answered all the same");
-    assert_eq!(children("ffmpeg"), Vec::<String>::new());
+    assert_eq!(children(me, "ffmpeg").unwrap(), Vec::<u32>::new());
 }
 
 #[test]

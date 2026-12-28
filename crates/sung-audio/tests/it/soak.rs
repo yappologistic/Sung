@@ -1,20 +1,21 @@
 //! Nothing is left behind, however long the music plays.
 
-use std::fs;
 use std::time::Duration;
 
-use crate::faults::{alone, children};
-use crate::rig::{Rig, over, ruler, song, sounding};
 use sung_audio::{Pace, Song};
+use sung_testkit::{Usage, alone};
+
+use crate::rig::{Rig, over, ruler, song, sounding};
 
 /// Threads, open files and decoders of this process.
 fn held() -> (usize, usize, usize) {
-    let count = |path: &str| fs::read_dir(path).unwrap().count();
-    (
-        count("/proc/self/task"),
-        count("/proc/self/fd"),
-        children("ffmpeg").len(),
-    )
+    let Usage {
+        threads,
+        files,
+        children,
+        ..
+    } = Usage::now();
+    (threads, files, children)
 }
 
 /// What is held once it is the same for a tenth of a second: a thread that was joined is still
@@ -30,20 +31,10 @@ fn settled() -> (usize, usize, usize) {
     last
 }
 
-/// Resident memory in KiB.
-fn resident() -> usize {
-    let status = fs::read_to_string("/proc/self/status").unwrap();
-    let line = status
-        .lines()
-        .find(|line| line.starts_with("VmRSS:"))
-        .unwrap();
-    line.split_whitespace().nth(1).unwrap().parse().unwrap()
-}
-
 /// Songs played to the end, skipped, sought in and stopped.
 #[test]
 fn soak_songs() {
-    if !alone("soak::soak_songs") {
+    if !alone() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -73,7 +64,7 @@ fn soak_songs() {
 /// Songs that overlap, at speeds that change while they do.
 #[test]
 fn soak_speeds_and_overlaps() {
-    if !alone("soak::soak_speeds_and_overlaps") {
+    if !alone() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -124,11 +115,11 @@ fn compare(mut turns: impl FnMut(&mut Rig)) {
     };
     round(&mut rig);
     round(&mut rig);
-    let before = (settled(), resident());
+    let before = (settled(), Usage::now().memory);
     for _ in 0..4 {
         round(&mut rig);
     }
-    let after = (settled(), resident());
+    let after = (settled(), Usage::now().memory);
     assert_eq!(after.0, before.0);
     // Two rings of 3 MB may be freed or not yet returned to the system at either moment.
     assert!(after.1 <= before.1 + 8192, "{before:?} {after:?}");

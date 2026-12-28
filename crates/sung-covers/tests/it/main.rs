@@ -13,17 +13,14 @@ mod film;
 mod live;
 mod shop;
 
-/// How many threads the one `ffmpeg` has that this test began.
+/// The numbers of every `ffmpeg` that this test has running.
+fn programs() -> Vec<u32> {
+    sung_testkit::children(std::process::id(), "ffmpeg").unwrap()
+}
+
+/// How many threads the one it has running has.
 fn threads() -> usize {
-    let own = std::process::id().to_string();
-    let found = std::process::Command::new("pgrep")
-        .args(["-x", "-P", &own, "ffmpeg"])
-        .output()
-        .unwrap();
-    let program = String::from_utf8(found.stdout).unwrap();
-    std::fs::read_dir(format!("/proc/{}/task", program.trim()))
-        .unwrap()
-        .count()
+    sung_testkit::Usage::of(programs()[0]).unwrap().threads
 }
 
 /// One for each thing there is to do: reading, taking apart, decoding, colouring, writing and the
