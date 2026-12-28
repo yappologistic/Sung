@@ -100,9 +100,13 @@ fn every_kind_moves_and_goes_round() {
         assert_eq!((seen[0].width, seen[0].height), (200, 120));
         let steps: Vec<_> = seen.iter().map(step).collect();
         assert_eq!(steps[0], 0, "{name} {steps:?}");
-        // The colours of a GIF are few, so one step may look like its neighbour.
-        let is_in_order = |two: &[usize]| (two[1] + 8 - two[0]) % 8 <= 2;
-        assert!(steps.windows(2).all(is_in_order), "{name} {steps:?}");
+        // One that a busy machine did not look at is missing in the numbers, too. The colours of a
+        // GIF are few, so one step may look like its neighbour.
+        let is_in_order = seen.iter().zip(&steps).all(|(picture, step)| {
+            let wanted = usize::try_from(picture.number - seen[0].number).unwrap() % 8;
+            matches!((step + 8 - wanted) % 8, 0 | 1 | 7)
+        });
+        assert!(is_in_order, "{name} {steps:?}");
         assert!(
             steps.contains(&7) && steps[8..].contains(&0),
             "{name} {steps:?}"
