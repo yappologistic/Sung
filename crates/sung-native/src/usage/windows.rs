@@ -3,12 +3,12 @@
 use std::io;
 use std::os::windows::io::OwnedHandle;
 
-use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, HLOCAL, LocalFree, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{FILETIME, HLOCAL, LocalFree, WAIT_OBJECT_0};
 use windows::Win32::System::ProcessStatus::{
     GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
 };
 use windows::Win32::System::Threading::{
-    GetProcessHandleCount, GetThreadDescription, OpenProcess, OpenThread,
+    GetProcessHandleCount, GetProcessTimes, GetThreadDescription, OpenProcess, OpenThread,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, SuspendThread,
     THREAD_QUERY_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME, WaitForSingleObject,
 };
@@ -57,29 +57,42 @@ pub fn files(process: u32) -> io::Result<usize> {
 
 /// The programs it started that still run, by number and name without the ending.
 pub fn children(process: u32) -> io::Result<Vec<(u32, String)>> {
-    let mut children = Vec::new();
-    for (child, name) in list::children(process)? {
-        if !has_ended(child)? {
-            children.push((child, name));
-        }
-    }
+    let begun = begun(&open(process)?)?;
+    let mut children = list::children(process)?;
+    children.retain(|(child, _)| is_child(*child, begun).unwrap_or(false));
     Ok(children)
 }
 
-/// Whether it has ended, which it may have and still be on the list for a moment.
-fn has_ended(process: u32) -> Result<bool> {
-    #[expect(unsafe_code, reason = "a call of the system without pointers")]
-    // SAFETY: it has no conditions.
-    let process = match unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, process) } {
-        Ok(process) => own(process),
-        // What the system says of a number that no process has any more.
-        Err(error) if error.code() == ERROR_INVALID_PARAMETER.to_hresult() => return Ok(true),
-        Err(error) => return Err(error),
+/// Whether one that is on the list as a child runs and really is one. It may have ended and still be
+/// there for a moment. And numbers are given out again: it may be older than the process that has the
+/// number of its parent now. One that cannot be asked is not ours, or gone.
+fn is_child(process: u32, parent_begun: u64) -> Result<bool> {
+    #[expect(unsafe_code, reason = "calls of the system without pointers")]
+    // SAFETY: neither has a condition but that the handle is open.
+    let (process, state) = unsafe {
+        let rights = PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let process = own(OpenProcess(rights, false, process)?);
+        let state = WaitForSingleObject(raw(&process), 0);
+        (process, state)
     };
-    #[expect(unsafe_code, reason = "a call of the system without pointers")]
-    // SAFETY: the handle is open.
-    let state = unsafe { WaitForSingleObject(raw(&process), 0) };
-    Ok(state == WAIT_OBJECT_0)
+    Ok(state != WAIT_OBJECT_0 && begun(&process)? >= parent_begun)
+}
+
+/// When a process began, in a unit of the system.
+fn begun(process: &OwnedHandle) -> Result<u64> {
+    let [mut begun, mut ended, mut inside, mut outside] = [FILETIME::default(); 4];
+    #[expect(unsafe_code, reason = "a call of the system")]
+    // SAFETY: the handle is open and the times outlive the call.
+    unsafe {
+        GetProcessTimes(
+            raw(process),
+            &raw mut begun,
+            &raw mut ended,
+            &raw mut inside,
+            &raw mut outside,
+        )
+    }?;
+    Ok((u64::from(begun.dwHighDateTime) << 32) | u64::from(begun.dwLowDateTime))
 }
 
 /// Its memory in bytes, as the Task Manager shows it as committed: also what was swapped out, and

@@ -95,12 +95,13 @@ fn helpers_that_hang() {
         assert!(begin.elapsed() < PATIENCE);
         rig.pass(Duration::from_millis(10));
     }
-    for helper in find() {
-        stop(helper).unwrap();
+    let hang = find();
+    for helper in &hang {
+        stop(*helper).unwrap();
     }
     let took = close(&mut rig);
     assert!(took < SOON, "{took:?}");
-    assert_eq!(find(), Vec::<u32>::new());
+    assert_eq!(find(), Vec::<u32>::new(), "{hang:?} were to hang");
 }
 
 #[test]
