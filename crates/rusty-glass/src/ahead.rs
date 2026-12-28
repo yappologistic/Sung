@@ -35,7 +35,7 @@ mod tests {
         windows::compile();
         panic!(
             "The shaders of the glass have changed. On Windows this test has just compiled them \
-             into src/ahead, and that has to be committed. A run on GitHub keeps it, too."
+             into target/ahead, and a run on GitHub keeps that. It has to replace src/ahead."
         );
     }
 
@@ -119,7 +119,8 @@ mod tests {
                 library.extend(made);
             }
             table.push_str("];\n");
-            let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ahead");
+            let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/ahead");
+            std::fs::create_dir_all(&folder).unwrap();
             std::fs::write(folder.join("glass.dxbc"), library).unwrap();
             std::fs::write(folder.join("table.rs"), table).unwrap();
         }

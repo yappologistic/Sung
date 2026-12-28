@@ -483,6 +483,11 @@ impl App {
     }
 }
 
+/// What draws the scenes.
+pub(crate) fn shaders() -> [rune::ShaderSpec; 2] {
+    [records::shader(), horizon::shader()]
+}
+
 /// The light behind the cover with its controls, for who chose it: the cover is `cover` wide and
 /// what is seen of it `side`, less where the sound stands around it. A cover without a colour has
 /// none.

@@ -276,7 +276,8 @@ fn soak_covers_scrolled_past() {
     fill_the_pool();
     let mut drawn = Drawn::new("songs-many", false);
     sung_testkit::assert_no_leak(2 * STEPS, 3 * 1024, |step| {
-        let way = if step / STEPS % 2 == 0 { -1.0 } else { 1.0 };
+        let back = (step / STEPS).is_multiple_of(2);
+        let way = if back { -1.0 } else { 1.0 };
         // Twelve rows, which is all that is in sight.
         drawn.stepper.runtime_mut().wheel(600.0, 400.0, way * 672.0);
         // Every frame takes a processor long, and it is the covers that count.

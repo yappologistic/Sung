@@ -126,6 +126,13 @@ jobs:
         if: ${{ env.IS_FIRST == 'true' }}
       - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}
         if: ${{ !cancelled() }}
+      # What the shaders of the glass are on Windows, if a test found that they have changed.
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && runner.os == 'Windows' }}
+        with:
+          name: ahead
+          path: target/ahead
+          if-no-files-found: ignore
       # Real outputs, into a device that gives back what it is given.
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
         if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'Windows' }}

@@ -119,7 +119,7 @@ pub fn window(app: App) -> rune::App<App> {
         // What a dialog grows and fades with. Made when the first one opens, it holds that frame
         // for 75 ms or more, so it is made on a thread of its own once the window rests.
         .prewarm_effects(PrewarmEffects::ISOLATION | PrewarmEffects::AFFINE)
-        .prewarm_shaders([sung_ui::cut_shader()])
+        .prewarm_shaders(shaders())
         .compositor(GlassCompositor::new(App::glass));
     #[cfg(target_os = "macos")]
     let window = as_on_a_mac(window, &keys);
@@ -135,6 +135,16 @@ pub(crate) const TITLED: rune::Chrome = rune::Chrome {
     full_size_content: false,
     ..rune::Chrome::DEFAULT
 };
+
+/// What is made while the window rests, so that no frame waits for it. Windows takes 0.4 s for each
+/// of the scenes.
+fn shaders() -> Vec<rune::ShaderSpec> {
+    let mut shaders = vec![sung_ui::cut_shader()];
+    if cfg!(windows) {
+        shaders.extend(crate::stage::shaders());
+    }
+    shaders
+}
 
 /// With a menu bar, and under a title bar in the window's own colour, which macOS moves the window
 /// by.
