@@ -52,7 +52,7 @@ impl Job {
         for thread in list::threads(child.id())? {
             #[expect(unsafe_code, reason = "a call of the system without pointers")]
             // SAFETY: it has no conditions.
-            let thread = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread) })?;
+            let thread = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread) }?);
             #[expect(unsafe_code, reason = "a call of the system without pointers")]
             // SAFETY: the handle is open.
             if unsafe { ResumeThread(raw(&thread)) } == u32::MAX {
@@ -65,7 +65,7 @@ impl Job {
     fn new() -> io::Result<Self> {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: neither argument is given, which the function allows.
-        let job = Self(own(unsafe { CreateJobObjectW(None, None) })?);
+        let job = Self(own(unsafe { CreateJobObjectW(None, None) }?));
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         #[expect(unsafe_code, reason = "a call of the system")]
