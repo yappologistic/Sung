@@ -44,8 +44,13 @@ impl Group {
     fn look_with(&mut self, options: WaitIdOptions) -> Option<bool> {
         if self.ended.is_none() {
             // Left in place while its number is needed to reach the others.
-            let options = options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
-            if let Ok(None) = waitid(WaitId::Pid(Pid::from_child(&self.child)), options) {
+            let left = options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+            let status = waitid(WaitId::Pid(Pid::from_child(&self.child)), left);
+            // macOS also names one that only stands still.
+            let runs = status.is_ok_and(|status| {
+                status.is_none_or(|it| !it.exited() && !it.killed() && !it.dumped())
+            });
+            if runs && options.contains(WaitIdOptions::NOHANG) {
                 return None;
             }
             self.kill();
