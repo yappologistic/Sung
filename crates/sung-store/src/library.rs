@@ -586,6 +586,8 @@ pub(crate) const FINDS: &str = "finds";
 pub(crate) const HOME: &str = "home";
 /// The name of the note that holds how the window was drawn.
 pub(crate) const SIGHT: &str = "sight";
+/// The name of the note that holds where the window was.
+pub(crate) const PLACE: &str = "place";
 /// The name of the note that holds what was listened to and has not been told to others.
 pub(crate) const LISTENS: &str = "listens";
 /// The name of the note that holds until when the history was cleared.

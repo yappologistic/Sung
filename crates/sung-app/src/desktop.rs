@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use sung_desktop::{Board, Identity, Order, Presence};
 use sung_model::{Bands, Command, Frame, Showing, Snapshot};
-use sung_state::Sight;
+use sung_state::{Place, Sight};
 use sung_ui::Fetch;
 
 use crate::{Bell, Engine};
@@ -135,5 +135,13 @@ impl Engine for OnDesktop {
 
     fn keep_sight(&self, sight: Sight) {
         self.engine.keep_sight(sight);
+    }
+
+    fn place(&self) -> Option<Place> {
+        self.engine.place()
+    }
+
+    fn keep_place(&self, place: Place) {
+        self.engine.keep_place(place);
     }
 }

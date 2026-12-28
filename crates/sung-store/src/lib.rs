@@ -204,6 +204,8 @@ pub struct Saved {
     pub home: Option<SavedHome>,
     /// See [`Store::save_sight`].
     pub sight: Option<Sight>,
+    /// See [`Store::save_place`].
+    pub place: Option<Place>,
     /// What was wrong with the files, in words for the person. Their data is still there.
     pub trouble: Vec<String>,
 }
@@ -298,6 +300,29 @@ impl Sight {
         let side = 1.0..=16_384.0;
         side.contains(&self.width)
             && side.contains(&self.height)
+            && (0.25..=16.0).contains(&self.scale)
+    }
+}
+
+/// Where the window was, in pixels of the desktop.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// The upper left corner of its frame.
+    pub at: (i32, i32),
+    /// The size of its content.
+    pub size: (u32, u32),
+    /// The pixels of a point there.
+    pub scale: f64,
+    /// Whether it filled the screen, and would have gone back to the rest of this.
+    pub is_maximized: bool,
+}
+
+impl Place {
+    /// Whether a window can be there. What is read may come out of a damaged file.
+    pub fn is_sound(&self) -> bool {
+        let side = 1..=65_536;
+        side.contains(&self.size.0)
+            && side.contains(&self.size.1)
             && (0.25..=16.0).contains(&self.scale)
     }
 }
@@ -557,6 +582,7 @@ impl Store {
         let songs = Arc::clone(&own.lock().songs);
         let home = library::passing_note(&connection, library::HOME)?;
         let sight = library::passing_note(&connection, library::SIGHT)?.filter(Sight::is_sound);
+        let place = library::passing_note(&connection, library::PLACE)?.filter(Place::is_sound);
         let (jobs, inbox) = channel();
         let writer = writer::Writer {
             connection,
@@ -598,6 +624,7 @@ impl Store {
             listens: notes.listens,
             home,
             sight,
+            place,
             trouble,
         };
         Ok((store, saved))
@@ -852,6 +879,11 @@ impl Store {
     /// Saves how the window was drawn, for the next one to be ready for that.
     pub fn save_sight(&self, sight: Sight) {
         self.note(library::SIGHT, sight);
+    }
+
+    /// Saves where the window is, for the next one to open there.
+    pub fn save_place(&self, place: Place) {
+        self.note(library::PLACE, place);
     }
 
     fn note(&self, name: &'static str, value: impl Serialize) {

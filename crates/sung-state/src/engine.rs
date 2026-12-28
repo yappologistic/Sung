@@ -14,7 +14,7 @@ use sung_lyrics::Lrclib;
 use sung_model::{Bands, Command, Frame, Showing, Snapshot};
 use sung_net::{Cancel, Client};
 use sung_process::Stop;
-use sung_store::{Dirs, Secrets, Sight, Store, StoreError};
+use sung_store::{Dirs, Place, Secrets, Sight, Store, StoreError};
 
 use crate::art;
 use crate::blending::Blends;
@@ -143,6 +143,8 @@ struct Inner {
     videos: videos::Seat,
     /// How the last window was drawn.
     sight: Option<Sight>,
+    /// Where it was.
+    place: Option<Place>,
     /// Ends requests for pictures, which run on the interface's threads.
     pictures: Cancel,
     /// Ends the programs that make some.
@@ -310,7 +312,7 @@ impl Engine {
             palette: Palette::new(palette, written, inbox.clone()),
             art: art.clone(),
         };
-        let sight = saved.sight;
+        let (sight, place) = (saved.sight, saved.place);
         let core = Core::new(store, saved, crew);
         stage(|| "engine ready".to_owned());
         let view = Arc::new(Mutex::new(core.view().clone()));
@@ -326,6 +328,7 @@ impl Engine {
             films: seat,
             videos: video_seat,
             sight,
+            place,
             pictures: cancel,
             makers: stop,
             thread: Mutex::new(Some(thread)),
@@ -393,6 +396,17 @@ impl Engine {
     pub fn keep_sight(&self, sight: Sight) {
         // As in `send`.
         let _ = self.0.inbox.send(Message::Sight(sight));
+    }
+
+    /// Where the last window was, as this engine began. `None` if nobody said so.
+    pub fn place(&self) -> Option<Place> {
+        self.0.place
+    }
+
+    /// Keeps where the window is now, for the next start.
+    pub fn keep_place(&self, place: Place) {
+        // As in `send`.
+        let _ = self.0.inbox.send(Message::Place(place));
     }
 
     /// Finds pictures.

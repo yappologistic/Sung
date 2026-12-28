@@ -8,7 +8,7 @@ use sung_assets::{FONT, FONT_FAMILY};
 use sung_desktop::Wish;
 use sung_theme::metrics;
 
-use crate::{App, Engine, keeping, keys, mini, view};
+use crate::{App, Engine, keeping, keys, mini, placing, view};
 
 /// The window's title.
 pub const TITLE: &str = "Sung";
@@ -74,6 +74,7 @@ pub fn run(engine: Box<dyn Engine>, bell: Bell) {
 pub fn window(app: App) -> rune::App<App> {
     #[cfg(target_os = "macos")]
     let keys = Arc::clone(&app.now.settings.desk.keys);
+    let last = app.engine.place();
     let (desk, bell) = (app.mini.desk.clone(), app.bell().clone());
     // For every window there is, or the mini player would be a stranger to the desktop.
     rune::set_app_id(ID);
@@ -97,6 +98,7 @@ pub fn window(app: App) -> rune::App<App> {
         .compositor(GlassCompositor::new(App::glass));
     #[cfg(target_os = "macos")]
     let window = as_on_a_mac(window, &keys);
+    let window = placing::placed(window, last);
     desk.hang(window.handle());
     let _ = bell.window.set(window.handle());
     window
@@ -142,9 +144,6 @@ pub fn mini_window(app: App) -> rune::App<App> {
     .compositor(GlassCompositor::new(App::mini_glass))
 }
 
-/// The size of the window the first time.
-const SIZE: (f32, f32) = (1200.0, 800.0);
-
 /// The window's description, for tests that run it without drawing.
 pub fn spec() -> AppSpec<App> {
     AppSpec {
@@ -154,7 +153,7 @@ pub fn spec() -> AppSpec<App> {
         on_key: Some(on_key),
         fonts: &[FONT],
         families: (FONT_FAMILY, "ui-monospace"),
-        ..AppSpec::without_init(TITLE, SIZE, view::view)
+        ..AppSpec::without_init(TITLE, placing::size(), view::view)
     }
 }
 

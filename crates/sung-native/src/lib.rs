@@ -12,6 +12,8 @@ mod macos;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod media;
 #[cfg(any(windows, target_os = "macos"))]
+pub mod screen;
+#[cfg(any(windows, target_os = "macos"))]
 pub mod sound;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod usage;

@@ -65,6 +65,7 @@ mod overlays;
 mod pages;
 mod parts;
 mod picking;
+mod placing;
 mod player;
 mod playing;
 mod podcasts;
@@ -131,7 +132,7 @@ pub use ready::Scripts;
 #[cfg(target_os = "linux")]
 pub use shaders::{Drawing, for_the_driver};
 pub use sung_desktop::Board;
-pub use sung_state::Sight;
+pub use sung_state::{Place, Sight};
 #[cfg(target_os = "linux")]
 pub use waking::read_ahead;
 pub use window::{Bell, ID, TITLE, mini_window, run, spec, window};

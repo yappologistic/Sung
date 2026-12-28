@@ -114,7 +114,7 @@ fn a_page_that_was_kept_to_be_quick_may_be_unreadable() {
     let home = tempfile::tempdir().unwrap();
     drop(open(home.path()));
     let path = home.path().join("data/library.db");
-    for name in ["home", "sight", "explored"] {
+    for name in ["home", "sight", "place", "explored"] {
         for value in ["'no'", "x'ff'"] {
             let database = Connection::open(&path).unwrap();
             let put = format!("INSERT OR REPLACE INTO note VALUES ('{name}', {value})");
@@ -123,7 +123,7 @@ fn a_page_that_was_kept_to_be_quick_may_be_unreadable() {
     }
     let (store, saved, _inbox) = open(home.path());
     assert_eq!(saved.trouble, Vec::<String>::new());
-    assert_eq!((saved.home, saved.sight), (None, None));
+    assert_eq!((saved.home, saved.sight, saved.place), (None, None, None));
     assert_eq!(store.explored().unwrap(), SavedExplored::default());
 }
 

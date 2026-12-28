@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 use sung_model::{
     CollectionId, CollectionKind, Crop, Edit, Origin, PageBody, Queue, QueueItem, Repeat, TrackId,
 };
-use sung_store::{Event, Loudness, Play, SavedPlayer, Sight};
+use sung_store::{Event, Loudness, Place, Play, SavedPlayer, Sight};
 
 use crate::{next, next_library, open, song, titles};
 
@@ -469,4 +469,28 @@ fn the_last_window_is_known_at_the_next_start() {
         before = None;
     }
     assert_eq!(open(home.path()).1.sight, None);
+}
+
+/// So does where it was, also on a screen left of the first one.
+#[test]
+fn the_window_opens_where_the_last_one_was() {
+    let home = tempfile::tempdir().unwrap();
+    let place = Place {
+        at: (-1700, 40),
+        size: (1500, 1000),
+        scale: 1.25,
+        is_maximized: true,
+    };
+    let (store, saved, _inbox) = open(home.path());
+    assert_eq!(saved.place, None);
+    store.save_place(place);
+    drop(store);
+    let (store, saved, _inbox) = open(home.path());
+    assert_eq!(saved.place, Some(place));
+    store.save_place(Place {
+        size: (0, 1000),
+        ..place
+    });
+    drop(store);
+    assert_eq!(open(home.path()).1.place, None);
 }

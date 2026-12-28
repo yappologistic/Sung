@@ -102,7 +102,7 @@ See 00-terminal 4
 
 Start-Process $Program -RedirectStandardError "$Out\stderr.txt"
 See 01-first-start 6
-Press 'Add'
+Press 'Add music folders'
 Start-Sleep 3
 Keys ($Songs -replace '([+^%~(){}\[\]])', '{$1}')
 See 02-folder-dialog

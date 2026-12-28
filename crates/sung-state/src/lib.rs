@@ -62,4 +62,4 @@ pub use stages::show_stages;
 pub use sung_audio::{Curve, PITCHES, Speakers, Tape};
 pub use sung_covers::Places;
 pub use sung_process::begin_again;
-pub use sung_store::{Sight, Way, proxy};
+pub use sung_store::{Place, Sight, Way, proxy};

@@ -19,7 +19,7 @@ use sung_model::{
     Player as PlayerView, Problem, Question, QueueItem, Repeat, Scene, Setting, Settings, Shape,
     Sleep, Snapshot, Source, Sources, StartPage, Status, Track, TrackId, Unwanted,
 };
-use sung_store::{Event, Report, Saved, SavedPlayer, Sight, Store};
+use sung_store::{Event, Place, Report, Saved, SavedPlayer, Sight, Store};
 
 use crate::Artwork;
 use crate::cider::Cider;
@@ -96,6 +96,8 @@ pub(crate) enum Message {
     Listens(listens::Event),
     /// How the window is drawn now, by the interface.
     Sight(Sight),
+    /// Where it is now.
+    Place(Place),
     /// The content of a page.
     Page(u64, pages::Answer),
     /// The song a link led to.
@@ -346,6 +348,7 @@ impl Core {
             Message::Command(command) => self.command(command),
             Message::Store(event) => self.stored(event),
             Message::Sight(sight) => self.store.save_sight(sight),
+            Message::Place(place) => self.store.save_place(place),
             Message::Followed(number, answer) => {
                 if self.follows.arrived(number, answer) {
                     self.keep_follows();

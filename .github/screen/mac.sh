@@ -36,7 +36,7 @@ see 01-first-start 6
 sleep 1
 "$work/hand" tree >"$out/tree.txt"
 
-hand press Add
+hand press "Add music folders"
 sleep 2
 hand key cmd+shift+g
 sleep 1

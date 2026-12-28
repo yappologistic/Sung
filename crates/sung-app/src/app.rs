@@ -543,6 +543,8 @@ pub struct App {
     /// The shelves of Home that keep still. See [`hold_home`](Self::hold_home).
     pub(crate) standing: Vec<Shelf>,
     pub(crate) first: First,
+    /// See [`settle`](Self::settle).
+    pub(crate) place: crate::placing::Owed,
     opened: HashSet<PageRequest>,
     /// What was asked beside pages.
     pub(crate) questioned: HashSet<Question>,
@@ -691,6 +693,7 @@ impl App {
             told: RefCell::default(),
             standing: Vec::new(),
             first: First::default(),
+            place: None,
             opened: HashSet::new(),
             questioned: HashSet::new(),
             listening: Listening::default(),
@@ -820,6 +823,7 @@ impl App {
         changed |= self.follow_inside(clock, INSIDE, tx);
         changed |= self.ready_fonts(clock, tx);
         changed |= self.provide(clock, tx);
+        self.settle(tx);
         self.time_notice(clock, tx);
         self.load_pages();
         self.ask_questions();
