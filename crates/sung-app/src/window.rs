@@ -77,6 +77,9 @@ pub fn window(app: App) -> rune::App<App> {
     let (desk, bell) = (app.mini.desk.clone(), app.bell().clone());
     // For every window there is, or the mini player would be a stranger to the desktop.
     rune::set_app_id(ID);
+    // The one that the build puts into the program, where Explorer finds it too.
+    #[cfg(windows)]
+    rune::set_app_icon_resource(1);
     let window = spec()
         .with_state(app)
         .on_open_url(|app: &mut App, link: &str, tx: &mut Tx| app.visit(link, tx))

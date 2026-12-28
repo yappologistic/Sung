@@ -43,5 +43,9 @@ tempfile.workspace = true
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus.workspace = true
 
+[build-dependencies]
+# Puts the icon and the version into a program for Windows.
+rune-update.workspace = true
+
 [lints]
 workspace = true
