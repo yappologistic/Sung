@@ -32,7 +32,7 @@ use sung_audio::Song;
 use sung_audio::{
     Audio, Change, Device, Error, Event, Lost, Output, Render, Speakers, Stream, Watch,
 };
-use sung_testkit::{alone, assert_no_leak};
+use sung_testkit::{alone, assert_no_leak, family, kill};
 
 #[cfg(target_os = "linux")]
 use self::linux::{EXACT, NAME, Sink, record, wakes};
@@ -86,6 +86,9 @@ struct Recorder(Child);
 
 impl Drop for Recorder {
     fn drop(&mut self) {
+        for program in family(self.0.id()).unwrap_or_default() {
+            kill(program).ok();
+        }
         self.0.kill().ok();
         self.0.wait().ok();
     }
@@ -143,10 +146,11 @@ fn listed(audio: &Audio, inbox: &Receiver<Event>) -> Arc<str> {
         else {
             panic!()
         };
-        if let Some(device) = devices.into_iter().find(is_silent) {
-            return device.id;
+        if let Some(device) = devices.iter().find(|device| is_silent(device)) {
+            return Arc::clone(&device.id);
         }
-        assert!(begin.elapsed() < Duration::from_secs(5), "it is not listed");
+        let late = begin.elapsed() > Duration::from_secs(5);
+        assert!(!late, "it is not among {devices:?}");
         std::thread::sleep(Duration::from_millis(100));
     }
 }
