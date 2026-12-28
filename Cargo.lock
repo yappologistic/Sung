@@ -1999,6 +1999,7 @@ name = "rusty-glass"
 version = "1.0.1"
 dependencies = [
  "rune",
+ "sung-testkit",
 ]
 
 [[package]]

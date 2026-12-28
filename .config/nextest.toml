@@ -27,5 +27,5 @@ slow-timeout = { period = "60s", terminate-after = 15 }
 # What Windows has for that takes ten times as long as what Linux has.
 [[profile.ci.overrides]]
 platform = 'cfg(windows)'
-filter = 'test(/screens::/)'
+filter = 'test(/screens::/) + binary_id(rusty-glass::it)'
 slow-timeout = { period = "60s", terminate-after = 45 }

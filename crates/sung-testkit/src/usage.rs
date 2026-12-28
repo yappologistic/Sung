@@ -127,7 +127,7 @@ fn ours() -> usize {
 
 /// The names of the threads that run now, in order. A pool names its threads alike but for a
 /// number, and those are one name with their count.
-fn threads() -> String {
+pub fn threads() -> String {
     let mut names = BTreeMap::<String, usize>::new();
     for name in system::threads(process::id()).unwrap_or_default() {
         let name = name.trim_end_matches(|c: char| c.is_ascii_digit());
@@ -152,6 +152,17 @@ impl fmt::Display for Usage {
             f,
             "{threads} threads, {files} files, {children} children, {memory} kB"
         )
+    }
+}
+
+/// How many files more there may be after so many rounds than before. The threads that Windows has
+/// in every program open and keep a few things of their own, now and then. One that stays for each
+/// round is far more.
+pub fn strays(rounds: usize) -> usize {
+    if cfg!(windows) {
+        (rounds / 4).min(8)
+    } else {
+        0
     }
 }
 
@@ -193,10 +204,8 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
     if memory.len() > 2 {
         let _ = writeln!(io::stderr(), "memory took long to settle: {memory:?} kB");
     }
-    // The threads that Windows has in every program open and keep a few things of their own, now and
-    // then. One that stays for each round is far more.
     let files = if cfg!(windows) {
-        first.files + (rounds / 4).min(8)
+        first.files + strays(rounds)
     } else {
         warm.files
     };

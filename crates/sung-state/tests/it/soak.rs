@@ -8,7 +8,7 @@ use sung_model::{
     Command, Edit, Link, Loadable, NoticeKind, PageBody, PageRequest, Question, Repeat,
     SearchFilter, Snapshot, Source, Span, Status, View,
 };
-use sung_testkit::{Usage, alone};
+use sung_testkit::{Usage, alone, strays};
 
 use crate::music::{PASSWORD, Server, found};
 use crate::rig::{Rig, current, track};
@@ -45,8 +45,9 @@ fn compare(rounds: usize, allowed: usize, mut round: impl FnMut()) {
     }
     // What only runs once at the start may have ended since.
     let now = settled();
-    let more =
-        now.threads > before.threads || now.files > before.files || now.children > before.children;
+    let more = now.threads > before.threads
+        || now.files > before.files + strays(rounds)
+        || now.children > before.children;
     // A stated amount that does not depend on how many rounds there were.
     let grew = now.memory > before.memory + allowed;
     assert!(!more && !grew, "{before}, then {half}, then {now}");
