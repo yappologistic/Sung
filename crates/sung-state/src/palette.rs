@@ -44,7 +44,7 @@ impl Palette {
             QUIET,
             move |changed| {
                 let mut names = names.iter().flatten();
-                names.any(|name| changed.as_os_str() == name)
+                names.any(|name| changed.file_name() == Some(name))
             },
             move || {
                 let _ = inbox.send(Message::Palette);

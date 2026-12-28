@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sung_model::{Command, PageRequest, Quality, Setting, Snapshot, Status};
 
-use crate::rig::{Rig, current, position, texts};
+use crate::rig::{Rig, current, once_let_go, position, texts};
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -19,7 +19,7 @@ fn from_last_time(rig: &mut Rig, id: &'static str) {
     rig.send(Command::Pause);
     rig.until(is_paused_on(id));
     rig.close();
-    fs::remove_dir_all(rig.paths().cache.join("songs")).unwrap();
+    once_let_go(|| fs::remove_dir_all(rig.paths().cache.join("songs")));
     rig.listener.clear();
     rig.open();
     rig.until(is_paused_on(id));
@@ -86,7 +86,7 @@ fn whoever_skips_hears_the_song_at_once() {
         rig.send(Command::Next);
         rig.until_playing("long-2");
         rig.pass(SECOND);
-        fs::remove_dir_all(rig.paths().cache.join("songs")).unwrap();
+        once_let_go(|| fs::remove_dir_all(rig.paths().cache.join("songs")));
         for id in songs {
             rig.send(command.clone());
             rig.until_playing(id);
