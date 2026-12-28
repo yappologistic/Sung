@@ -15,10 +15,15 @@ pub(super) struct Sink(String);
 
 impl Sink {
     pub(super) fn new() -> Self {
+        Self::with_rate(48_000)
+    }
+
+    pub(super) fn with_rate(rate: u32) -> Self {
         let output = Command::new("pactl")
             .args(["load-module", "module-null-sink"])
             .arg(format!("sink_name={NAME}"))
-            .args(["rate=48000", "format=float32le", "channels=2"])
+            .arg(format!("rate={rate}"))
+            .args(["format=float32le", "channels=2"])
             .arg("sink_properties=priority.session=0")
             .output()
             .unwrap();

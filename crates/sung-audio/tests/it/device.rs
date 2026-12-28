@@ -32,6 +32,7 @@ use sung_audio::Song;
 use sung_audio::{
     Audio, Change, Device, Error, Event, Lost, Output, Render, Speakers, Stream, Watch,
 };
+use sung_testkit::{alone, assert_no_leak};
 
 #[cfg(target_os = "linux")]
 use self::linux::{EXACT, NAME, Sink, record, wakes};
@@ -39,7 +40,7 @@ use self::linux::{EXACT, NAME, Sink, record, wakes};
 use self::macos::{EXACT, NAME, Sink, record, wakes};
 #[cfg(windows)]
 use self::windows::{EXACT, NAME, Sink, record, wakes};
-use crate::rig::{over, song, sounding, wave};
+use crate::rig::{noise, over, song, sounding, wave};
 
 /// How long a program that records takes to begin.
 const CONNECTS: Duration = Duration::from_secs(if cfg!(target_os = "linux") { 1 } else { 4 });
@@ -117,14 +118,20 @@ fn wait(inbox: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
     }
 }
 
-/// Whether this process sleeps while nothing plays and nothing changes.
-fn assert_quiet() {
+/// How often this process is woken in a second.
+fn wakes_a_second() -> u64 {
+    const LONG: u64 = 5;
     // To count takes some wakes as well.
     let (before, begin) = (wakes(), wakes());
-    std::thread::sleep(Duration::from_secs(3));
-    let woken = (wakes() - begin).saturating_sub(begin - before);
-    println!("{woken} wakes in three quiet seconds");
-    assert!(woken < 10);
+    std::thread::sleep(Duration::from_secs(LONG));
+    (wakes() - begin).saturating_sub(begin - before) / LONG
+}
+
+/// Whether this process sleeps while nothing plays and nothing changes.
+fn assert_quiet() {
+    let woken = wakes_a_second();
+    println!("{woken} wakes in a quiet second");
+    assert!(woken < 3);
 }
 
 /// The device's id. It shows up a moment after it was made.
@@ -165,8 +172,8 @@ fn heard_in(recording: &Path) -> Vec<f32> {
 }
 
 /// Whether four seconds of the tone were heard without a gap, a jump or a sample that was changed.
-fn assert_whole(heard: &[f32]) {
-    if EXACT {
+fn assert_whole(heard: &[f32], exact: bool) {
+    if exact {
         let wrong = (0..192_000)
             .filter(|frame| heard.get(*frame) != Some(&tone(*frame)))
             .count();
@@ -197,8 +204,34 @@ fn assert_whole(heard: &[f32]) {
 #[test]
 #[ignore = "needs a device that gives back what it is given"]
 fn a_real_device_gets_every_sample_and_may_go_away() {
-    let dir = tempfile::tempdir().unwrap();
     let sink = Sink::new();
+    let (audio, inbox, heard) = through(&sink);
+    assert_whole(&heard, EXACT);
+    // Nothing plays, so nothing wakes.
+    assert_quiet();
+    // The device goes away in the middle of a song, and nothing else may be opened.
+    let dir = tempfile::tempdir().unwrap();
+    let path = wave(dir.path(), "a.wav", (0..96_000).map(tone));
+    audio.load(song(3, &path, Duration::ZERO));
+    audio.play();
+    wait(&inbox, sounding(3));
+    drop(sink);
+    wait(&inbox, |event| matches!(event, Event::NoOutput(_)));
+}
+
+/// On Windows only a person can choose the rate of an output. The test above has whatever it is.
+#[cfg(not(windows))]
+#[test]
+#[ignore = "needs a device that gives back what it is given"]
+fn a_device_with_another_rate_plays_as_long_and_as_high() {
+    let sink = Sink::with_rate(44_100);
+    let (_audio, _inbox, heard) = through(&sink);
+    assert_whole(&heard, false);
+}
+
+/// Plays two songs into the device that join, and returns what it was given.
+fn through(_there: &Sink) -> (Audio, Receiver<Event>, Vec<f32>) {
+    let dir = tempfile::tempdir().unwrap();
     let recording = dir.path().join("recording");
     let recorder = record(&recording);
     let (events, inbox) = channel();
@@ -229,15 +262,7 @@ fn a_real_device_gets_every_sample_and_may_go_away() {
     wait(&inbox, over(2));
     std::thread::sleep(Duration::from_secs(1));
     drop(recorder);
-    assert_whole(&heard_in(&recording));
-    // Nothing plays, so nothing wakes.
-    assert_quiet();
-    // The device goes away in the middle of a song, and nothing else may be opened.
-    audio.load(song(3, &one, Duration::ZERO));
-    audio.play();
-    wait(&inbox, sounding(3));
-    drop(sink);
-    wait(&inbox, |event| matches!(event, Event::NoOutput(_)));
+    (audio, inbox, heard_in(&recording))
 }
 
 /// Without a device of its own, the sound goes where the system has it, and goes on there when that
@@ -258,28 +283,28 @@ fn the_choice_of_the_system_is_followed() {
         ..song(1, &path, Duration::ZERO)
     };
     let sink = Sink::new();
-    let id = listed(&audio, &inbox);
+    // Where there is no other device, this one is the choice.
+    #[cfg(windows)]
+    wait(
+        &inbox,
+        |event| matches!(event, Event::Route(route) if route.system.is_some()),
+    );
     let recording = dir.path().join("recording");
     let recorder = record(&recording);
     std::thread::sleep(CONNECTS);
     #[cfg(target_os = "macos")]
+    let id = listed(&audio, &inbox);
+    // On a Mac it goes through whatever that has first.
+    audio.load(low);
+    audio.play();
+    wait(&inbox, sounding(1));
+    #[cfg(target_os = "macos")]
     {
-        // First through whatever this computer has.
-        audio.load(low);
-        audio.play();
-        wait(&inbox, sounding(1));
         sink.choose();
-    }
-    wait(
-        &inbox,
-        |event| matches!(event, Event::Route(route) if route.system.as_ref() == Some(&id)),
-    );
-    // Where there is no other device, this one is the choice.
-    #[cfg(windows)]
-    {
-        audio.load(low);
-        audio.play();
-        wait(&inbox, sounding(1));
+        wait(
+            &inbox,
+            |event| matches!(event, Event::Route(route) if route.system.as_ref() == Some(&id)),
+        );
     }
     std::thread::sleep(Duration::from_secs(2));
     drop(recorder);
@@ -290,10 +315,58 @@ fn the_choice_of_the_system_is_followed() {
     wait(&inbox, |event| matches!(event, Event::Unplugged));
 }
 
+/// The output asks for sound 23 times a second. Little else is to happen for a song, and no more
+/// than that once the decoder is well ahead.
+#[test]
+#[ignore = "needs a device that gives back what it is given"]
+fn a_song_that_plays_wakes_little_but_the_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = noise(dir.path(), 60);
+    let (events, inbox) = channel();
+    let audio = Audio::start(OnlySilent(Speakers), move |event| {
+        events.send(event).ok();
+    })
+    .unwrap();
+    let _sink = Sink::new();
+    let id = listed(&audio, &inbox);
+    audio.device(Some(id));
+    audio.load(song(1, &path, Duration::ZERO));
+    audio.play();
+    wait(&inbox, sounding(1));
+    std::thread::sleep(Duration::from_secs(5));
+    let woken = wakes_a_second();
+    println!("{woken} wakes in a second of a song");
+    assert!(woken < 80);
+}
+
+#[test]
+#[ignore = "needs a device that gives back what it is given"]
+fn outputs_that_were_closed_leave_nothing() {
+    if !alone() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = wave(dir.path(), "a.wav", (0..96_000).map(tone));
+    let _sink = Sink::new();
+    assert_no_leak(8, 2048, |_| {
+        let (events, inbox) = channel();
+        let audio = Audio::start(OnlySilent(Speakers), move |event| {
+            events.send(event).ok();
+        })
+        .unwrap();
+        audio.device(Some(listed(&audio, &inbox)));
+        audio.load(song(1, &path, Duration::ZERO));
+        audio.play();
+        wait(&inbox, sounding(1));
+    });
+}
+
 /// Every system says so when a device comes or goes, without being asked.
 #[test]
 #[ignore = "needs a device that gives back what it is given"]
 fn real_devices_are_noticed() {
+    // Windows may have it from before.
+    drop(Sink::new());
     let (events, inbox) = channel();
     let audio = Audio::start(OnlySilent(Speakers), move |event| {
         events.send(event).ok();

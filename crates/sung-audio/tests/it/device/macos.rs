@@ -11,8 +11,8 @@ pub(super) const NAME: &str = "sung_test_null";
 /// Whether it gives back every sample as it was.
 pub(super) const EXACT: bool = true;
 
-/// Makes the device, and takes it back once nobody writes to it any more. A line with `default`
-/// makes it the system's choice.
+/// Makes the device with the rate it is given, and takes it back once nobody writes to it any more.
+/// A line makes it the system's choice.
 const DEVICE: &str = r#"
 import CoreAudio
 import Foundation
@@ -25,14 +25,22 @@ let about: [String: Any] = [
 ]
 var device = AudioObjectID(0)
 let made = AudioHardwareCreateAggregateDevice(about as CFDictionary, &device)
+var choice = AudioObjectPropertyAddress(
+    mSelector: kAudioDevicePropertyNominalSampleRate,
+    mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+var rate = Float64(CommandLine.arguments.last!)!
+var size = UInt32(MemoryLayout<Float64>.size)
+AudioObjectSetPropertyData(device, &choice, 0, nil, size, &rate)
+var now = Float64(0)
+while now != rate {
+    usleep(10_000)
+    AudioObjectGetPropertyData(device, &choice, 0, nil, &size, &now)
+}
 print("made \(made)")
-while let line = readLine() {
-    var choice = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-        mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-    let size = UInt32(MemoryLayout<AudioObjectID>.size)
+while readLine() != nil {
+    choice.mSelector = kAudioHardwarePropertyDefaultOutputDevice
     let system = AudioObjectID(kAudioObjectSystemObject)
-    print("\(line) \(AudioObjectSetPropertyData(system, &choice, 0, nil, size, &device))")
+    AudioObjectSetPropertyData(system, &choice, 0, nil, 4, &device)
 }
 AudioHardwareDestroyAggregateDevice(device)
 "#;
@@ -42,8 +50,12 @@ pub(super) struct Sink(Child);
 
 impl Sink {
     pub(super) fn new() -> Self {
+        Self::with_rate(48_000)
+    }
+
+    pub(super) fn with_rate(rate: u32) -> Self {
         let mut child = Command::new("swift")
-            .args(["-e", DEVICE])
+            .args(["-e", DEVICE, &rate.to_string()])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -58,7 +70,7 @@ impl Sink {
 
     /// Has the system choose it.
     pub(super) fn choose(&self) {
-        writeln!(self.0.stdin.as_ref().unwrap(), "default").unwrap();
+        writeln!(self.0.stdin.as_ref().unwrap(), "choose it").unwrap();
     }
 }
 
