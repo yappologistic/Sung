@@ -27,10 +27,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-#[cfg(not(target_os = "linux"))]
-use sung_audio::Song;
 use sung_audio::{
-    Audio, Change, Device, Error, Event, Lost, Output, Render, Speakers, Stream, Watch,
+    Audio, Change, Device, Error, Event, Lost, Output, Render, Song, Speakers, Stream, Watch,
 };
 use sung_testkit::{alone, assert_no_leak, family, kill};
 
@@ -196,8 +194,16 @@ fn assert_whole(heard: &[f32], exact: bool) {
         assert_eq!(wrong, 0);
         return;
     }
-    // The device may have another rate and fewer bits. A tone is still one where every sample
-    // follows from the two before it, and a piece that is missing or silent is where it does not.
+    let (end, jumps) = jumps(heard);
+    assert!(jumps.is_empty(), "{jumps:?}");
+    assert!(end.abs_diff(2 * SONG) < 200, "{end}");
+}
+
+/// How many frames of the tone there are, and the pieces where it does not go on as it should: from
+/// and to which frame, and by how much at most. The device may have another rate and fewer bits. A
+/// tone is still one where every sample follows from the two before it, and a piece that is missing
+/// or silent is where it does not.
+fn jumps(heard: &[f32]) -> (usize, Vec<(usize, usize, f64)>) {
     let bend = 2.0 * (std::f64::consts::TAU / ROUND as f64).cos();
     let end = heard.iter().rposition(|sample| sample.abs() > QUIET);
     let end = end.unwrap() + 1;
@@ -205,14 +211,15 @@ fn assert_whole(heard: &[f32], exact: bool) {
     let off = inside
         .array_windows()
         .map(|[a, b, c]| (f64::from(*a) + f64::from(*c) - bend * f64::from(*b)).abs());
-    let jumps: Vec<_> = (200..).zip(off).filter(|(_, off)| *off > 0.002).collect();
-    println!("{end} frames of the tone, {} jumps", jumps.len());
-    let first = jumps.get(..20).unwrap_or(&jumps);
-    assert!(
-        jumps.is_empty(),
-        "frames and how far off they are: {first:?}"
-    );
-    assert!(end.abs_diff(2 * SONG) < 200, "{end}");
+    let mut pieces: Vec<(usize, usize, f64)> = Vec::new();
+    for (at, off) in (200..).zip(off).filter(|(_, off)| *off > 0.002) {
+        match pieces.last_mut() {
+            Some((_, to, most)) if at - *to < ROUND => (*to, *most) = (at, most.max(off)),
+            _ => pieces.push((at, at, off)),
+        }
+    }
+    println!("{end} frames of the tone, not as it should be at {pieces:?}");
+    (end, pieces)
 }
 
 #[test]
@@ -327,6 +334,162 @@ fn the_choice_of_the_system_is_followed() {
     // Pulled out, which stops the music.
     drop(sink);
     wait(&inbox, |event| matches!(event, Event::Unplugged));
+}
+
+/// The one that was chosen goes while it plays. That is told, for whoever wants the music to pause
+/// then, and the sound is there again once the output is.
+#[test]
+#[ignore = "needs a device that gives back what it is given"]
+fn a_chosen_output_may_be_pulled_out_and_put_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = wave(dir.path(), "a.wav", (0..60 * 48_000).map(tone));
+    let (events, inbox) = channel();
+    let audio = Audio::start(Speakers, move |event| {
+        events.send(event).ok();
+    })
+    .unwrap();
+    let sink = Sink::new();
+    let id = listed(&audio, &inbox);
+    audio.device(Some(Arc::clone(&id)));
+    audio.load(Song {
+        gain: 0.05,
+        ..song(1, &path, Duration::ZERO)
+    });
+    audio.play();
+    wait(&inbox, sounding(1));
+    std::thread::sleep(Duration::from_secs(1));
+    let begin = Instant::now();
+    drop(sink);
+    wait(&inbox, |event| matches!(event, Event::Unplugged));
+    println!("told {:?} after it was pulled out", begin.elapsed());
+    audio.pause();
+
+    let _sink = Sink::new();
+    assert_eq!(listed(&audio, &inbox), id);
+    let recording = dir.path().join("recording");
+    let recorder = record(&recording);
+    std::thread::sleep(CONNECTS);
+    audio.play();
+    std::thread::sleep(Duration::from_secs(3));
+    drop(recorder);
+    let heard = heard_in(&recording);
+    assert!(heard.len() > 48_000, "{} frames came there", heard.len());
+}
+
+/// Speakers of which one is asked for that nobody has.
+struct Nobodys(Speakers);
+
+impl Output for Nobodys {
+    fn devices(&mut self) -> Vec<Device> {
+        self.0.devices()
+    }
+
+    fn watch(&mut self, changed: Box<dyn Fn(Change) + Send>) -> Option<Watch> {
+        self.0.watch(changed)
+    }
+
+    fn open(
+        &mut self,
+        _: Option<&str>,
+        render: Render,
+        lost: Lost,
+    ) -> Result<Box<dyn Stream>, Error> {
+        self.0.open(Some("nobody's"), render, lost)
+    }
+}
+
+#[test]
+#[ignore = "needs a device that gives back what it is given"]
+fn an_output_that_is_not_there_is_named_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = wave(dir.path(), "a.wav", (0..48_000).map(tone));
+    let _sink = Sink::new();
+    let (events, inbox) = channel();
+    let audio = Audio::start(Nobodys(Speakers), move |event| {
+        events.send(event).ok();
+    })
+    .unwrap();
+    listed(&audio, &inbox);
+    audio.load(song(1, &path, Duration::ZERO));
+    audio.play();
+    let Event::NoOutput(error) = wait(&inbox, |event| matches!(event, Event::NoOutput(_))) else {
+        panic!()
+    };
+    assert_eq!(
+        error,
+        Error::Output("the chosen device is not there".to_owned())
+    );
+}
+
+/// Each time the output asks for more, some of what it had is left. If that were not so there would
+/// be a gap, whatever the device makes of it.
+#[cfg(not(target_os = "linux"))]
+#[test]
+#[ignore = "needs a device that gives back what it is given"]
+fn an_output_never_runs_dry() {
+    never_runs_dry(&Sink::new());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs a device that gives back what it is given"]
+fn an_output_with_another_rate_never_runs_dry() {
+    never_runs_dry(&Sink::with_rate(44_100));
+}
+
+#[cfg(not(target_os = "linux"))]
+fn never_runs_dry(_there: &Sink) {
+    use sung_native::sound;
+
+    let is_ours = |output: &sound::Output| output.name.contains(NAME);
+    let begin = Instant::now();
+    let output = loop {
+        if let Some(output) = sound::outputs().unwrap().into_iter().find(is_ours) {
+            break output;
+        }
+        assert!(begin.elapsed() < Duration::from_secs(5), "it is not listed");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let recording = dir.path().join("recording");
+    let recorder = record(&recording);
+    std::thread::sleep(CONNECTS);
+    let (tell, told) = channel();
+    let mut done = 0;
+    let render = move |out: &mut [f32], delay| {
+        for frame in out.as_chunks_mut::<2>().0 {
+            *frame = [tone(done); 2];
+            done += 1;
+        }
+        tell.send((Instant::now(), done, delay)).ok();
+    };
+    let stream = sound::Stream::open(Some(&output.id), 48_000, render, || {}).unwrap();
+    stream.play().unwrap();
+    std::thread::sleep(Duration::from_secs(40));
+    stream.pause();
+    drop(stream);
+    drop(recorder);
+    let asked: Vec<_> = told.iter().collect();
+    // The first finds an empty buffer, so its delay is that of the device alone.
+    let (_, _, empty) = asked[0];
+    let left = asked[1..]
+        .iter()
+        .map(|(_, _, delay)| delay.saturating_sub(empty));
+    let least = left.min().unwrap();
+    let waits = asked.windows(2).map(|two| two[1].0 - two[0].0);
+    println!(
+        "{} pieces, {least:?} left at least, {empty:?} for the device",
+        asked.len()
+    );
+    println!("the longest wait was {:?}", waits.max().unwrap());
+    let heard = heard_in(&recording);
+    println!(
+        "{} frames were given and {} recorded",
+        asked[asked.len() - 1].1,
+        heard.len()
+    );
+    jumps(&heard);
+    assert!(least > Duration::from_millis(5), "{least:?}");
 }
 
 /// The output asks for sound 23 times a second. Little else is to happen for a song, and no more
