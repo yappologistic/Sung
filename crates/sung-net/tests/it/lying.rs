@@ -9,7 +9,7 @@ use std::time::Duration;
 use sung_net::{Cancel, Client, Download, Error, Limits, Method, Question};
 
 use crate::client::{body, fetch};
-use crate::server::{Request, part, serve, status, whole};
+use crate::server::{Request, part, read, serve, status, whole};
 
 const LIMITS: Limits = Limits {
     bytes: 1000,
@@ -133,6 +133,7 @@ fn a_program_on_this_computer_is_not_asked_through_a_proxy() {
     let (proxy, asked) = serve(|_, request, stream| {
         if request.line.starts_with("CONNECT") {
             stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").ok();
+            read(stream);
         }
         whole(stream, b"proxy");
     });

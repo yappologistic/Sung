@@ -56,7 +56,7 @@ pub(crate) fn serve(
     (url, requests)
 }
 
-fn read(stream: &TcpStream) -> Request {
+pub(crate) fn read(stream: &TcpStream) -> Request {
     let mut reader = BufReader::new(stream);
     let mut lines = (&mut reader).lines().map(Result::unwrap);
     let line = lines.next().unwrap_or_default();

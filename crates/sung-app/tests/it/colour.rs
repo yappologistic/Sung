@@ -76,7 +76,13 @@ fn the_colour_goes_where_it_belongs() {
         assert!(chosen[0] != play && chosen[1] != switch, "{chosen:?}");
         assert_eq!(chosen[2], page);
     }
-    assert_eq!(looks(Colour::Desktop, None), [play, switch, page]);
+    // Windows and macOS always have one.
+    let without = looks(Colour::Desktop, None);
+    assert_eq!(
+        without == [play, switch, page],
+        cfg!(target_os = "linux"),
+        "{without:?}"
+    );
 }
 
 /// The colour of the person's own that was asked for.
