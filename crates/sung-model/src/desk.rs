@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{Chord, Keys, Shortcut};
 
 /// These choices together. One field of [`Settings`](crate::Settings).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -36,6 +36,25 @@ pub struct Desk {
     /// was meant to be one, and to go straight would tell this network what it was to be kept from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy: Option<Arc<str>>,
+}
+
+/// On a Mac a closed window ends no program, least of all one that plays.
+const GOES_ON: bool = cfg!(target_os = "macos");
+
+impl Default for Desk {
+    fn default() -> Self {
+        Self {
+            keys: Arc::default(),
+            background: GOES_ON,
+            ask_closing: false,
+            awake: false,
+            save_power: false,
+            stars: false,
+            mark_explicit: false,
+            bare_export: false,
+            proxy: None,
+        }
+    }
 }
 
 /// The longest address of a proxy that is taken.

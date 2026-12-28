@@ -15,6 +15,8 @@ mod app;
 mod arranging;
 mod asking;
 mod background;
+#[cfg(target_os = "macos")]
+mod bar;
 mod carrying;
 mod choosing;
 mod colour;

@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
-use rune::{Key, Mods};
+use rune::Key;
 use sung_model::{
     Command, DeskChoice, Question, Setting, Settings, Shape, Shaping, SongEdit, Status, Tone,
 };
 use sung_testkit::State;
 
-use crate::rig::{NARROW, Rig, TALL, WIDE};
+use crate::rig::{CTRL_SHIFT, NARROW, Rig, TALL, WIDE};
 
 /// What was asked about the sound, which the engine then does.
 fn obey(rig: &mut Rig) -> Vec<Shape> {
@@ -390,11 +390,7 @@ fn the_page_opens_from_settings_and_from_the_volume() {
     assert!(rig.has("tone 0"));
     // By a word that is on it and not on Settings.
     let mut rig = Rig::new(State::Playing, WIDE);
-    let both = Mods {
-        ctrl: true,
-        shift: true,
-        ..Mods::default()
-    };
+    let both = CTRL_SHIFT;
     rig.chord(Key::Command('p'), both);
     rig.wait(0.5);
     rig.typed("headphones like");

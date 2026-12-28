@@ -1,10 +1,10 @@
 //! The settings page: what a person changes there and what follows from it.
 
-use rune::{Key, Mods};
+use rune::Key;
 use sung_model::{Clearing, Command, DeskChoice, Find, Question, Setting, Settings, Shape, Staged};
 use sung_testkit::State;
 
-use crate::rig::{NARROW, Rig, Screen, TALL, WIDE};
+use crate::rig::{CTRL_SHIFT, NARROW, Rig, Screen, TALL, WIDE};
 
 /// The value shown beside a slider: the words that begin at its right end.
 fn shown(rig: &mut Rig, slider: &str) -> String {
@@ -321,11 +321,7 @@ fn quick_actions_lead_to_every_setting_with_a_server() {
 }
 
 fn actions_lead_to_settings(state: State) {
-    let shift = Mods {
-        ctrl: true,
-        shift: true,
-        ..Mods::default()
-    };
+    let shift = CTRL_SHIFT;
     let mut rig = Rig::new(state, TALL);
     rig.ctrl(Key::Command(','));
     rig.wait(0.8);

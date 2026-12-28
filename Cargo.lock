@@ -1383,6 +1383,8 @@ dependencies = [
  "rune-gpu",
  "rune-image",
  "rune-json",
+ "rune-media-av",
+ "rune-media-surface",
  "rune-motion",
  "rune-objc",
  "rune-paint",

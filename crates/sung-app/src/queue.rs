@@ -20,6 +20,7 @@ use crate::choosing::Of;
 use crate::handing::{self, Over, receives};
 use crate::headed::{Entry, Headed, head};
 use crate::jumping;
+use crate::keys::takes_out;
 use crate::parts::{Room, cover, grip, mark, more_for};
 use crate::words;
 
@@ -390,7 +391,7 @@ impl App {
             return true;
         }
         let down = match (&key.key, key.mods.alt) {
-            (Key::Delete, false) => {
+            (key, false) if takes_out(key) => {
                 self.send(Command::RemoveItem(row));
                 return true;
             }

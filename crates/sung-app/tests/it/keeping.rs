@@ -6,7 +6,7 @@ use rune::Key;
 use sung_model::{Command, DeskChoice, Setting};
 use sung_testkit::State;
 
-use crate::rig::{FRAME, NARROW, Rig, TALL, WIDE};
+use crate::rig::{FRAME, MINI_KEYS, NARROW, Rig, TALL, WIDE};
 
 fn choose(rig: &mut Rig, choices: &[DeskChoice]) {
     rig.engine.change(|now| {
@@ -27,13 +27,16 @@ fn closes(rig: &mut Rig) -> bool {
 
 #[test]
 fn it_goes_on_only_when_that_was_chosen_and_music_plays() {
+    // On a Mac a closed window ends no program.
+    let is_mac = cfg!(target_os = "macos");
     for (state, goes_on) in [
         (State::Playing, true),
         (State::Buffering, true),
-        (State::Paused, false),
-        (State::Empty, false),
+        (State::Paused, is_mac),
+        (State::Empty, is_mac),
     ] {
         let mut rig = Rig::new(state, WIDE);
+        choose(&mut rig, &[DeskChoice::Background(false)]);
         assert!(closes(&mut rig) && !rig.runtime().state.stays());
         choose(&mut rig, &[DeskChoice::Background(true)]);
         assert!(closes(&mut rig), "{state:?}");
@@ -87,6 +90,9 @@ fn both_are_chosen_in_settings() {
         ),
     ] {
         let key = format!("set {title}");
+        if choice == DeskChoice::Background(true) {
+            choose(&mut rig, &[DeskChoice::Background(false)]);
+        }
         assert_eq!(rig.is_on(&key), Some(false));
         rig.asked();
         rig.click(&key);
@@ -229,7 +235,7 @@ fn a_window_that_was_hidden_is_drawn_with_room_for_what_stayed_behind() {
     rig.runtime().frame(FRAME);
     assert!(!rig.has("returned"));
 
-    rig.ctrl(Key::Command('m'));
+    rig.chord(Key::Command('m'), MINI_KEYS);
     rig.runtime().state.rested();
     rig.runtime().invalidate();
     let mut most = 0;

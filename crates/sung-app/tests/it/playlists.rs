@@ -11,7 +11,7 @@ use sung_testkit::State;
 
 use crate::arranging::titles;
 use crate::density::compact;
-use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
+use crate::rig::{CTRL, FRAME, NARROW, Rig, Screen, WIDE};
 
 /// The rows of songs and where they are, from the top.
 fn rows(rig: &mut Rig) -> Vec<(String, [f32; 4])> {
@@ -246,12 +246,8 @@ fn chosen_songs_are_carried_together() {
     let mut rig = Rig::named("playlist", WIDE);
     let before = rows(&mut rig);
     let high = before[1].1[1] - before[0].1[1];
-    let ctrl = Mods {
-        ctrl: true,
-        ..Mods::default()
-    };
-    rig.click_with(&before[1].0, ctrl);
-    rig.click_with(&before[3].0, ctrl);
+    rig.click_with(&before[1].0, CTRL);
+    rig.click_with(&before[3].0, CTRL);
     rig.wait(0.5);
     rig.asked();
     let (x, y) = hold(&mut rig, &before[1].0, 4.0 * high);

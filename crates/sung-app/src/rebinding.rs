@@ -11,6 +11,7 @@ use sung_ui::{Button, Look, dialog, heading, line, paragraph, ring, scrolls};
 
 use crate::App;
 use crate::app::Overlay;
+use crate::keys::{named, with_ctrl, with_super};
 use crate::settings::{Entry, entry};
 
 /// What the page remembers.
@@ -41,6 +42,13 @@ enum Told {
     Taken(Chord, Shortcut),
 }
 
+/// Cmd with Space opens the search of a Mac.
+const CHOOSES: &str = if cfg!(target_os = "macos") {
+    "Shift+Space, Shift+Up, Down"
+} else {
+    "Ctrl+Space, Shift+Up, Down"
+};
+
 /// What always means the same, because it belongs to a list or is a row of keys.
 const FIXED: [(&str, &str); 10] = [
     ("Go to a tenth of the song", "0 to 9"),
@@ -48,7 +56,7 @@ const FIXED: [(&str, &str); 10] = [
     ("Go through the records, play one", "Left, Right, Enter"),
     ("Go to a title in a list", "Its first letters"),
     ("Look inside an album or a playlist", "Space"),
-    ("Choose songs", "Ctrl+Space, Shift+Up, Down"),
+    ("Choose songs", CHOOSES),
     ("Move a song", "Alt+Up, Alt+Down"),
     ("Add to queue", "Ctrl+Enter"),
     ("Play next", "Shift+Enter"),
@@ -62,25 +70,26 @@ const HEADS: [(Shortcut, &str); 3] = [
     (Shortcut::ChooseAll, "Everything else"),
 ];
 
-/// The chord somebody pressed. `None` for a key that has no name here or is held with Super.
+/// The chord somebody pressed. `None` for a key that has no name here or is held with a key of the system.
 pub(crate) fn chord_of(event: &KeyEvent) -> Option<Chord> {
     let mods = event.mods;
-    if mods.logo {
+    if with_super(mods) {
         return None;
     }
     let only = |text: &str| {
         let mut letters = text.chars();
         letters.next().filter(|_| letters.next().is_none())
     };
+    let held = with_ctrl(mods);
     let (ctrl, key) = match &event.key {
         Key::Command(letter) => (true, Press::Sign(*letter)),
         // An input method may hand on several letters at once, which are a word and not a key.
-        Key::Text(text) => (mods.ctrl, Press::Sign(only(text)?)),
-        Key::Left => (mods.ctrl, Press::Left),
-        Key::Right => (mods.ctrl, Press::Right),
-        Key::Up => (mods.ctrl, Press::Up),
-        Key::Down => (mods.ctrl, Press::Down),
-        Key::Function(number) => (mods.ctrl, Press::Function(*number)),
+        Key::Text(text) => (held, Press::Sign(only(text)?)),
+        Key::Left => (held, Press::Left),
+        Key::Right => (held, Press::Right),
+        Key::Up => (held, Press::Up),
+        Key::Down => (held, Press::Down),
+        Key::Function(number) => (held, Press::Function(*number)),
         _ => return None,
     };
     Chord::new(ctrl, mods.shift, mods.alt, key)
@@ -110,7 +119,7 @@ pub(crate) fn capture(app: &mut App, event: &KeyEvent, _: &mut Tx) -> bool {
     }
     let shortcut = listening.shortcut;
     let Some(chord) = chord_of(event) else {
-        listening.told = if event.mods.logo {
+        listening.told = if with_super(event.mods) {
             Told::Refused(Refusal::Desktop)
         } else {
             Told::Unknown
@@ -446,7 +455,7 @@ pub(crate) fn draw(app: &App, page: &Rebinding) -> El {
         list.push(row_of(app, t, page, *shortcut));
     }
     list.push(head("Always the same"));
-    list.extend(FIXED.map(|(title, keys)| fixed(t, title, keys)));
+    list.extend(FIXED.map(|(title, keys)| fixed(t, title, &named(keys))));
     let list = col()
         .key("key list")
         .mx(-space::S)

@@ -47,6 +47,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958
     # What covers come as.
     "bmp", "gif", "icc", "ico", "jpeg", "png", "webp",
     "accessibility", "dbus", "desktop-shell", "x11",
+    # What a Mac draws with. They change nothing elsewhere.
+    "metal-backend", "metal-wgsl-compiler",
 ] }
 rune-fs-watch = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 

@@ -65,6 +65,15 @@ impl Desk {
         }
     }
 
+    /// Tells the keys in the menu bar.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn name_keys(&self, keys: &sung_model::Keys) {
+        if let Some(handle) = self.large.get() {
+            // It only refuses two items with one name, and those are written in `bar`.
+            let _ = handle.set_menu(crate::bar::items(keys));
+        }
+    }
+
     /// Whether a small window is there yet, while [`Mini::open`] says that none is wanted. Rune
     /// opens no second one beside it and tells nobody, which would leave no window at all.
     fn is_leaving(&self) -> bool {

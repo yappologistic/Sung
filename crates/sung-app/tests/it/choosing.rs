@@ -7,14 +7,7 @@ use sung_model::{Command, Edit};
 use sung_testkit::State;
 
 use crate::playlists;
-use crate::rig::{NARROW, Rig, Screen, WIDE};
-
-fn ctrl() -> Mods {
-    Mods {
-        ctrl: true,
-        ..Mods::default()
-    }
-}
+use crate::rig::{CTRL, NARROW, Rig, Screen, WIDE};
 
 fn shift() -> Mods {
     Mods {
@@ -52,7 +45,7 @@ fn clicks_with_keys_choose_and_do_not_play() {
     let mut rig = Rig::named("songs", WIDE);
     let rows = songs(&mut rig);
     rig.asked();
-    rig.click_with(&rows[1], ctrl());
+    rig.click_with(&rows[1], CTRL);
     rig.wait(0.3);
     assert_eq!(count(&mut rig).as_deref(), Some("1 song"));
     rig.click_with(&rows[4], shift());
@@ -84,7 +77,7 @@ fn the_bar_does_it_with_all_of_them_in_order() {
         let rows = songs(&mut rig);
         // Chosen from the bottom up, and done from the top down.
         for i in [3, 0, 2] {
-            rig.click_with(&rows[i], ctrl());
+            rig.click_with(&rows[i], CTRL);
         }
         rig.wait(0.3);
         rig.asked();
@@ -106,8 +99,8 @@ fn the_bar_does_it_with_all_of_them_in_order() {
 fn songs_leave_a_playlist_together_by_their_place() {
     let mut rig = Rig::named("playlist", WIDE);
     let rows = songs(&mut rig);
-    rig.click_with(&rows[0], ctrl());
-    rig.click_with(&rows[2], ctrl());
+    rig.click_with(&rows[0], CTRL);
+    rig.click_with(&rows[2], CTRL);
     rig.wait(0.3);
     rig.asked();
     rig.click("chosen remove");
@@ -120,7 +113,7 @@ fn songs_leave_a_playlist_together_by_their_place() {
     // An album is what it is.
     let mut rig = Rig::named("album", WIDE);
     let rows = songs(&mut rig);
-    rig.click_with(&rows[0], ctrl());
+    rig.click_with(&rows[0], CTRL);
     rig.wait(0.3);
     assert!(rig.has("chosen next") && !rig.has("chosen remove"));
 }
@@ -141,7 +134,7 @@ fn rows_of_the_queue_go_next_together() {
     // One before the song that plays, which counts no longer once it is taken out.
     let chosen = [keys[1], keys[5], keys[7]];
     for key in chosen {
-        rig.click_with(&format!("queue {key}"), ctrl());
+        rig.click_with(&format!("queue {key}"), CTRL);
     }
     rig.wait(0.3);
     rig.asked();
@@ -156,7 +149,7 @@ fn the_keyboard_chooses_too() {
     let mut rig = Rig::named("queue", WIDE);
     rig.hold("queue 3");
     let space = || Key::Text(" ".into());
-    rig.chord(space(), ctrl());
+    rig.chord(space(), CTRL);
     rig.key(Key::Down);
     rig.key(Key::Down);
     rig.chord(space(), shift());
@@ -170,7 +163,7 @@ fn the_keyboard_chooses_too() {
     assert_eq!(rig.asked(), [Command::RemoveItems(vec![3, 4])]);
 
     let all = rig.engine.now().queue.items.len();
-    rig.chord(Key::Command('a'), ctrl());
+    rig.chord(Key::Command('a'), CTRL);
     rig.wait(0.3);
     assert_eq!(count(&mut rig), Some(format!("{all} songs")));
     // Escape lets them go before it closes the pane.
@@ -215,8 +208,8 @@ fn a_choice_goes_along_with_its_songs() {
     for change in ["one above", "two less", "turned round"] {
         let mut rig = Rig::named("songs", WIDE);
         let rows = songs(&mut rig);
-        rig.click_with(&rows[2], ctrl());
-        rig.click_with(&rows[4], ctrl());
+        rig.click_with(&rows[2], CTRL);
+        rig.click_with(&rows[4], CTRL);
         rig.engine.change(|now| {
             let mut library = (*now.library).clone();
             let mut liked = library.liked.to_vec();
@@ -249,8 +242,8 @@ fn a_choice_goes_along_with_its_songs() {
 fn shift_counts_from_the_song_and_not_from_its_place() {
     let mut rig = Rig::named("songs", WIDE);
     let rows = songs(&mut rig);
-    rig.click_with(&rows[1], ctrl());
-    rig.click_with(&rows[3], ctrl());
+    rig.click_with(&rows[1], CTRL);
+    rig.click_with(&rows[3], CTRL);
     rig.engine.change(|now| {
         let mut library = (*now.library).clone();
         library.liked = library.liked[2..].to_vec().into();
@@ -267,8 +260,8 @@ fn shift_counts_from_the_song_and_not_from_its_place() {
 fn a_choice_goes_with_its_list() {
     let mut rig = Rig::named("songs", WIDE);
     let rows = songs(&mut rig);
-    rig.click_with(&rows[0], ctrl());
-    rig.click_with(&rows[1], ctrl());
+    rig.click_with(&rows[0], CTRL);
+    rig.click_with(&rows[1], CTRL);
     rig.engine.change(|now| {
         let mut library = (*now.library).clone();
         library.liked = library.liked.iter().take(1).cloned().collect();
@@ -281,7 +274,7 @@ fn a_choice_goes_with_its_list() {
     assert_eq!(count(&mut rig), None);
 
     let mut rig = Rig::named("queue", WIDE);
-    rig.click_with("queue 3", ctrl());
+    rig.click_with("queue 3", CTRL);
     rig.wait(0.3);
     rig.click("close side");
     rig.wait(0.4);
@@ -294,7 +287,7 @@ fn the_bar_has_a_place_of_its_own() {
     for screen in [WIDE, NARROW, Screen::new(360.0, 640.0)] {
         let mut rig = Rig::named("songs", screen);
         let rows = songs(&mut rig);
-        rig.click_with(&rows[0], ctrl());
+        rig.click_with(&rows[0], CTRL);
         rig.engine
             .change(|now| now.notices = sung_testkit::snapshot(State::Undo).notices);
         rig.wait(0.8);
@@ -317,7 +310,7 @@ fn the_bar_has_a_place_of_its_own() {
 fn what_was_chosen_in_the_queue_goes_with_its_pane() {
     for percent in [None, Some(150)] {
         let mut rig = Rig::named("queue", WIDE);
-        rig.click_with("queue 3", ctrl());
+        rig.click_with("queue 3", CTRL);
         rig.rest(0.3);
         assert_eq!(count(&mut rig).as_deref(), Some("1 song"));
         match percent {
@@ -368,8 +361,8 @@ fn a_row_that_leaves_the_queue_leaves_the_choice() {
     let queue = Arc::clone(&rig.engine.now().queue);
     let current = queue.current.unwrap();
     let [first, second] = [1, 2].map(|after| queue.items[current + after].key);
-    rig.click_with(&format!("queue {first}"), ctrl());
-    rig.click_with(&format!("queue {second}"), ctrl());
+    rig.click_with(&format!("queue {first}"), CTRL);
+    rig.click_with(&format!("queue {second}"), CTRL);
     rig.engine.change(|now| {
         let mut queue = (*now.queue).clone();
         let rows = queue.items.iter().filter(|item| item.key != first);
@@ -396,7 +389,7 @@ fn the_second_of_two_that_are_the_same_stays_the_second() {
     playlists::change(&rig, tracks.clone().into());
     rig.wait(0.5);
     let rows = songs(&mut rig);
-    rig.click_with(&rows[3], ctrl());
+    rig.click_with(&rows[3], CTRL);
     tracks.remove(0);
     playlists::change(&rig, tracks.into());
     rig.wait(0.5);

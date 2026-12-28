@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use rune::{Key, Mods};
+use rune::Key;
 use sung_testkit::State;
 
-use crate::rig::{FRAME, Rig, WIDE};
+use crate::rig::{CTRL_SHIFT, FRAME, Rig, WIDE};
 use crate::scenes::Scene;
 
 const PLAIN: Scene = Scene {
@@ -533,11 +533,7 @@ fn tiles_that_get_other_columns_do_not_cross() {
 /// A pane that waits for a wider window is not told as open, and is in nobody's way.
 #[test]
 fn a_pane_without_room_counts_as_closed_until_it_is_back() {
-    let shift = Mods {
-        ctrl: true,
-        shift: true,
-        ..Mods::NONE
-    };
+    let shift = CTRL_SHIFT;
     for (scene, button, pane, face) in [
         ("queue", "bar queue", "side Queue", "page face queue"),
         ("lyrics", "bar lyrics", "side Lyrics", "page face lyrics"),

@@ -13,6 +13,7 @@ use sung_ui::{Button, Item, Look};
 
 use crate::App;
 use crate::app::{At, Overlay};
+use crate::keys::named;
 use crate::overlays::Act;
 use crate::settings::{Entry, entry};
 
@@ -251,10 +252,11 @@ pub(crate) fn actions() -> [(Item, Act); 3] {
     let larger = Item::new("act larger", &sung_assets::PLUS, "Larger interface");
     let smaller = Item::new("act smaller", &sung_assets::MINUS, "Smaller interface");
     [
-        (larger.now("Ctrl+Plus"), Act::Resize(true)),
-        (smaller.now("Ctrl+Minus"), Act::Resize(false)),
+        (larger.now(named("Ctrl+Plus")), Act::Resize(true)),
+        (smaller.now(named("Ctrl+Minus")), Act::Resize(false)),
         (
-            Item::new("act usual size", &sung_assets::UNDO, "Usual interface size").now("Ctrl+0"),
+            Item::new("act usual size", &sung_assets::UNDO, "Usual interface size")
+                .now(named("Ctrl+0")),
             usual,
         ),
     ]

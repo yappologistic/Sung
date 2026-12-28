@@ -1,19 +1,13 @@
 //! Quick actions, by the keyboard and by the pointer.
 
-use rune::{Key, Mods};
+use rune::Key;
 use sung_model::Command;
 use sung_testkit::State;
 
-use crate::rig::{NARROW, Rig, WIDE};
-
-const KEYS: Mods = Mods {
-    ctrl: true,
-    shift: true,
-    ..Mods::NONE
-};
+use crate::rig::{CTRL_SHIFT, NARROW, Rig, WIDE};
 
 fn open(rig: &mut Rig) {
-    rig.chord(Key::Command('p'), KEYS);
+    rig.chord(Key::Command('p'), CTRL_SHIFT);
     rig.wait(0.5);
     assert!(rig.has("find action"));
     assert_eq!(rig.focus().as_deref(), Some("find action"));

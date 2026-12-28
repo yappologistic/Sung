@@ -72,6 +72,8 @@ pub fn run(engine: Box<dyn Engine>, bell: Bell) {
 
 /// The window over a state, not opened yet: for [`run`], and for drawing it without a screen.
 pub fn window(app: App) -> rune::App<App> {
+    #[cfg(target_os = "macos")]
+    let keys = Arc::clone(&app.now.settings.desk.keys);
     let (desk, bell) = (app.mini.desk.clone(), app.bell().clone());
     // For every window there is, or the mini player would be a stranger to the desktop.
     rune::set_app_id(ID);
@@ -91,6 +93,8 @@ pub fn window(app: App) -> rune::App<App> {
         .prewarm_shaders([sung_ui::cut_shader()])
         .compositor(GlassCompositor::new(App::glass));
     desk.hang(window.handle());
+    #[cfg(target_os = "macos")]
+    desk.name_keys(&keys);
     let _ = bell.window.set(window.handle());
     window
 }

@@ -8,7 +8,7 @@ use sung_model::{
 };
 use sung_testkit::State;
 
-use crate::rig::{NARROW, Rig, WIDE};
+use crate::rig::{MINI_KEYS, NARROW, Rig, WIDE};
 
 /// How often the film is asked for its picture in a second.
 fn asked(rig: &mut Rig) -> u64 {
@@ -217,7 +217,7 @@ fn it_moves_in_the_mini_player_where_that_shows_the_cover() {
 fn only_the_window_that_is_there_asks_for_it() {
     let mut rig = Rig::named("film", WIDE);
     assert!(asked(&mut rig) > 0);
-    rig.ctrl(Key::Command('m'));
+    rig.chord(Key::Command('m'), MINI_KEYS);
     assert!(rig.runtime().state.is_mini());
     rig.wait(0.1);
     assert_eq!(asked(&mut rig), 0);

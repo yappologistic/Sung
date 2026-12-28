@@ -7,7 +7,7 @@ use sung_model::{
 };
 use sung_testkit::State;
 
-use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
+use crate::rig::{FRAME, MINI_KEYS, NARROW, Rig, Screen, WIDE};
 use crate::telling::told;
 
 pub(crate) fn searching(state: State, screen: Screen, words: &str) -> Rig {
@@ -161,7 +161,7 @@ fn a_link_from_outside_is_played_or_opened() {
     for mini in [false, true] {
         let mut rig = Rig::new(State::Playing, WIDE);
         if mini {
-            rig.ctrl(Key::Command('m'));
+            rig.chord(Key::Command('m'), MINI_KEYS);
         }
         rig.asked();
         visit(&mut rig, "https://youtu.be/dQw4w9WgXcQ");

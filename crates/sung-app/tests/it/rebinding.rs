@@ -4,7 +4,7 @@ use rune::{Key, Mods};
 use sung_model::{Chord, Command, DeskChoice, Setting, Shortcut};
 use sung_testkit::State;
 
-use crate::rig::{NARROW, Rig, Screen, WIDE};
+use crate::rig::{CTRL, NARROW, Rig, Screen, WIDE};
 
 fn text(letter: &str) -> Key {
     Key::Text(letter.to_owned())
@@ -71,7 +71,7 @@ fn a_key_that_another_has_is_told_and_can_be_taken_over() {
     rig.asked();
     rig.ctrl(Key::Command('l'));
     assert_eq!(rig.asked(), []);
-    assert!(rig.says("Ctrl+L is the key for “Queue”"));
+    assert!(rig.says(&format!("{} is the key for “Queue”", chord("Ctrl+L"))));
     rig.wait(0.3);
     rig.click("take key");
     answer(&mut rig);
@@ -113,13 +113,12 @@ fn what_the_desktop_and_a_text_field_need_is_refused() {
     let mut rig = Rig::named("keys", WIDE);
     rig.click("key next");
     rig.asked();
-    let ctrl_alt = Mods {
-        ctrl: true,
-        alt: true,
-        ..Mods::default()
-    };
+    let ctrl_alt = Mods { alt: true, ..CTRL };
+    // The key of the system, which on a Mac is Ctrl.
+    let is_mac = cfg!(target_os = "macos");
     let logo = Mods {
-        logo: true,
+        logo: !is_mac,
+        ctrl: is_mac,
         ..Mods::default()
     };
     for (key, mods, told) in [
@@ -129,14 +128,7 @@ fn what_the_desktop_and_a_text_field_need_is_refused() {
             "The desktop may keep that for itself",
         ),
         (text("k"), logo, "The desktop may keep that for itself"),
-        (
-            Key::Command('v'),
-            Mods {
-                ctrl: true,
-                ..Mods::default()
-            },
-            "That is needed for writing",
-        ),
+        (Key::Command('v'), CTRL, "That is needed for writing"),
         (
             text("5"),
             Mods::default(),
@@ -206,9 +198,10 @@ fn a_key_is_chosen_with_the_keyboard_alone() {
 #[test]
 fn every_place_that_shows_a_key_shows_the_persons_own() {
     let mut rig = Rig::named("actions", WIDE);
-    assert!(rig.says("Ctrl+Right"));
+    let usual = chord("Ctrl+Right").to_string();
+    assert!(rig.says(&usual));
     choose(&mut rig, Shortcut::Next, &["F7"]);
-    assert!(rig.says("F7") && !rig.says("Ctrl+Right"));
+    assert!(rig.says("F7") && !rig.says(&usual));
     choose(&mut rig, Shortcut::Next, &[]);
     assert!(!rig.says("F7"));
 }

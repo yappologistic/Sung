@@ -1,7 +1,7 @@
 //! The keyboard, beyond what each control does with it.
 
 use rune::{Key, KeyEvent, Mods, Tx};
-use sung_model::{Chord, Command, Press, Shortcut};
+use sung_model::{ALT, CTRL, Chord, Command, Press, Shortcut};
 
 use crate::App;
 use crate::actions::Acting;
@@ -9,9 +9,30 @@ use crate::app::{Face, Overlay, Side};
 use crate::nav::{Destination, Page};
 use crate::rebinding::{Rebinding, chord_of};
 
+const IS_MAC: bool = cfg!(target_os = "macos");
 /// How far an arrow key goes in the song, and with Shift.
 const STEP: f64 = 10.0;
 pub(crate) const FINE_STEP: f64 = 0.1;
+
+/// Whether the key is held that shortcuts go with: Cmd on a Mac, Ctrl elsewhere.
+pub(crate) fn with_ctrl(mods: Mods) -> bool {
+    mods.cmd || (mods.ctrl && !IS_MAC)
+}
+
+/// Whether the key is held that belongs to the system: Super, and on a Mac Ctrl.
+pub(crate) fn with_super(mods: Mods) -> bool {
+    if IS_MAC { mods.ctrl } else { mods.logo }
+}
+
+/// Whether a key takes something out of a list. The one a Mac calls delete is Backspace.
+pub(crate) fn takes_out(key: &Key) -> bool {
+    *key == Key::Delete || (IS_MAC && *key == Key::Backspace)
+}
+
+/// The keys of a line that is the same for everybody, by the names they have here.
+pub(crate) fn named(keys: &str) -> String {
+    keys.replace("Ctrl", CTRL).replace("Alt", ALT)
+}
 
 /// Handles a key that nothing in focus wanted. Returns whether it meant something.
 pub(crate) fn press(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
@@ -128,7 +149,7 @@ fn tenth(app: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
     let Key::Text(text) = &key.key else {
         return false;
     };
-    if key.mods.ctrl || key.mods.alt || text.len() != 1 {
+    if with_ctrl(key.mods) || key.mods.alt || text.len() != 1 {
         return false;
     }
     let Some(digit) = text.chars().next().and_then(|c| c.to_digit(10)) else {

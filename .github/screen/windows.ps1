@@ -1,0 +1,157 @@
+# Uses Sung on the screen of a Windows computer as somebody would who starts it for the first time,
+# and keeps pictures and a film of it. windows.ps1 Sung.exe FOLDER_FOR_PICTURES
+param([string]$Program, [string]$Out)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Hand {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, int d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+}
+'@
+[void][Hand]::SetProcessDPIAware()
+$Program = (Resolve-Path $Program).Path
+New-Item -ItemType Directory -Force $Out | Out-Null
+$Out = (Resolve-Path $Out).Path
+$Songs = Join-Path $HOME 'Music\Test'
+$script:Failed = 0
+
+function Fail($why) { Write-Host "FAILED: $why"; $script:Failed = 1 }
+
+function See($name, $wait = 1.5) {
+  Start-Sleep -Seconds $wait
+  $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+  $pen = [System.Drawing.Graphics]::FromImage($picture)
+  $pen.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+  $picture.Save("$Out\$name.png")
+  $pen.Dispose(); $picture.Dispose()
+}
+
+function Windows-Of-Sung {
+  $ours = @(Get-Process Sung -ErrorAction SilentlyContinue | ForEach-Object Id)
+  $root = [System.Windows.Automation.AutomationElement]::RootElement
+  $all = $root.FindAll('Children', [System.Windows.Automation.Condition]::TrueCondition)
+  $all | Where-Object { $ours -contains $_.Current.ProcessId }
+}
+
+# Presses what has this name for screen readers.
+function Press($name) {
+  $named = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  foreach ($try in 1..40) {
+    foreach ($window in Windows-Of-Sung) {
+      $one = $window.FindFirst('Descendants', $named)
+      if ($one -and -not $one.Current.BoundingRectangle.IsEmpty) {
+        $at = $one.Current.BoundingRectangle
+        [void][Hand]::SetCursorPos($at.X + $at.Width / 2, $at.Y + $at.Height / 2)
+        Start-Sleep -Milliseconds 80
+        [Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 60
+        [Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        return
+      }
+    }
+    Start-Sleep -Milliseconds 250
+  }
+  Fail "nothing is called $name"
+}
+
+function Keys($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
+
+# Runs it for an answer on the command line.
+function Sung {
+  $answer = [System.IO.Path]::GetTempFileName()
+  $asked = Start-Process $Program -ArgumentList $args -RedirectStandardOutput $answer -PassThru -Wait
+  if ($asked.ExitCode -ne 0) { Fail "$args ended with $($asked.ExitCode)" }
+  [System.IO.File]::ReadAllText($answer)
+}
+
+function Expect($what, $words) {
+  foreach ($try in 1..20) {
+    $told = Sung --status
+    if ($told.Contains($words)) { Write-Host "ok: $what"; return }
+    Start-Sleep -Milliseconds 500
+  }
+  Fail "${what}: no $words in $told"
+}
+
+function Weigh($name) {
+  Get-Process Sung | Select-Object Id, WorkingSet64, PrivateMemorySize64, CPU, HandleCount |
+    Format-List | Out-String | Tee-Object "$Out\$name.txt"
+}
+
+& 'C:\Program Files\Git\bin\bash.exe' "$PSScriptRoot/songs.sh" ($Songs -replace '\\', '/')
+Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion, CurrentHorizontalResolution |
+  Out-String | Set-Content "$Out\machine.txt"
+Get-CimInstance Win32_SoundDevice | Format-List Name, Status | Out-String | Add-Content "$Out\machine.txt"
+$film = Start-Process ffmpeg -PassThru -WindowStyle Hidden -ArgumentList `
+  "-loglevel error -f gdigrab -framerate 15 -t 100 -i desktop -c:v libx264 -pix_fmt yuv420p -vf crop=trunc(iw/2)*2:trunc(ih/2)*2 `"$Out\film.mp4`""
+
+Start-Process $Program -RedirectStandardError "$Out\stderr.txt"
+See 01-first-start 6
+Press 'Add a folder'
+Start-Sleep 3
+Keys ($Songs -replace '([+^%~(){}\[\]])', '{$1}')
+See 02-folder-dialog
+Keys '{ENTER}'
+Start-Sleep 1
+# The first one only goes into the folder on some versions.
+See 03-folder-added 3
+Press 'Next'
+See 04-looks
+Press 'Next'
+Start-Sleep 1
+Press 'Done'
+See 05-home 3
+Keys '^3'
+See 06-library
+Press 'First Light'
+Expect 'a song plays' '"First Light"'
+See 07-plays 3
+Keys '^{RIGHT}'
+Expect 'the next one plays' '"Slow Window"'
+Keys '{F11}'
+See 08-now-playing 3
+Keys '{F11}'
+Keys '^l'
+See 09-queue
+Keys '^m'
+See 10-mini 3
+Keys '^m'
+Start-Sleep 2
+Keys '^,'
+See 11-settings 2
+[void](Sung --play-pause)
+Expect 'it pauses from outside' '"paused"'
+[void](Sung --play-pause)
+Expect 'and plays on' '"playing"'
+Weigh open
+Press 'Desktop'
+See 12-desktop
+Press 'Keep playing when the window is closed'
+Start-Sleep 1
+Keys '%{F4}'
+See 13-closed 3
+Expect 'it plays on without a window' '"playing"'
+Weigh closed
+Start-Process $Program
+See 14-back 3
+Keys '^q'
+Start-Sleep 3
+if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not quit' }
+Start-Process $Program
+See 15-again 5
+Expect 'the queue is kept' '"Slow Window"'
+Get-Process Sung | ForEach-Object { [void]$_.CloseMainWindow() }
+Start-Sleep 3
+if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not close' }
+$film.WaitForExit()
+Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error' } `
+  -ErrorAction SilentlyContinue | Where-Object Message -Match 'Sung' |
+  ForEach-Object { Fail $_.Message }
+exit $script:Failed

@@ -10,6 +10,9 @@ on:
       only:
         description: Limit the tests to these, such as "-p sung-audio"
         default: "--workspace"
+      screen:
+        description: Only use Sung on the screens of a Mac and a Windows computer, for pictures
+        type: boolean
 
 concurrency:
   # One that somebody asked for by hand is not ended by the next.
@@ -26,6 +29,7 @@ env:
 
 jobs:
   lints:
+    if: ${{ !inputs.screen }}
     name: Format, lints and documentation
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -52,6 +56,7 @@ jobs:
       - run: cargo test --locked --workspace --doc
 
   tests:
+    if: ${{ !inputs.screen }}
     name: Tests on Linux, part ${{ matrix.part }} of 4
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -83,6 +88,7 @@ jobs:
           ONLY: ${{ inputs.only || '--workspace' }}
 
   elsewhere:
+    if: ${{ !inputs.screen }}
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -114,3 +120,52 @@ jobs:
       - run: cargo clippy --locked $ONLY --all-targets -- -D warnings
       - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass
         if: ${{ !cancelled() }}
+
+  screen:
+    if: ${{ inputs.screen }}
+    name: On the screen of ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: macOS
+            runner: macos-latest
+          - system: Windows
+            runner: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: ffmpeg
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
+          else brew install --quiet ffmpeg; fi
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release --bin sung-rs
+      - name: macOS
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          mkdir -p Sung.app/Contents/MacOS
+          cp target/release/sung-rs Sung.app/Contents/MacOS/Sung
+          plutil -create xml1 Sung.app/Contents/Info.plist
+          for pair in CFBundleExecutable=Sung CFBundleName=Sung CFBundlePackageType=APPL \
+            CFBundleIdentifier=io.github.yappologistic.sung-next; do
+            plutil -insert "${pair%%=*}" -string "${pair#*=}" Sung.app/Contents/Info.plist
+          done
+          bash .github/screen/mac.sh "$PWD/Sung.app" pictures
+      - name: Windows
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          Copy-Item target/release/sung-rs.exe Sung.exe
+          .github/screen/windows.ps1 ./Sung.exe pictures
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: pictures-${{ matrix.system }}
+          path: pictures

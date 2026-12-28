@@ -887,6 +887,10 @@ impl App {
         }
         self.hold_home(&new);
         let old = std::mem::replace(&mut self.now, new);
+        #[cfg(target_os = "macos")]
+        if !Arc::ptr_eq(&self.now.settings.desk.keys, &old.settings.desk.keys) {
+            self.mini.desk.name_keys(&self.now.settings.desk.keys);
+        }
         self.settle_carried(&old);
         self.settle_columns();
         if self.tab == Tab::Genres && !self.now.sources.files.genres {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rune::{Key, Mods};
 use sung_model::{Command, Setting, Staged};
 
-use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
+use crate::rig::{FRAME, MINI_KEYS, NARROW, Rig, Screen, WIDE};
 
 /// The first song of a playlist has the keyboard.
 fn list(screen: Screen) -> (Rig, String) {
@@ -113,7 +113,7 @@ fn a_list_of_songs_does_not_fly() {
 #[test]
 fn nothing_sets_out_behind_the_mini_player() {
     let (mut rig, _) = list(WIDE);
-    rig.ctrl(Key::Command('m'));
+    rig.chord(Key::Command('m'), MINI_KEYS);
     assert!(rig.runtime().state.is_mini());
     rig.ctrl(Key::Enter);
     assert!(matches!(rig.asked().as_slice(), [Command::Enqueue(_)]));

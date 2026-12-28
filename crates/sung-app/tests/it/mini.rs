@@ -7,7 +7,7 @@ use rune::Key;
 use sung_model::{Command, Loadable, MiniShape, Setting, Settings, Staged};
 use sung_theme::metrics;
 
-use crate::rig::{FRAME, MINI, Rig, WIDE};
+use crate::rig::{FRAME, MINI, MINI_KEYS, Rig, WIDE};
 use sung_testkit::State;
 
 const CONTROLS: [&str; 8] = [
@@ -69,7 +69,7 @@ fn its_buttons_and_keys_ask_for_the_music() {
 #[test]
 fn it_takes_the_place_of_the_window_and_gives_it_back() {
     let mut rig = Rig::new(State::Playing, WIDE);
-    rig.ctrl(Key::Command('m'));
+    rig.chord(Key::Command('m'), MINI_KEYS);
     assert!(rig.runtime().state.is_mini());
     // From the menu of the song that is on, too.
     let mut rig = Rig::named("song-menu-playing", WIDE);
@@ -82,7 +82,7 @@ fn it_takes_the_place_of_the_window_and_gives_it_back() {
         if key == Key::Escape {
             rig.key(key);
         } else {
-            rig.ctrl(key);
+            rig.chord(key, MINI_KEYS);
         }
         assert!(!rig.runtime().state.is_mini());
     }
@@ -93,13 +93,13 @@ fn it_takes_the_place_of_the_window_and_gives_it_back() {
 #[test]
 fn pressing_the_key_twice_at_once_leaves_the_window_open() {
     let mut rig = Rig::new(State::Paused, WIDE);
-    rig.ctrl(Key::Command('m'));
-    rig.ctrl(Key::Command('m'));
+    rig.chord(Key::Command('m'), MINI_KEYS);
+    rig.chord(Key::Command('m'), MINI_KEYS);
     assert!(!rig.runtime().state.is_mini());
     let asked = rig.runtime().take_shell_request();
     assert!(asked.is_none(), "the window is to {asked:?}");
     // The small one is still going, and Rune opens no second one beside it: nothing would be left.
-    rig.ctrl(Key::Command('m'));
+    rig.chord(Key::Command('m'), MINI_KEYS);
     assert!(!rig.runtime().state.is_mini());
 }
 

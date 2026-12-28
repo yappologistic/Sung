@@ -8,10 +8,24 @@ use sung_model::{Command, Question, Settings};
 use sung_testkit::State;
 
 use crate::fake::Fake;
+pub(crate) use crate::scenes::CTRL;
 use crate::scenes::{SCENES, Scene, Step, act, named, open};
 
 /// The time between two frames.
 pub(crate) const FRAME: f64 = 1.0 / 60.0;
+
+/// The same with Shift.
+pub(crate) const CTRL_SHIFT: Mods = Mods {
+    shift: true,
+    ..CTRL
+};
+
+/// What the mini player opens with, besides the M: a Mac minimises the window with Cmd alone.
+pub(crate) const MINI_KEYS: Mods = if cfg!(target_os = "macos") {
+    CTRL_SHIFT
+} else {
+    CTRL
+};
 
 /// The step of who does not look on the way.
 const LONG: f64 = 1.0 / 20.0;
@@ -266,13 +280,7 @@ impl Rig {
     }
 
     pub(crate) fn ctrl(&mut self, key: Key) {
-        self.chord(
-            key,
-            Mods {
-                ctrl: true,
-                ..Mods::default()
-            },
-        );
+        self.chord(key, CTRL);
     }
 
     pub(crate) fn chord(&mut self, key: Key, mods: Mods) {

@@ -1597,6 +1597,13 @@ pub(crate) const SCENES: &[Scene] = &[
     scene("folded", State::Playing, &[Wheel(600.0)]),
 ];
 
+/// The key that shortcuts go with, as Rune tells it: Cmd on a Mac, which is the logo there.
+pub(crate) const CTRL: Mods = Mods {
+    cmd: true,
+    ctrl: !cfg!(target_os = "macos"),
+    logo: cfg!(target_os = "macos"),
+    ..Mods::NONE
+};
 /// The window of a scene, before anybody touched it.
 pub(crate) fn open(scene: &Scene) -> (App, Fake) {
     let mut now: Snapshot = snapshot(scene.state);
@@ -1607,14 +1614,8 @@ pub(crate) fn open(scene: &Scene) -> (App, Fake) {
     (App::new(Box::new(fake.clone()), Bell::default()), fake)
 }
 
-fn key(key: Key, ctrl: bool) -> KeyEvent {
-    KeyEvent {
-        key,
-        mods: Mods {
-            ctrl,
-            ..Mods::default()
-        },
-    }
+fn key(key: Key, mods: Mods) -> KeyEvent {
+    KeyEvent { key, mods }
 }
 
 /// The first element on screen whose key is one of `names`, or else begins with one and a space.
@@ -1670,21 +1671,21 @@ pub(crate) fn act(runtime: &mut Runtime<App>, step: Step) -> Result<f64, String>
             let (x, y) = place(runtime, &[name, &in_a_page(name)])?;
             runtime.pointer_move(x, y);
         }
-        Ctrl(letter) => runtime.key(key(Key::Command(letter), true)),
-        Step::Press(Press::Tab) => runtime.key(key(Key::Tab, false)),
-        Step::Press(Press::Full) => runtime.key(key(Key::Function(11), false)),
+        Ctrl(letter) => runtime.key(key(Key::Command(letter), CTRL)),
+        Step::Press(Press::Tab) => runtime.key(key(Key::Tab, Mods::NONE)),
+        Step::Press(Press::Full) => runtime.key(key(Key::Function(11), Mods::NONE)),
         Step::Press(Press::Actions) => {
-            let mut key = key(Key::Command('p'), true);
+            let mut key = key(Key::Command('p'), CTRL);
             key.mods.shift = true;
             runtime.key(key);
         }
         Fill => {
-            runtime.key(key(Key::Text("f".into()), false));
+            runtime.key(key(Key::Text("f".into()), Mods::NONE));
             runtime.set_full_screen(true);
         }
         Type(text) => {
             for letter in text.chars() {
-                runtime.key(key(Key::Text(letter.to_string()), false));
+                runtime.key(key(Key::Text(letter.to_string()), Mods::NONE));
             }
         }
         Wheel(by) => {
