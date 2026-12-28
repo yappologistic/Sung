@@ -26,8 +26,7 @@ const SETTLE: Duration = Duration::from_secs(2);
 /// Threads, open files, child processes and memory of a process at one moment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Usage {
-    /// Running threads. On macOS those with a name, which all of ours have: the system has a pool of
-    /// others that come and go by themselves.
+    /// Running threads.
     pub threads: usize,
     /// Open files, sockets and pipes. On Windows everything else it has a handle to as well.
     pub files: usize,
@@ -47,10 +46,8 @@ impl Usage {
 
     /// Those of another process of this user.
     pub fn of(process: u32) -> io::Result<Self> {
-        let mut threads = system::threads(process)?;
-        threads.retain(|name| !cfg!(target_os = "macos") || !name.is_empty());
         Ok(Self {
-            threads: threads.len(),
+            threads: system::threads(process)?.len(),
             files: system::files(process)?,
             children: system::children(process)?.len(),
             memory: usize::try_from(system::memory(process)? / 1024).unwrap_or(usize::MAX),
@@ -114,6 +111,16 @@ fn carry_out(command: &mut Command) -> io::Result<()> {
     }
 }
 
+/// How many threads run now that are not the system's. macOS has a pool of threads without a name
+/// that come and go by themselves, and all of ours have one.
+fn ours() -> usize {
+    let threads = system::threads(process::id()).unwrap_or_default();
+    let ours = threads
+        .iter()
+        .filter(|name| !cfg!(target_os = "macos") || !name.is_empty());
+    ours.count()
+}
+
 /// The names of the threads that run now, in order. A pool names its threads alike but for a
 /// number, and those are one name with their count.
 fn threads() -> String {
@@ -163,7 +170,7 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
         Usage::now()
     };
     let warm = run(rounds.div_ceil(2));
-    let threads_when_warm = threads();
+    let (threads_when_warm, ours_when_warm) = (threads(), ours());
     let first = run(rounds);
     let mut second = run(rounds);
     let more = |now: &Usage| {
@@ -178,6 +185,10 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
             memory,
             ..Usage::now()
         };
+    }
+    // By now every thread has its name, which it gives itself.
+    if ours() <= ours_when_warm {
+        second.threads = second.threads.min(warm.threads);
     }
     let left_behind = more(&second);
     let grew = second.memory > first.memory + slack;
