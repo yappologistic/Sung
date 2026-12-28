@@ -137,7 +137,11 @@ fn dropping_the_catalogue_leaves_nothing_running() {
     drop(catalog);
     assert!(start.elapsed() < Duration::from_secs(1));
     assert_eq!(helpers(), Vec::<u32>::new());
-    assert!(!runs(sleeper));
+    // The system ends it and does not wait until it has.
+    while runs(sleeper) {
+        assert!(start.elapsed() < Duration::from_secs(1), "it still runs");
+        std::thread::park_timeout(Duration::from_millis(5));
+    }
 }
 
 #[test]

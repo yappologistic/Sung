@@ -457,6 +457,8 @@ mod tests {
         until_lost(&seat, &inbox);
         videos.lost(number);
         assert_eq!(videos.view(), Video::Looking);
+        // For so long after a look they would be fetched at once.
+        std::thread::park_timeout(Duration::from_secs(1));
         videos.arrived(number, pictures("new"));
         videos.lost(number);
         assert_eq!(videos.view(), Video::There, "nobody has looked at it yet");

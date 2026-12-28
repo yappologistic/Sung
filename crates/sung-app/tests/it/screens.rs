@@ -541,7 +541,7 @@ fn a_real_film_moves_the_cover() {
         assert!(made.unwrap().success());
         file
     };
-    let song = make(&["sine=440:r=48000:d=30"], "tone.wav");
+    let song = make(&["sine=440:r=48000:d=240"], "tone.wav");
     // Its colour goes round once in two seconds, and what a square leaves out of it is white.
     let film = make(
         &[
@@ -559,7 +559,7 @@ fn a_real_film_moves_the_cover() {
         title: "Tone".into(),
         artists: Vec::new(),
         album: None,
-        duration: Some(Duration::from_secs(30)),
+        duration: Some(Duration::from_secs(240)),
         art: None,
         explicit: false,
     });
@@ -587,7 +587,9 @@ fn a_real_film_moves_the_cover() {
     let app = App::new(Box::new(engine.clone()), Bell::default());
     let mut window = sung_app::window(app).headless_stepper(config).unwrap();
     let pass = |window: &mut HeadlessStepper<App>| {
-        tape.pull(800);
+        // The ring shows what is heard at the moment it is drawn, and a slow machine draws it when
+        // less would be over.
+        tape.pull(9_600);
         std::thread::park_timeout(Duration::from_millis(16));
         window.step_by(FRAME).unwrap();
     };
