@@ -90,10 +90,10 @@ fn blurred(place: vec3<f32>, uv: vec2<f32>, soft: vec2<f32>, spin: f32) -> vec3<
 }
 
 fn noise(at: f32) -> f32 {
-    let cell = floor(at);
-    let f = at - cell;
-    let a = fract(sin(cell * 12.9898) * 43758.5453);
-    let b = fract(sin((cell + 1.0) * 12.9898) * 43758.5453);
+    let whole = floor(at);
+    let f = at - whole;
+    let a = fract(sin(whole * 12.9898) * 43758.5453);
+    let b = fract(sin((whole + 1.0) * 12.9898) * 43758.5453);
     return mix(a, b, f * f * (3.0 - 2.0 * f));
 }
 

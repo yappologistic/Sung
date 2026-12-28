@@ -15,7 +15,9 @@
 //!    drawn, and the window stands still for more than a second meanwhile. Soft pictures come from
 //!    `sung-theme`, soft light is a gradient.
 //! 8. No shader keeps an array of its own. Read by a changing index it lies in the card's memory and
-//!    not in its registers, and one in the glass took longer than all else in a picture together.
+//!    not in its registers, and one in the glass took longer than all else in a picture together. And
+//!    nothing in one has the name of a function there: Metal refuses the whole shader where a local
+//!    is made with a function of its own name, and no other system says a word.
 //! 9. Only `sung-native` has unsafe code.
 //! 10. Nothing here leads to where somebody works on it: everybody can read it.
 //!
@@ -394,9 +396,45 @@ fn check_source(shown: &str, text: &str, problems: &mut Vec<String>) {
 
 /// Rule 8 for one shader. What it is given in a uniform (`var<uniform>`) may be an array.
 fn check_shader(shown: &str, text: &str, problems: &mut Vec<String>) {
-    for (index, line) in text.lines().enumerate() {
-        let code = line.trim_start();
-        if ["var ", "let "].iter().any(|own| code.starts_with(own)) && code.contains("array<") {
+    let code = |line: &'_ str| {
+        line.split("//")
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
+    };
+    let lines: Vec<String> = text.lines().map(code).collect();
+    let word = |text: &str| -> String {
+        let of_name = |c: &char| c.is_alphanumeric() || *c == '_';
+        text.trim_start().chars().take_while(of_name).collect()
+    };
+    let functions: Vec<String> = lines
+        .iter()
+        .filter_map(|line| line.split_once("fn ").map(|(_, rest)| word(rest)))
+        .collect();
+    let mut fields = false;
+    for (index, code) in lines.iter().enumerate() {
+        // Locals, and what has a type outside of a structure: parameters.
+        if code.starts_with("struct ") {
+            fields = true;
+        } else if code.starts_with('}') {
+            fields = false;
+        }
+        let locals = ["var ", "let "].into_iter();
+        let locals = locals.flat_map(|own| code.split(own).skip(1).map(word));
+        let typed = code
+            .split([',', '('])
+            .filter(|part| !fields && part.contains(':'));
+        for name in locals.chain(typed.map(word)) {
+            if functions.contains(&name) {
+                problems.push(format!(
+                    "{shown}:{}: `{name}` is a function too (give one of them another name)",
+                    index + 1
+                ));
+            }
+        }
+        let own = ["var ", "let ", "var<private>", "var<workgroup>"];
+        if own.iter().any(|own| code.starts_with(own)) && code.contains("array") {
             problems.push(format!(
                 "{shown}:{}: an array of its own (work the value out again where it is needed)",
                 index + 1
@@ -503,9 +541,30 @@ mod tests {
         for (text, expected) in [
             ("fn f() {\n    var each: array<vec3<f32>, 16>;\n}", 1),
             ("    var lines = array<vec2<f32>, 2>(a, b);", 1),
+            ("    var spread = array(0.0, 0.9, 1.0);", 1),
+            ("var<private> each: array<vec3<f32>, 16>;", 1),
             ("    shapes: array<Shape, 16>,", 0),
             ("@group(0) @binding(0) var<storage> all: array<f32>;", 0),
             ("    // var each: array<f32, 16>;", 0),
+        ] {
+            let mut problems = Vec::new();
+            check_shader("crates/rusty-glass/src/glass.wgsl", text, &mut problems);
+            assert_eq!(problems.len(), expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn no_shader_uses_the_name_of_a_function_twice() {
+        for (text, expected) in [
+            ("fn wet() -> f32 {\n}\nfn f() {\n    let wet = wet();\n}", 1),
+            (
+                "fn busy() -> f32 {\n}\nfn f(p: vec2<f32>, busy: f32) {\n}",
+                1,
+            ),
+            (
+                "fn wet() -> f32 {\n}\nfn f() {\n    let damp = wet(); // let wet = 1\n}",
+                0,
+            ),
         ] {
             let mut problems = Vec::new();
             check_shader("crates/rusty-glass/src/glass.wgsl", text, &mut problems);
