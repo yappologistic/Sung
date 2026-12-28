@@ -168,6 +168,9 @@ jobs:
         run: |
           Copy-Item target/release/sung-rs.exe Sung.exe
           .github/screen/windows.ps1 ./Sung.exe pictures
+      - name: What was seen, to read here
+        if: ${{ !cancelled() }}
+        run: bash .github/screen/print.sh pictures
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
