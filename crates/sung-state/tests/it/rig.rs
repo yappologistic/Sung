@@ -42,7 +42,8 @@ impl Rig {
     /// An engine with an empty library. It does not go on by itself at the end of the queue.
     pub(crate) fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let home = directory.path().to_owned();
+        // The one name that the engine gives it too, whatever the system calls it.
+        let home = sung_files::plain_name(directory.path());
         let (server, requests) = serve();
         copy(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/modules"),
@@ -507,5 +508,14 @@ impl Drop for Listener {
         if let Some(thread) = self.thread.take() {
             thread.join().ok();
         }
+    }
+}
+
+/// Takes files away or moves them. Windows lets nobody do that as long as a decoder reads one.
+pub(crate) fn once_let_go(mut act: impl FnMut() -> std::io::Result<()>) {
+    let begin = Instant::now();
+    while let Err(error) = act() {
+        assert!(cfg!(windows) && begin.elapsed() < PATIENCE, "{error}");
+        thread::sleep(Duration::from_millis(20));
     }
 }

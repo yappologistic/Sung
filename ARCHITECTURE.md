@@ -21,7 +21,7 @@ Dependencies point one way. `cargo xtask tidy` holds the allowed graph and check
 |---|---|
 | `sung-model` | The words the others share: songs, `Command`, `Snapshot`, `Settings`. No I/O. |
 | `sung-native` | The few calls to Windows and macOS that no other crate offers. The only place where `unsafe` may stand |
-| `sung-process` | Child processes, ended together with their owner |
+| `sung-process` | Child processes, ended together with their owner, and where the helper programs are found |
 | `sung-net` | HTTP: small answers, ranged downloads, cancelling |
 | `sung-catalog` | The online catalogue: asked directly for pages and sound, with two helper programs for what is not understood |
 | `sung-audio` | Decoding, mixing, effects and output. Knows inputs, not songs |

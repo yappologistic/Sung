@@ -161,11 +161,14 @@ fn holding(directory: &Path, bytes: &[u8]) -> Vec<PathBuf> {
         let path = entry.unwrap().path();
         if path.is_dir() {
             found.extend(holding(&path, bytes));
-        } else if fs::read(&path)
-            .unwrap()
-            .windows(bytes.len())
-            .any(|part| part == bytes)
-        {
+            continue;
+        }
+        let read = match fs::read(&path) {
+            // It was only there while something was written.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            read => read.unwrap(),
+        };
+        if read.windows(bytes.len()).any(|part| part == bytes) {
             found.push(path);
         }
     }

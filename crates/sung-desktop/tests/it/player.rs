@@ -42,3 +42,15 @@ pub(crate) fn with_player(from: &Snapshot, change: impl FnOnce(&mut Player)) -> 
     change(Arc::make_mut(&mut snapshot.player));
     snapshot
 }
+
+/// Another song in the player, as the next row of the queue. macOS announces none to a test.
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn on_row(from: &Snapshot, row: usize, title: &str) -> Snapshot {
+    let mut now = with_player(from, |player| {
+        player.status = sung_model::Status::Playing;
+        let track = Arc::make_mut(player.track.as_mut().unwrap());
+        track.title = title.into();
+    });
+    Arc::make_mut(&mut now.queue).current = Some(row);
+    now
+}

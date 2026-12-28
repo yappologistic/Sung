@@ -38,8 +38,8 @@ impl Toasts {
         let mut notice = Notification::new(&*self.id, title)
             .body(body)
             .expires_after(stays);
-        if let Some(cover) = cover {
-            notice = notice.image(NotificationImage::path(cover));
+        if let Some(cover) = cover.and_then(picture) {
+            notice = notice.image(cover);
         }
         if rune_notify::post(&notice) {
             Ok(())
@@ -47,6 +47,20 @@ impl Toasts {
             Err(io::ErrorKind::PermissionDenied.into())
         }
     }
+}
+
+/// The picture in a file. Its first bytes say what kind it is, for covers are kept under names that
+/// do not, and the system wants to know. Of another kind or none it shows nothing.
+fn picture(file: &Path) -> Option<NotificationImage> {
+    let bytes = std::fs::read(file).ok()?;
+    let kind = match bytes.get(..12)? {
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [0xff, 0xd8, ..] => "image/jpeg",
+        [b'G', b'I', b'F', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', .., b'W', b'E', b'B', b'P'] => "image/webp",
+        _ => return None,
+    };
+    Some(NotificationImage::encoded(kind, bytes))
 }
 
 impl Drop for Toasts {

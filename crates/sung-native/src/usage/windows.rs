@@ -77,7 +77,9 @@ pub fn stop(process: u32) -> io::Result<()> {
     for thread in list::threads(process)? {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: it has no conditions.
-        let thread = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread) })?;
+        let thread = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread) });
+        // One that has ended since they were listed stands still anyway.
+        let Ok(thread) = thread else { continue };
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: the handle is open. Nobody here waits for a thread of another process.
         if unsafe { SuspendThread(raw(&thread)) } == u32::MAX {
