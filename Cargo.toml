@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 default-members = ["crates/sung-app"]
 
 [workspace.package]
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
