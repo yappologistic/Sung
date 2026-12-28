@@ -172,7 +172,11 @@ jobs:
       - name: Another ffmpeg, to make the files with
         run: |
           if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
-          else brew install --quiet ffmpeg; fi
+          else
+            # The usual one cannot make every kind of file the tests play.
+            brew install --quiet ffmpeg-full
+            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+          fi
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
