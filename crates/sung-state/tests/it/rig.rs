@@ -156,8 +156,10 @@ impl Rig {
     pub(crate) fn until(&mut self, wanted: impl Fn(&Snapshot) -> bool) -> Snapshot {
         let begin = Instant::now();
         let mut seen = Vec::new();
-        self.engine().catch_up();
         loop {
+            // Also of what was heard since the last look. Else a song may begin and end while the
+            // engine is held up, and one snapshot is made of both.
+            self.engine().catch_up();
             let now = self.now();
             seen.push(format!("{:?} {}", now.player.status, current(&now)));
             seen.dedup();
