@@ -192,20 +192,27 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
     let first = run(rounds);
     let mut second = run(rounds);
     let mut memory = vec![first.memory, second.memory];
+    let mut open = vec![first.files, second.files];
     // Once it grew, a single quiet time may be chance.
-    let grows = |memory: &[usize]| match memory {
+    let grows = |all: &[usize], slack: usize| match all {
         [.., before, _, now] | [before, now] => *now > before + slack,
         _ => false,
     };
-    while grows(&memory) && memory.len() < 2 + MORE {
+    // Windows may open several things at once for a thread of its own, and only a leak goes on.
+    let opens = |open: &[usize]| cfg!(windows) && grows(open, strays(rounds));
+    while (grows(&memory, slack) || opens(&open)) && memory.len() < 2 + MORE {
         second = run(rounds);
         memory.push(second.memory);
+        open.push(second.files);
     }
     if memory.len() > 2 {
-        let _ = writeln!(io::stderr(), "memory took long to settle: {memory:?} kB");
+        let _ = writeln!(
+            io::stderr(),
+            "it took long to settle: {memory:?} kB, {open:?} files"
+        );
     }
     let files = if cfg!(windows) {
-        first.files + strays(rounds)
+        open.iter().nth_back(2).unwrap_or(&first.files) + strays(rounds)
     } else {
         warm.files
     };
@@ -226,11 +233,12 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
         second.threads = second.threads.min(warm.threads);
     }
     let left_behind = more(&second);
-    let grew = grows(&memory);
+    let grew = grows(&memory, slack);
     assert!(
         !left_behind && !grew,
         "leak over {rounds} rounds.\nwarm:   {warm}\nfirst:  {first}\nsecond: {second}\n\
          memory, each time: {memory:?} kB\n\
+         files, each time: {open:?}\n\
          threads when warm: {threads_when_warm}\nthreads now:       {}",
         threads()
     );

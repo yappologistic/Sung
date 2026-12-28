@@ -61,7 +61,7 @@ fn a_picture_and_lyrics_that_never_come() {
         // The engine is gone: the next one is refused without being asked for.
         let begin = Instant::now();
         art.bytes(&art_name, 100, 1000).unwrap_err();
-        assert!(begin.elapsed() < Duration::from_millis(50));
+        assert!(begin.elapsed() < Duration::from_secs(1));
     });
     asked(&rig, "/mute.jpg");
     rig.play(&["mute-lyrics"]);

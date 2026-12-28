@@ -281,9 +281,10 @@ fn soak_covers_scrolled_past() {
         for step in 0..STEPS {
             // Twelve rows, which is all that is in sight.
             drawn.stepper.runtime_mut().wheel(600.0, 400.0, way * 672.0);
-            drawn.wait(0.1);
+            // Every frame takes a processor long, and it is the covers that count.
+            drawn.stepper.step_by(0.1).unwrap();
             std::thread::park_timeout(Duration::from_millis(8));
-            drawn.wait(0.05);
+            drawn.stepper.step_by(0.05).unwrap();
             if step % 4 == 0 {
                 // Without a window nothing else collects what the card has finished with.
                 drawn.picture();
