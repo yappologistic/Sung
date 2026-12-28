@@ -74,11 +74,23 @@ pub fn runs(process: u32) -> bool {
 /// Ends a process at once, without asking it.
 pub fn kill(process: u32) -> io::Result<()> {
     let id = process.to_string();
-    let output = if cfg!(windows) {
-        Command::new("taskkill").args(["/F", "/PID", &id]).output()
+    if cfg!(windows) {
+        carry_out(Command::new("taskkill").args(["/F", "/PID", &id]))
     } else {
-        Command::new("kill").args(["-KILL", &id]).output()
-    }?;
+        carry_out(Command::new("kill").args(["-KILL", &id]))
+    }
+}
+
+/// Makes a process stand still, as one that hangs.
+pub fn stop(process: u32) -> io::Result<()> {
+    #[cfg(windows)]
+    return system::stop(process);
+    #[cfg(not(windows))]
+    carry_out(Command::new("kill").args(["-STOP", &process.to_string()]))
+}
+
+fn carry_out(command: &mut Command) -> io::Result<()> {
+    let output = command.output()?;
     if output.status.success() {
         Ok(())
     } else {

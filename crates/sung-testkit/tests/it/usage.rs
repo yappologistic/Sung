@@ -1,7 +1,7 @@
 use std::panic::catch_unwind;
 use std::process::{Child, Command, Stdio};
 
-use sung_testkit::{Usage, alone, assert_no_leak, children, kill, runs};
+use sung_testkit::{Usage, alone, assert_no_leak, children, kill, runs, stop};
 
 #[test]
 fn a_leak_is_seen_and_plain_work_is_not() {
@@ -54,6 +54,9 @@ fn a_leak_is_seen_and_plain_work_is_not() {
     assert!(found.iter().all(|id| runs(*id)));
     assert!(Usage::of(found[0]).unwrap().memory > 0);
     for id in found {
+        // One that stands still can be ended too.
+        stop(id).unwrap();
+        assert!(runs(id));
         kill(id).unwrap();
     }
     for mut child in waiting {
