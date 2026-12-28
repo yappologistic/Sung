@@ -12,9 +12,11 @@
 //! library is most likely to hold.
 
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
+use rune::text::add_static_font;
 use rune::text::{TextSystem, measure, with_fonts};
 use rune::{El, Tx, WakeKey, el, text};
 use sung_assets::{FONT, FONT_FAMILY};
@@ -76,6 +78,11 @@ const COMMON: usize = 9;
 /// The longest the window waits, for a system whose fonts are on a slow disk.
 const PATIENCE: Duration = Duration::from_millis(600);
 
+/// Where macOS 15 and later have their Chinese font, 61 MB large.
+#[cfg(target_os = "macos")]
+const CHINESE: &str = "/System/Library/PrivateFrameworks/FontServices.framework/Resources/\
+                       Reserved/PingFangUI.ttc";
+
 /// How long to wait for word from the toolkit before asking it once more.
 const ASK_AGAIN: Duration = Duration::from_millis(20);
 
@@ -86,6 +93,10 @@ pub struct Scripts(Receiver<()>);
 impl Scripts {
     /// Starts to look them up. The first thing a program does, so that it goes on beside all else.
     pub fn look_up() -> Self {
+        Self::look_up_within(PATIENCE)
+    }
+
+    fn look_up_within(patience: Duration) -> Self {
         let (common, receiver) = channel();
         let looking = std::thread::Builder::new()
             .name("scripts".into())
@@ -97,14 +108,17 @@ impl Scripts {
                         measure(word, &[], type_scale::BODY_MEDIUM, None);
                     }
                 };
+                #[cfg(target_os = "macos")]
+                {
+                    // A font the app brings along goes before those of the system. Japanese and
+                    // Korean words have theirs already when it comes.
+                    look_up(first.get(1..).unwrap_or_default());
+                    bring_chinese();
+                }
                 look_up(first);
                 // A window also asks which font has the faces, and that is found out when it
                 // asks, not when a word is measured.
-                let (woken, wake) = channel();
-                let deadline = Instant::now() + PATIENCE;
-                while !are_known(first, &woken) && Instant::now() < deadline {
-                    let _ = wake.recv_timeout(ASK_AGAIN);
-                }
+                ask_as_window(first, Instant::now() + patience);
                 // Nobody listens any more once the window has lost its patience.
                 let _ = common.send(());
                 look_up(rest);
@@ -120,18 +134,45 @@ impl Scripts {
     }
 }
 
-/// Whether a window that opens now would have all letters of `words` in its first frame. If not,
-/// asking has set the toolkit looking for the rest, and `woken` hears when it found some.
-fn are_known(words: &[&str], woken: &Sender<()>) -> bool {
-    let woken = woken.clone();
-    let mut window = TextSystem::new(&[FONT], (FONT_FAMILY, "ui-monospace"));
-    window.set_async_fallback_waker(Some(Arc::new(move || {
-        let _ = woken.send(());
-    })));
-    for word in words {
-        window.measure(word, type_scale::BODY_MEDIUM, 1.0);
+/// Gives the toolkit the Chinese font of the system without reading it.
+///
+/// The toolkit leaves a font in its file if that is in one of the folders for fonts, and copies all
+/// others into memory. This one is in another folder. Where it is not there, as before macOS 15,
+/// the toolkit finds what the system has instead.
+#[cfg(target_os = "macos")]
+fn bring_chinese() {
+    if let Ok(font) = sung_native::fonts::mapped(std::path::Path::new(CHINESE)) {
+        add_static_font(font);
     }
-    !window.async_fallbacks_unresolved()
+}
+
+/// Sets `words` as a window does, and waits until it has all that it asked the system for.
+///
+/// What that finds is there for the next window. Linux keeps the answers, too. macOS and Windows
+/// are asked again by each window, and only the fonts are there already.
+fn ask_as_window(words: &[&str], deadline: Instant) {
+    let (woken, wake) = channel();
+    let mut window = like_window(move || {
+        let _ = woken.send(());
+    });
+    loop {
+        for word in words {
+            window.measure(word, type_scale::BODY_MEDIUM, 1.0);
+        }
+        if !window.async_fallbacks_unresolved() || Instant::now() >= deadline {
+            break;
+        }
+        let _ = wake.recv_timeout(ASK_AGAIN);
+        window.follow_async_fallbacks();
+    }
+}
+
+/// What a window sets its words with: it goes on without a font it does not have, and `woken` is
+/// called when that has come.
+fn like_window(woken: impl Fn() + Send + Sync + 'static) -> TextSystem {
+    let mut window = TextSystem::new(&[FONT], (FONT_FAMILY, "ui-monospace"));
+    window.set_async_fallback_waker(Some(Arc::new(woken)));
+    window
 }
 
 /// How far the fonts are.
@@ -194,15 +235,75 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use rune::text::{TextLayout, resolved_family_of};
+    use sung_testkit::Usage;
+
     use super::*;
+
+    /// The font that `text` sets `word` in.
+    fn family(mut text: TextSystem, word: &str) -> Option<String> {
+        let set = text.layout_live(word, type_scale::BODY_MEDIUM, 1.0);
+        resolved_family_of(&TextLayout::Single(set))
+    }
+
+    /// Whether `text` has letters for `word`, and not the boxes of the app's own font.
+    fn has(text: TextSystem, word: &str) -> bool {
+        family(text, word).is_some_and(|family| family != FONT_FAMILY)
+    }
 
     /// The letters of a window do not wait for a font: what is not known when they are set comes
     /// later, and is an empty box until then.
     #[test]
     fn titles_in_other_scripts_have_their_letters_from_the_first_frame() {
-        Scripts::look_up().0.recv().expect("the thread runs");
-        for word in SCRIPTS.into_iter().take(COMMON) {
-            assert!(are_known(&[word], &channel().0), "{word} is boxes");
+        let in_window = |word| has(like_window(|| {}), word);
+        // Windows has the usual fonts of its own there without asking.
+        let nobody_looked = !in_window(SCRIPTS[COMMON]);
+        assert!(cfg!(windows) || nobody_looked, "it is there already");
+        // A busy computer may take longer than anybody waits for a window.
+        let begun = Instant::now();
+        let looking = Scripts::look_up_within(Duration::from_secs(60));
+        looking.0.recv().expect("the thread runs");
+        let took = begun.elapsed();
+        let boxes = SCRIPTS.into_iter().take(COMMON);
+        let boxes: Vec<&str> = boxes.filter(|word| !in_window(word)).collect();
+        // This one waits for its fonts. What is a box here as well has none on this computer.
+        let patient = || TextSystem::new(&[FONT], (FONT_FAMILY, "ui-monospace"));
+        let boxes: Vec<&str> = boxes
+            .into_iter()
+            .filter(|word| has(patient(), word))
+            .collect();
+        assert!(boxes.is_empty(), "{boxes:?} are boxes after {took:?}");
+        assert!(took < Duration::from_secs(30), "it waited {took:?}");
+    }
+
+    /// Every start looks them up, whatever is in the library. The largest are 60 and 190 MB.
+    #[test]
+    fn the_fonts_of_other_scripts_stay_in_their_files() {
+        // Memory belongs to the process.
+        if !sung_testkit::alone() {
+            return;
+        }
+        let before = Usage::now().memory;
+        let looking = Scripts::look_up_within(Duration::from_secs(60));
+        looking.0.recv().expect("the thread runs");
+        let more = Usage::now().memory.saturating_sub(before);
+        assert!(more < 24 * 1024, "{more} kB more");
+    }
+
+    /// The Chinese font has Japanese letters, too, and they are not the ones a Mac shows.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_sets_each_language_in_the_font_it_has_for_it() {
+        let looking = Scripts::look_up_within(Duration::from_secs(60));
+        looking.0.recv().expect("the thread runs");
+        let [chinese, japanese, korean, ..] = SCRIPTS;
+        for (word, font) in [
+            (chinese, "PingFang"),
+            (japanese, "Hiragino"),
+            (korean, "Gothic Neo"),
+        ] {
+            let family = family(like_window(|| {}), word).unwrap_or_default();
+            assert!(family.contains(font), "{word} in {family}");
         }
     }
 }

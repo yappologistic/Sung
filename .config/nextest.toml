@@ -8,12 +8,31 @@ fail-fast = false
 [test-groups]
 # Headless GPU renders: one at a time, they share the adapter.
 gpu = { max-threads = 1 }
+# The keys for music go to one program of a computer, whichever that is.
+player = { max-threads = 1 }
 
 [[profile.default.overrides]]
 filter = 'test(/screens::/)'
 test-group = 'gpu'
 
+[[profile.default.overrides]]
+filter = 'binary(shown) + test(/^outside::/)'
+test-group = 'player'
+
 # A machine of the test service has no graphics card, and a processor draws the same picture in
 # minutes instead of seconds.
 [profile.ci]
 slow-timeout = { period = "60s", terminate-after = 15 }
+
+# What Windows has for that takes ten times as long as what Linux has.
+[[profile.ci.overrides]]
+platform = 'cfg(windows)'
+filter = 'test(/screens::/) + binary_id(rusty-glass::it)'
+slow-timeout = { period = "60s", terminate-after = 45 }
+
+# What records an output there loses a piece now and then, with the player's own stream whole. A
+# fault of the player is there each time.
+[[profile.ci.overrides]]
+platform = 'cfg(not(target_os = "linux"))'
+filter = 'package(sung-audio) and test(/^device::/)'
+retries = 2

@@ -1,10 +1,11 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use sung_model::{
-    Appearance, Colour, DeskChoice, Layout, Setting, Settings, Shortcut, Sort, SortBy,
+    Appearance, Chord, Colour, DeskChoice, Layout, Setting, Settings, Shortcut, Sort, SortBy,
 };
 use sung_store::{Event, Store, Way, proxy};
 
@@ -155,14 +156,17 @@ fn the_switch_for_the_colour_of_the_cover_became_a_choice() {
 fn the_choices_about_the_desktop_are_kept_and_taken_back() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("config/settings.toml");
+    let key: Chord = "Ctrl+N".parse().unwrap();
+    // A Mac has another name for it.
+    let name = key.to_string();
     let mut choices = [
         DeskChoice::Background(true),
-        DeskChoice::Keys(Shortcut::Next, vec!["Ctrl+N".parse().unwrap()]),
+        DeskChoice::Keys(Shortcut::Next, vec![key]),
         DeskChoice::Background(false),
         DeskChoice::UsualKeys(None),
     ]
     .into_iter();
-    for said in [Some("Ctrl+N"), None] {
+    for is_said in [true, false] {
         let (store, saved, _inbox) = open(home.path());
         assert_eq!(saved.trouble, Vec::<String>::new());
         let mut settings = saved.settings;
@@ -172,7 +176,7 @@ fn the_choices_about_the_desktop_are_kept_and_taken_back() {
         store.set(settings.clone());
         drop(store);
         let text = fs::read_to_string(&path).unwrap();
-        assert_eq!(text.contains("Ctrl+N"), said.is_some(), "{text}");
+        assert_eq!(text.contains(&name), is_said, "{text}");
         let (_store, saved, _inbox) = open(home.path());
         assert_eq!(saved.settings, settings);
     }
@@ -232,6 +236,7 @@ fn settings_of_earlier_can_be_gone_back_to() {
 }
 
 /// They may hold the password of a proxy.
+#[cfg(unix)]
 #[test]
 fn nobody_else_can_read_the_settings() {
     let home = tempfile::tempdir().unwrap();

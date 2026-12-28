@@ -39,7 +39,8 @@ impl From<Error> for Problem {
             Error::Offline => Self::Offline,
             Error::SignIn => Self::SignIn,
             Error::Unavailable => Self::Unavailable,
-            Error::Region | Error::Busy | Error::Old(_) => Self::Other(error.to_string().into()),
+            Error::Old(name) => Self::Old(name.into()),
+            Error::Region | Error::Busy => Self::Other(error.to_string().into()),
             Error::Other(text) => Self::Other(text.into()),
         }
     }

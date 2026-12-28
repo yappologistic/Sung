@@ -51,7 +51,7 @@ fn the_desktop_is_followed_until_something_is_chosen() {
     rig.runtime().set_system_text_scale(1.25);
     rig.rest(0.5);
     assert_eq!(size(&mut rig), (1.25, (960.0, 640.0)));
-    assert!(rig.says("The desktop asks for 125%"));
+    assert!(rig.says("The system asks for 125%"));
     chosen(&mut rig, Some(100));
     assert_eq!(size(&mut rig), (1.0, WIDE.size));
     chosen(&mut rig, None);

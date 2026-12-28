@@ -6,7 +6,7 @@ use rune::{Key, Mods};
 use sung_model::{CollectionKind, Command, Edit, PageRequest, Repeat, SearchFilter};
 use sung_testkit::State;
 
-use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
+use crate::rig::{CTRL, FRAME, NARROW, Rig, Screen, WIDE};
 
 fn alt() -> Mods {
     Mods {
@@ -261,13 +261,7 @@ fn arrows_walk_a_list_and_enter_plays_from_there() {
         panic!("{asked:?}");
     };
     assert_eq!(tracks.len(), 31);
-    rig.chord(
-        Key::Enter,
-        Mods {
-            ctrl: true,
-            ..Mods::default()
-        },
-    );
+    rig.chord(Key::Enter, CTRL);
     assert!(
         matches!(&rig.asked()[..], [Command::Enqueue(songs)] if &*songs[0].id.0 == "youtube:song2")
     );

@@ -471,7 +471,7 @@ fn do_it(
 
 /// A folder without links and dots in its path, if it can be read.
 fn whole(folder: &Path) -> std::io::Result<PathBuf> {
-    let path = folder.canonicalize()?;
+    let path = sung_files::plain_name(folder);
     std::fs::read_dir(&path)?;
     Ok(path)
 }

@@ -243,6 +243,8 @@ impl Videos {
                 match pictures.filter(fits) {
                     Some(pictures) => {
                         self.cinema.show(Some(reel(pictures)));
+                        // Should these not work either, it is said again.
+                        self.seat.lost.store(0, Ordering::Relaxed);
                         self.view = Video::There;
                     }
                     None => self.nothing(),
@@ -260,14 +262,17 @@ impl Videos {
         if number != self.number || self.view != Video::There {
             return;
         }
+        // Said of the last address, by somebody who looked just before there was this one.
+        if !self.seat.canvas.is_blank() {
+            self.seat.lost.store(0, Ordering::Relaxed);
+            return;
+        }
         let which = self.which.take().filter(|_| !self.is_again);
         self.is_again = true;
         match which {
             Some(which) => {
                 self.view = Video::Looking;
                 self.fetch(which);
-                // Should that not work either, it is said again.
-                self.seat.lost.store(0, Ordering::Relaxed);
             }
             None => self.nothing(),
         }
@@ -319,6 +324,10 @@ fn reel(pictures: Pictures) -> Reel {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::Instant;
+
+    use sung_catalog::Config;
     use sung_model::ArtistRef;
 
     use super::*;
@@ -390,6 +399,72 @@ mod tests {
         let which = choose(&song, &[good, own]).unwrap();
         assert!(which.is_own && *which.id == *"song");
         assert_eq!(chosen(&[]), None);
+    }
+
+    /// Looks until the engine is told that nothing can be seen.
+    fn until_lost(seat: &Seat, inbox: &Receiver<Message>) {
+        let begun = Instant::now();
+        loop {
+            assert!(seat.watch(Duration::ZERO, 1.0).is_none());
+            if inbox
+                .try_iter()
+                .any(|said| matches!(said, Message::Lost(_)))
+            {
+                return;
+            }
+            assert!(begun.elapsed() < Duration::from_secs(20), "nobody says it");
+            std::thread::park_timeout(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_late_word_about_the_last_address_does_not_take_the_new_one_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = Client::new("test");
+        // Nobody answers it, and what it says about that is passed over.
+        let catalog = Catalog::new(Config {
+            client: client.clone(),
+            python: "there-is-no-such-program".into(),
+            directory: dir.path().into(),
+            modules: None,
+            renewed: None,
+            idle: Duration::from_secs(1),
+            site: None,
+            sound_site: None,
+        });
+        let (send, inbox) = channel();
+        let mut videos = Videos::new(Arc::new(catalog.unwrap()), client, send);
+        videos.want(true);
+        videos.follow(Some(&Arc::new(track("song", "Song", "Somebody", 30))));
+        let (seat, number) = (videos.seat(), videos.number);
+        videos.watching(number);
+        let found = video("video", "Song", "Somebody", 30);
+        videos.arrived(number, Answer::Found(Ok(vec![found])));
+        // Without a width they cannot be read, which shows as soon as somebody looks.
+        let pictures = |name: &str| {
+            Answer::Pictures(Ok(Some(Pictures {
+                url: name.into(),
+                headers: Vec::new(),
+                duration: Some(Duration::from_secs(30)),
+                head: 0..=9,
+                index: 10..=19,
+                width: 0,
+                height: 16,
+                rate: 25,
+            })))
+        };
+        videos.arrived(number, pictures("old"));
+        until_lost(&seat, &inbox);
+        videos.lost(number);
+        assert_eq!(videos.view(), Video::Looking);
+        // For so long after a look they would be fetched at once.
+        std::thread::park_timeout(Duration::from_secs(1));
+        videos.arrived(number, pictures("new"));
+        videos.lost(number);
+        assert_eq!(videos.view(), Video::There, "nobody has looked at it yet");
+        until_lost(&seat, &inbox);
+        videos.lost(number);
+        assert_eq!(videos.view(), Video::None);
     }
 
     #[test]

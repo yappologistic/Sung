@@ -48,10 +48,13 @@
 //! or nothing. There the way up is left out, which is where most of the work is, and the deepest
 //! step down is the frost as it is.
 
+use std::io::Write as _;
+
 use rune::compose::DeviceKey;
 use rune::render::{EffectPhase, EffectSite};
 use rune::wgpu;
 
+use crate::ahead;
 use crate::motion::interpolate;
 
 /// Most pieces in one group. The uniform block has room for as many.
@@ -134,6 +137,8 @@ struct Pipelines {
     glass_layout: wgpu::BindGroupLayout,
     step_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    /// The driver took a shader for wrong. Nothing here may be used then.
+    refused: bool,
 }
 
 /// Makes the pipelines once, for the format windows have, so that the driver has them when the first
@@ -141,6 +146,27 @@ struct Pipelines {
 /// millisecond, and handing these over would need the window's device before there is a window.
 pub(crate) fn warm(device: &wgpu::Device) {
     drop(Pipelines::new(device, wgpu::TextureFormat::Bgra8Unorm));
+}
+
+/// The shader of the blur.
+const BLUR: &str = include_str!("blur.wgsl");
+
+/// The shader of the glass, with what Rune gives a shader to stay inside a clip.
+fn glass_source() -> String {
+    [rune::render::CLIP_WGSL, include_str!("glass.wgsl")].concat()
+}
+
+/// Every stage of the pipelines: the text it is in, and its name there.
+#[cfg(test)]
+pub(crate) fn stages() -> [(String, &'static str); 5] {
+    let (glass, blur) = (glass_source(), BLUR.to_owned());
+    [
+        (glass.clone(), "vs"),
+        (glass, "fs"),
+        (blur.clone(), "vs"),
+        (blur.clone(), "down"),
+        (blur, "up"),
+    ]
 }
 
 struct Textures {
@@ -161,6 +187,8 @@ pub(crate) struct Painter {
     asked: [u32; 2],
     roomy: u32,
     pipelines: Option<Pipelines>,
+    /// Whether [`Self::refused`] said that they were refused.
+    known: bool,
     textures: Option<Textures>,
     uniforms: Option<(wgpu::Buffer, usize)>,
     bound: Option<(u32, wgpu::BindGroup, u32)>,
@@ -186,12 +214,28 @@ fn plan(width: f32) -> (usize, f32) {
 type Area = [f32; 4];
 
 impl Painter {
-    /// Call at the start of a frame with the number of groups in it.
-    pub(crate) fn begin(&mut self, device: &wgpu::Device, key: DeviceKey, groups: usize) {
+    /// Call first in a frame. What was made on another device is dropped.
+    pub(crate) fn meet(&mut self, key: DeviceKey) {
         if self.device != Some(key) {
             self.release();
             self.device = Some(key);
         }
+    }
+
+    /// Whether the driver of this card draws no glass, for the one who asks at the start of a frame.
+    pub(crate) fn refused(&mut self) -> bool {
+        self.known = self.pipelines.as_ref().is_some_and(|made| made.refused);
+        self.known
+    }
+
+    /// Whether another frame has to follow, because the card refused the glass in this one and nobody
+    /// was told.
+    pub(crate) fn waits(&self) -> bool {
+        !self.known && self.pipelines.as_ref().is_some_and(|made| made.refused)
+    }
+
+    /// Call at the start of a frame, after [`Self::meet`], with the number of groups in it.
+    pub(crate) fn begin(&mut self, device: &wgpu::Device, groups: usize) {
         self.bound = None;
         self.steps = 0;
         self.shrink();
@@ -300,6 +344,9 @@ impl Painter {
             .is_none_or(|p| p.format != site.format)
         {
             self.pipelines = Some(Pipelines::new(device, site.format));
+        }
+        if self.pipelines.as_ref().is_some_and(|made| made.refused) {
+            return;
         }
         let flat = draw.style.is_flat();
         let size = [pixels(region[2]) / 2, pixels(region[3]) / 2];
@@ -614,7 +661,27 @@ impl Textures {
 
 impl Pipelines {
     fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        Self::from_source(device, format, glass_source())
+    }
+
+    /// Makes them, and finds out whether the driver takes them. What it says goes to the terminal, or
+    /// nobody would learn why there is no glass.
+    fn from_source(device: &wgpu::Device, format: wgpu::TextureFormat, glass: String) -> Self {
+        let build = || Self::built(device, format, glass);
+        let (made, errors) = wgpu::health::with_error_scopes(device, build);
+        let found = errors.validation.or(errors.internal).or(errors.memory);
+        if let Some(why) = &found {
+            let _ = writeln!(std::io::stderr(), "no glass on this graphics card: {why}");
+        }
+        Self {
+            refused: found.is_some(),
+            ..made
+        }
+    }
+
+    fn built(device: &wgpu::Device, format: wgpu::TextureFormat, glass: String) -> Self {
         rune::gpu::register_wgsl_compiler();
+        ahead::register();
         let block = |size: u64| wgpu::BindGroupLayoutEntry {
             binding: 0,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -672,11 +739,8 @@ impl Pipelines {
                 source: wgpu::ShaderSource::Wgsl(source.into()),
             })
         };
-        let glass = module(
-            "glass",
-            [rune::render::CLIP_WGSL, include_str!("glass.wgsl")].concat(),
-        );
-        let blur = module("glass blur", include_str!("blur.wgsl").to_owned());
+        let glass = module("glass", glass);
+        let blur = module("glass blur", BLUR.to_owned());
         let pipeline = |module: &wgpu::ShaderModule, entry, layout, format, over: bool| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(entry),
@@ -717,6 +781,7 @@ impl Pipelines {
             })
         };
         Self {
+            refused: false,
             format,
             glass: pipeline(&glass, "fs", &glass_layout, format, true),
             down: pipeline(&blur, "down", &step_layout, HALF_FLOAT, false),
@@ -741,6 +806,15 @@ pub(crate) mod screens {
 
     use super::*;
     use crate::shape::{Body, union};
+
+    impl Painter {
+        /// Has the driver be one that refuses the shader of the glass.
+        pub(crate) fn refuse(&mut self, device: &wgpu::Device) {
+            let format = self.pipelines.as_ref().unwrap().format;
+            let broken = "this is not a shader".to_owned();
+            self.pipelines = Some(Pipelines::from_source(device, format, broken));
+        }
+    }
 
     const POINTS: usize = 4096;
     const PROBE: &str = "

@@ -23,6 +23,9 @@ use crate::{licences, packaging, report};
 pub(crate) const PROGRAM: &str = "sung-next";
 /// What Cargo builds it as.
 const BUILT: &str = "sung-rs";
+/// The sizes the icon is there in as a picture. The Icon Theme Specification asks for 48 at
+/// least, and shells show 256 in their lists of programs.
+const SIZES: [u16; 2] = [48, 256];
 /// The one folder that is ours alone, and goes with the last file in it.
 const OWN_FOLDER: &str = "share/licenses/sung-next";
 
@@ -134,7 +137,7 @@ fn files() -> Vec<File> {
         },
     ];
     // Panels that cannot draw the other kind take these.
-    for size in packaging::SIZES {
+    for size in SIZES {
         files.push(copy(
             ours(&format!("{id}-{size}.png")),
             format!("share/icons/hicolor/{size}x{size}/apps/{id}.png"),
@@ -158,7 +161,7 @@ pub(crate) fn install(root: &Path, target: &Target) -> anyhow::Result<()> {
     let built = about.get("target_directory").and_then(Value::as_str);
     let built = built.context("cargo does not say where it builds")?;
     let built = Path::new(built).join("release").join(BUILT);
-    let licences = licences::text(root, &about)?;
+    let licences = licences::text(root, &about, [])?;
     write_all(root, target, &built, &licences)
 }
 

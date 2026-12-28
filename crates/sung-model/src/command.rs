@@ -532,4 +532,7 @@ pub enum Command {
     ImportPlaylist(PathBuf),
     /// Copy the library of the C++ version found at this path. That library is only read.
     ImportOld(PathBuf),
+    /// Fetches the newest of the two libraries that read the online catalogue, which age with it. A
+    /// message says what came of it. [`Snapshot::renewing`](crate::Snapshot::renewing) until then.
+    Renew,
 }

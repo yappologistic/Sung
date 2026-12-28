@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sung_model::{Art, Bands, Command, Frame, Showing, Snapshot};
-use sung_state::Sight;
+use sung_state::{Place, Sight};
 use sung_ui::Fetch;
 
 /// The engine as the interface sees it. The one behind [`sung_state::Engine`] plays music; the
@@ -49,6 +49,14 @@ pub trait Engine {
 
     /// Keeps how this one is drawn, for the next.
     fn keep_sight(&self, _: Sight) {}
+
+    /// Where the last window was.
+    fn place(&self) -> Option<Place> {
+        None
+    }
+
+    /// Keeps where this one is, for the next.
+    fn keep_place(&self, _: Place) {}
 }
 
 impl Engine for sung_state::Engine {
@@ -78,6 +86,14 @@ impl Engine for sung_state::Engine {
 
     fn keep_sight(&self, sight: Sight) {
         Self::keep_sight(self, sight);
+    }
+
+    fn place(&self) -> Option<Place> {
+        Self::place(self)
+    }
+
+    fn keep_place(&self, place: Place) {
+        Self::keep_place(self, place);
     }
 
     fn pictures(&self) -> Fetch {

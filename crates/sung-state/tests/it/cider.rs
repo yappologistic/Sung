@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::io::{BufRead as _, BufReader};
-use std::os::unix::fs::PermissionsExt as _;
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,6 +13,7 @@ use sung_model::{
 };
 use sung_net::{Cancel, Client, Limits, Method, Question};
 
+use crate::music::is_nobody_elses;
 use crate::rig::{PATIENCE, Rig, current, position, queued, texts, track};
 
 const TOKEN: &str = "a-token-nobody-may-see";
@@ -27,7 +27,7 @@ struct Cider {
 impl Cider {
     fn start() -> Self {
         let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../sung-cider/tests/cider.py");
-        let mut program = std::process::Command::new("python3")
+        let mut program = std::process::Command::new(sung_process::python())
             .args([script, TOKEN])
             .stdout(Stdio::piped())
             .spawn()
@@ -146,8 +146,7 @@ fn an_account_is_kept_and_nobody_sees_the_token() {
         }
     }
     assert_eq!(knowing.len(), 1, "{knowing:?}");
-    let mode = fs::metadata(&knowing[0]).unwrap().permissions().mode();
-    assert_eq!(mode & 0o777, 0o600);
+    is_nobody_elses(&knowing[0]);
 
     // The next start connects by itself, and says from its first moment on what it connects to.
     rig.close();

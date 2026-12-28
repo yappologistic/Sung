@@ -21,6 +21,7 @@ use crate::density::Size;
 use crate::handing::handed;
 use crate::headed::{Entry, Headed, head as heading_over};
 use crate::jumping;
+use crate::keys::{takes_out, with_ctrl};
 use crate::moving::Again;
 use crate::pages::words_begin;
 use crate::parts::{cover, grip, mark, more_for};
@@ -325,14 +326,14 @@ impl App {
         if self.choosing_key(&of, choosing::row(i), key, tx) {
             return true;
         }
-        match (&key.key, key.mods.ctrl, key.mods.shift, key.mods.alt) {
+        match (&key.key, with_ctrl(key.mods), key.mods.shift, key.mods.alt) {
             (Key::Enter, true, false, false) => {
                 self.send(Command::Enqueue(vec![Arc::clone(track)]));
             }
             (Key::Enter, false, true, false) => {
                 self.send(Command::PlayNext(vec![Arc::clone(track)]));
             }
-            (Key::Delete, false, false, false) => {
+            (key, false, false, false) if takes_out(key) => {
                 let Some(id) = self.editable(list) else {
                     return false;
                 };

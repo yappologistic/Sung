@@ -1,10 +1,10 @@
 //! Data that is late, short or no sound at all, and decoders that die.
 
 use std::fs;
-use std::process::Command;
 use std::time::Duration;
 
 use sung_audio::{Error, Event, Feed, Input, Song};
+use sung_testkit::{alone, family, kill};
 
 use crate::rig::{Rig, decoded, frame_of, mark, noise, over, ruler, song, sounding};
 
@@ -15,20 +15,6 @@ fn feed_song(key: u64, feed: &Feed, start: Duration) -> Song {
         start,
         ..Song::new(key, Input::Feed(feed.clone()))
     }
-}
-
-/// The processes this test started, by name.
-pub(crate) fn children(name: &str) -> Vec<String> {
-    let me = std::process::id().to_string();
-    let output = Command::new("pgrep")
-        .args(["-P", &me, "-x", name])
-        .output()
-        .unwrap();
-    String::from_utf8(output.stdout)
-        .unwrap()
-        .lines()
-        .map(str::to_owned)
-        .collect()
 }
 
 #[test]
@@ -157,7 +143,7 @@ fn a_download_that_stops_is_said_where_it_stops() {
 #[test]
 fn a_decoder_that_is_killed_breaks_the_song_after_what_it_made() {
     // In one process with the other tests it would find their decoders too.
-    if !alone("faults::a_decoder_that_is_killed_breaks_the_song_after_what_it_made") {
+    if !alone() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
@@ -166,11 +152,11 @@ fn a_decoder_that_is_killed_breaks_the_song_after_what_it_made() {
     rig.audio.load(song(1, &path, Duration::ZERO));
     rig.audio.play();
     rig.until_heard(96_000);
-    for child in children("ffmpeg") {
-        Command::new("kill")
-            .args(["-KILL", &child])
-            .status()
-            .unwrap();
+    let decoders = family(std::process::id()).unwrap();
+    assert_ne!(decoders, Vec::<u32>::new());
+    for decoder in decoders {
+        // One ends by itself when the one it started has.
+        kill(decoder).ok();
     }
     let Event::Broken { at, error, .. } = rig.until(|event| matches!(event, Event::Broken { .. }))
     else {
@@ -186,29 +172,6 @@ fn a_decoder_that_is_killed_breaks_the_song_after_what_it_made() {
     );
     rig.until(over(1));
     assert!(!rig.overs()[0].2);
-}
-
-/// Runs the test in a process of its own. Returns whether this is that process.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "how the child is told that it is the child"
-)]
-pub(crate) fn alone(name: &str) -> bool {
-    if std::env::var_os("MALLOC_ARENA_MAX").is_some_and(|most| most == "1") {
-        return true;
-    }
-    let status = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", name, "--nocapture"])
-        // glibc gives a thread that finds the heap busy one of its own and keeps it, so memory
-        // measured on a busy machine would grow without a leak. Here there is one.
-        .env("MALLOC_ARENA_MAX", "1")
-        // Without this it raises the size from which on memory is given back at once, and the
-        // rings of songs, 3 MB each, stay with the process, as many as there ever were.
-        .env("MALLOC_MMAP_THRESHOLD_", "131072")
-        .status()
-        .unwrap();
-    assert!(status.success());
-    false
 }
 
 #[test]

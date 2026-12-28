@@ -11,14 +11,19 @@ use sung_model::{Art, Command};
 use zbus::object_server::InterfaceRef;
 use zbus::{Connection, block_on, connection};
 
-use crate::board::{Board, Shown};
-use crate::notices::Notices;
+use super::metadata::micros;
+use super::notices::Notices;
+use super::power::{Awake, Battery};
+use super::remote::{self, Remote};
+use super::service::{Application, Player};
+use super::tray::Tray;
+use crate::board::Board;
+use crate::identity::Identity;
 use crate::order;
-use crate::power::{Awake, Battery};
-use crate::remote::{self, Remote};
-use crate::service::{Application, Player};
-use crate::tray::{Hands, Tray, Wish};
-use crate::view::{View, file_address, micros};
+use crate::order::Wish;
+use crate::sign::Hands;
+use crate::telling::{self, Desktop, FindArt};
+use crate::view::View;
 
 pub(crate) const PATH: &str = "/org/mpris/MediaPlayer2";
 pub(crate) const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -26,25 +31,9 @@ pub(crate) const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 /// are not told anything new.
 pub(crate) const ANSWER: Duration = Duration::from_secs(2);
 
-/// Finds the file of a cover, which may take a while.
-type FindArt = Box<dyn Fn(&Art) -> Option<PathBuf> + Send>;
-
-/// How the player introduces itself.
-#[derive(Clone, Copy, Debug)]
-pub struct Identity {
-    /// The last part of the bus name, `org.mpris.MediaPlayer2.<this>`.
-    pub bus_name: &'static str,
-    /// The name people see.
-    pub name: &'static str,
-    /// The name of the `.desktop` file without its ending, which gives the shell the icon.
-    pub desktop_entry: &'static str,
-}
-
-impl Identity {
-    /// The whole name on the bus.
-    pub(crate) fn address(self) -> String {
-        format!("org.mpris.MediaPlayer2.{}", self.bus_name)
-    }
+/// The whole name on the bus.
+pub(super) fn name_of(identity: Identity) -> String {
+    format!("org.mpris.MediaPlayer2.{}", identity.bus_name)
 }
 
 /// The session bus, or the one at `address`.
@@ -58,17 +47,16 @@ pub(crate) fn join(address: Option<&str>) -> connection::Builder<'_> {
 /// Sung on the session bus, following <https://specifications.freedesktop.org/mpris-spec/latest/>.
 /// Dropping it leaves the bus and joins its thread.
 #[derive(Debug)]
-pub struct Mpris {
+pub struct Presence {
     board: Board,
     thread: Option<JoinHandle<()>>,
 }
 
-impl Mpris {
+impl Presence {
     /// Joins the session bus, or the bus at `address`.
     ///
     /// What is written on `board` is told from now on, and what was written last before. `send`
-    /// gets what the shell asks for and `wish` what the sign in the tray asks of the window, on a
-    /// thread of the bus. `art` finds the file of a cover and may block. Fails when there is no bus
+    /// gets what the shell asks for and `wish` what is asked of the window, on a thread of the bus. `art` finds the file of a cover and may block. Fails when there is no bus
     /// or the name is taken.
     pub fn start(
         identity: Identity,
@@ -84,14 +72,16 @@ impl Mpris {
             view: Arc::clone(&view),
             send: Arc::clone(&send),
         };
+        let wish: Arc<dyn Fn(Wish) + Send + Sync> = Arc::new(wish);
         let remote = Remote {
             view: Arc::clone(&view),
             send: Arc::clone(&send),
+            wish: Arc::clone(&wish),
             followed: AtomicBool::new(false),
         };
         let (connection, player, remote) = block_on(async {
             let connection = join(address)
-                .name(identity.address())
+                .name(name_of(identity))
                 .serve_at(PATH, Application(identity))
                 .serve_at(PATH, player)
                 .serve_at(remote::PATH, remote)
@@ -110,18 +100,18 @@ impl Mpris {
             player,
             remote,
             send,
-            wish: Arc::new(wish),
+            wish,
             tray: None,
             awake: Awake::default(),
             battery: None,
-            view,
-            art: Box::new(art),
+            view: Arc::clone(&view),
             notices: Notices::default(),
         };
         let source = board.clone();
+        let art: FindArt = Box::new(art);
         let thread = std::thread::Builder::new()
             .name("mpris".into())
-            .spawn(move || teller.run(&source))
+            .spawn(move || telling::run(&source, &view, &art, &mut teller))
             .map_err(|error| zbus::Error::InputOutput(Arc::new(error)))?;
         Ok(Self {
             board,
@@ -130,7 +120,7 @@ impl Mpris {
     }
 }
 
-impl Drop for Mpris {
+impl Drop for Presence {
     fn drop(&mut self) {
         self.board.close();
         if let Some(thread) = self.thread.take() {
@@ -155,43 +145,12 @@ struct Teller {
     /// Hears of the battery, while somebody wants to know.
     battery: Option<Battery>,
     view: Arc<RwLock<View>>,
-    art: FindArt,
     notices: Notices,
 }
 
 impl Teller {
-    fn run(&mut self, board: &Board) {
-        while let Some(snapshot) = board.take() {
-            let art = |snapshot: &Shown| snapshot.player.track.as_ref()?.art.clone();
-            let (old, old_address) = {
-                let view = self.view.read();
-                (art(&view.snapshot), view.art.clone())
-            };
-            let new = art(&snapshot);
-            let known = if new == old { old_address } else { None };
-            // The title should not wait for the picture, so it goes out first.
-            let missing = new.filter(|_| known.is_none());
-            self.show(&View {
-                snapshot: snapshot.clone(),
-                art: known,
-            });
-            if let Some(path) = missing.and_then(|art| (self.art)(&art)) {
-                self.show(&View {
-                    snapshot,
-                    art: Some(file_address(&path)),
-                });
-            }
-            self.sign();
-            self.power();
-            // After the picture, because it is shown with it.
-            let now = self.view.read().clone();
-            block_on(self.notices.look(&self.connection, self.identity, &now));
-        }
-    }
-
     /// Puts the sign in the tray or takes it away, and has it say what plays.
-    fn sign(&mut self) {
-        let wanted = self.view.read().snapshot.tray;
+    fn sign(&mut self, wanted: bool) {
         match &mut self.tray {
             Some(tray) if wanted => tray.look(),
             Some(_) => self.tray = None,
@@ -209,11 +168,7 @@ impl Teller {
     }
 
     /// Keeps the computer awake or lets it sleep, and listens for the battery or no longer.
-    fn power(&mut self) {
-        let (awake, saves) = {
-            let now = &self.view.read().snapshot;
-            (now.awake, now.saves)
-        };
+    fn power(&mut self, awake: bool, saves: bool) {
         let address = self.address.as_deref();
         self.awake.want(awake, self.identity, address);
         if !saves {
@@ -224,11 +179,12 @@ impl Teller {
             self.battery = Battery::watch(address, tell).ok();
         }
     }
+}
 
-    /// Replaces the view and announces the properties that differ. An error here means the bus
-    /// went away, and with it whoever listened.
-    fn show(&self, now: &View) {
-        let before = std::mem::replace(&mut *self.view.write(), now.clone());
+impl Desktop for Teller {
+    /// Announces the properties that differ. An error here means the bus went away, and with it
+    /// whoever listened.
+    fn show(&mut self, now: &View, before: &View) {
         let _: zbus::Result<()> = block_on(async {
             let emitter = self.player.signal_emitter();
             let player = self.player.get().await;
@@ -240,10 +196,10 @@ impl Teller {
             if now.snapshot.playable != before.snapshot.playable {
                 player.can_play_changed(emitter).await?;
             }
-            if now.can_seek() != before.can_seek() {
+            if now.length().is_some() != before.length().is_some() {
                 player.can_seek_changed(emitter).await?;
             }
-            if !now.same_metadata(&before) {
+            if !now.same_metadata(before) {
                 player.metadata_changed(emitter).await?;
             }
             if now.status() != before.status() {
@@ -262,16 +218,23 @@ impl Teller {
             if now.snapshot.speed != before.snapshot.speed {
                 player.rate_changed(emitter).await?;
             }
-            if now.jumped_from(&before) {
+            if now.jumped_from(before) {
                 let position = now.position(now.snapshot.player.clock.taken);
                 Player::seeked(emitter, micros(position)).await?;
             }
             if self.remote.get().await.followed.load(Ordering::Relaxed)
-                && order::differ(now, &before)
+                && order::differ(now, before)
             {
                 Remote::changed(self.remote.signal_emitter(), &order::line(now)).await?;
             }
             Ok(())
         });
+    }
+
+    fn settle(&mut self, now: &View) {
+        self.sign(now.snapshot.tray);
+        self.power(now.snapshot.awake, now.snapshot.saves);
+        // After the picture, because it is shown with it.
+        block_on(self.notices.look(&self.connection, self.identity, now));
     }
 }

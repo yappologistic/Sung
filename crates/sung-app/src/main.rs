@@ -1,11 +1,12 @@
-//! Sung, a music player for Linux.
+//! Sung, a music player.
+
+// Windows opens a terminal beside every program that does not say this.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
-use signal_hook::iterator::Signals;
 use sung_app::{App, Bell, Board, ID, Launch, OnDesktop, Scripts, TITLE};
 use sung_state::{Engine, Paths, StartError};
 
@@ -26,7 +27,11 @@ fn save() {
 }
 
 /// Saves, too, when the session ends or somebody stops the program from outside.
+#[cfg(unix)]
 fn save_when_told_to_stop() {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    use signal_hook::iterator::Signals;
+
     // Without this the signals do what they always do.
     let Ok(mut signals) = Signals::new([SIGTERM, SIGINT, SIGHUP]) else {
         return;
@@ -41,21 +46,30 @@ fn save_when_told_to_stop() {
         });
 }
 
+/// Windows asks a window to close, which saves as closing it by hand does.
+#[cfg(windows)]
+fn save_when_told_to_stop() {}
+
 fn main() -> std::process::ExitCode {
+    #[cfg(windows)]
+    sung_native::console::attach();
+    let there = address();
+    let there = there.as_deref();
     let launch = match Launch::read(std::env::args_os().skip(1)) {
         Ok(Launch::Help) => return say(&Launch::help(NAME)),
         Ok(Launch::Version) => {
             return say(&format!("{TITLE} {}\n", env!("CARGO_PKG_VERSION")));
         }
-        Ok(Launch::Status) => return say(&format!("{}\n", sung_app::status(None))),
-        Ok(Launch::Follow) => return follow(),
+        Ok(Launch::Status) => return say(&format!("{}\n", sung_app::status(there))),
+        Ok(Launch::Follow) => return follow(there),
+        Ok(Launch::Quit) => return quit(there),
         Ok(launch) => launch,
         Err(why) => return fail(&why),
     };
     // Whoever only wants the next song is not to wait for a window, or to have one come up.
     let mut first = None;
     if let Launch::Do(order) = launch {
-        if sung_app::pass_on(&order, None) {
+        if sung_app::pass_on(&order, there) {
             return std::process::ExitCode::SUCCESS;
         }
         first = order.first();
@@ -87,7 +101,17 @@ fn main() -> std::process::ExitCode {
     if !rune::single_instance(&instance(&paths)) {
         return std::process::ExitCode::SUCCESS;
     }
+    // The Dock and Finder see to that themselves, but not a terminal.
+    #[cfg(target_os = "macos")]
+    if sung_app::show(there) {
+        return std::process::ExitCode::SUCCESS;
+    }
+    // Before the first window and the first song: the system shows both under this name. Without
+    // it they have the name of the file.
+    #[cfg(windows)]
+    let _ = sung_native::identity::take(ID, TITLE);
     // On a thread of its own: it takes a moment even to ask, if the disk is slow.
+    #[cfg(target_os = "linux")]
     let _ = std::thread::Builder::new()
         .name("ahead".into())
         .spawn(|| sung_app::read_ahead(Path::new("/proc/self/exe")));
@@ -108,13 +132,16 @@ fn main() -> std::process::ExitCode {
         Err(error) => return stop(&reason(&error, &library)),
     };
     let _ = ENGINE.set(engine.clone());
+    // Nothing is said there from here on, and closing it is not to end the music.
+    #[cfg(windows)]
+    sung_native::console::leave();
     if let Some(command) = &first {
         engine.send(command.clone());
     }
     save_when_told_to_stop();
     rune::fast_exit(save);
     let mut app = App::new(
-        Box::new(OnDesktop::new(engine, None, board, bell.clone())),
+        Box::new(OnDesktop::new(engine, there, board, bell.clone())),
         bell,
     );
     app.begun(first.as_ref());
@@ -137,16 +164,18 @@ fn begin_with(paths: &Paths) -> std::io::Result<()> {
         reason = "read here, where the program begins, like the places of its files"
     )]
     let var = |name: &str| std::env::var_os(name);
+    #[cfg(target_os = "linux")]
     let mut added = sung_app::for_the_driver(var, &sung_app::Drawing::here(), &paths.cache);
+    #[cfg(not(target_os = "linux"))]
+    let mut added = Vec::new();
     let proxy = sung_state::proxy(&paths.config);
     let way = sung_app::proxied(var, &proxy);
     let is_needed = !way.is_empty();
     added.extend(way);
     if !added.is_empty() {
-        // Comes back only when it failed.
-        let error = sung_state::begin_again(added);
+        let begun = sung_state::begin_again(added);
         if is_needed {
-            return Err(error);
+            return begun;
         }
     }
     Ok(())
@@ -167,6 +196,23 @@ fn instance(paths: &Paths) -> String {
     format!("{ID}.at{:x}", hasher.finish())
 }
 
+/// Where the player that runs is found: on the bus of the session.
+#[cfg(target_os = "linux")]
+fn address() -> Option<String> {
+    None
+}
+
+/// Where the player that runs is found: by the name under which it runs. A trial run has its own.
+#[cfg(not(target_os = "linux"))]
+fn address() -> Option<String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "read here, where the program begins, like the places of its files"
+    )]
+    let paths = Paths::find(|name| std::env::var_os(name));
+    paths.as_ref().map(instance)
+}
+
 /// Answers on the terminal.
 fn say(what: &str) -> std::process::ExitCode {
     use std::io::Write as _;
@@ -177,11 +223,19 @@ fn say(what: &str) -> std::process::ExitCode {
 }
 
 /// Answers on the terminal again and again.
-fn follow() -> std::process::ExitCode {
+fn follow(there: Option<&str>) -> std::process::ExitCode {
     // It ends when nobody reads it any more, which is how a bar stops it.
-    match sung_app::follow(None, &mut std::io::stdout()) {
+    match sung_app::follow(there, &mut std::io::stdout()) {
         Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => fail(&error.to_string()),
         _ => std::process::ExitCode::SUCCESS,
+    }
+}
+
+/// Ends the player that runs, for whoever is about to replace the program or its files.
+fn quit(there: Option<&str>) -> std::process::ExitCode {
+    match sung_app::quit(there) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => fail(&format!("Sung did not end: {error}.")),
     }
 }
 

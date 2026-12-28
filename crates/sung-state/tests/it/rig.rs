@@ -42,7 +42,8 @@ impl Rig {
     /// An engine with an empty library. It does not go on by itself at the end of the queue.
     pub(crate) fn new() -> Self {
         let directory = tempfile::tempdir().unwrap();
-        let home = directory.path().to_owned();
+        // The one name that the engine gives it too, whatever the system calls it.
+        let home = sung_files::plain_name(directory.path());
         let (server, requests) = serve();
         copy(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/modules"),
@@ -74,8 +75,9 @@ impl Rig {
     pub(crate) fn parts(&self) -> Parts<Tape> {
         Parts {
             output: self.listener.tape.clone(),
-            python: "python3".into(),
+            python: sung_process::python(),
             modules: Some(self.home.join("modules")),
+            index: format!("{}/index", self.server),
             site: None,
             pictures: Some(self.server.clone()),
             sound_site: None,
@@ -153,16 +155,21 @@ impl Rig {
     #[track_caller]
     pub(crate) fn until(&mut self, wanted: impl Fn(&Snapshot) -> bool) -> Snapshot {
         let begin = Instant::now();
-        self.engine().catch_up();
+        let mut seen = Vec::new();
         loop {
+            // Also of what was heard since the last look. Else a song may begin and end while the
+            // engine is held up, and one snapshot is made of both.
+            self.engine().catch_up();
             let now = self.now();
+            seen.push(format!("{:?} {}", now.player.status, current(&now)));
+            seen.dedup();
             if wanted(&now) {
                 self.listener.grant(Duration::ZERO);
                 return now;
             }
             assert!(
                 begin.elapsed() < PATIENCE,
-                "never came. {:?} {:?} {:?}",
+                "never came, after {seen:?}. {:?} {:?} {:?}",
                 now.player,
                 now.notices,
                 self.requests
@@ -506,5 +513,14 @@ impl Drop for Listener {
         if let Some(thread) = self.thread.take() {
             thread.join().ok();
         }
+    }
+}
+
+/// Takes files away or moves them. Windows lets nobody do that as long as a decoder reads one.
+pub(crate) fn once_let_go(mut act: impl FnMut() -> std::io::Result<()>) {
+    let begin = Instant::now();
+    while let Err(error) = act() {
+        assert!(cfg!(windows) && begin.elapsed() < PATIENCE, "{error}");
+        thread::sleep(Duration::from_millis(20));
     }
 }

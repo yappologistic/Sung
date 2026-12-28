@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use sung_model::{Chord, DeskChoice, Keys, Press, Refusal, Setting, Settings, Shortcut};
+use sung_model::{CTRL, Chord, DeskChoice, Keys, Press, Refusal, Setting, Settings, Shortcut};
 
 /// Numbers by chance, the same each time.
 struct Dice(u64);
@@ -141,7 +141,7 @@ fn a_chord_is_read_as_it_is_written() {
         ("f11", "F11"),
         ("Shift+?", "?"),
     ] {
-        assert_eq!(chord(words).to_string(), told);
+        assert_eq!(chord(words).to_string(), told.replace("Ctrl", CTRL));
     }
     for wrong in [
         "",

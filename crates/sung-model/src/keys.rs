@@ -3,6 +3,9 @@
 //! A [`Chord`] is written the way people write it, "Ctrl+Shift+P", in `settings.toml` and on
 //! screen alike. [`Keys`] holds only what differs from the usual ones, so a key that a later
 //! version adds reaches everybody who did not choose another.
+//!
+//! On a Mac the key for this is Cmd, and Alt is called Option. A chord is written so there, and
+//! read in either way, so that settings can go from one computer to another.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -11,6 +14,13 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use Press::{Down, Function, Left, Right, Sign, Space, Up};
+
+/// Whether this is a Mac, which has other keys.
+const IS_MAC: bool = cfg!(target_os = "macos");
+/// What people call the key of [`Chord::ctrl`](field@Chord::ctrl).
+pub const CTRL: &str = if IS_MAC { "Cmd" } else { "Ctrl" };
+/// What people call the key of [`Chord::alt`].
+pub const ALT: &str = if IS_MAC { "Option" } else { "Alt" };
 
 /// The key of a [`Chord`], without what is held down with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -34,11 +44,11 @@ pub enum Press {
 /// A key and what is held down with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Chord {
-    /// With Ctrl.
+    /// With Ctrl, or Cmd on a Mac.
     pub ctrl: bool,
     /// With Shift. Never with a sign that is no letter: Shift is how some keyboards type it.
     pub shift: bool,
-    /// With Alt.
+    /// With Alt, which is Option on a Mac.
     pub alt: bool,
     /// The key.
     pub key: Press,
@@ -111,6 +121,10 @@ impl Chord {
         if alt && (ctrl || function || key == Space) || ctrl && function {
             return Some(Refusal::Desktop);
         }
+        // They hide, minimise and close the window of every program there.
+        if IS_MAC && ctrl && !shift && matches!(key, Sign('H' | 'M' | 'W')) {
+            return Some(Refusal::Desktop);
+        }
         if ctrl && (arrow || matches!(key, Sign('A' | 'C' | 'V' | 'X' | 'Y' | 'Z'))) {
             return Some(Refusal::Writing);
         }
@@ -126,13 +140,9 @@ impl Chord {
 
 impl fmt::Display for Chord {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (held, name) in [
-            (self.ctrl, "Ctrl+"),
-            (self.shift, "Shift+"),
-            (self.alt, "Alt+"),
-        ] {
+        for (held, name) in [(self.ctrl, CTRL), (self.shift, "Shift"), (self.alt, ALT)] {
             if held {
-                f.write_str(name)?;
+                write!(f, "{name}+")?;
             }
         }
         match self.key {
@@ -163,9 +173,9 @@ impl FromStr for Chord {
         let [mut ctrl, mut shift, mut alt] = [false; 3];
         for part in parts {
             let held = match part.to_ascii_lowercase().as_str() {
-                "ctrl" => &mut ctrl,
+                "ctrl" | "cmd" => &mut ctrl,
                 "shift" => &mut shift,
-                "alt" => &mut alt,
+                "alt" | "option" => &mut alt,
                 _ => return Err(NoChord),
             };
             *held = true;
@@ -213,6 +223,9 @@ macro_rules! shortcuts {
 
             /// The keys it has if nobody chose others.
             pub fn usual(self) -> &'static [Chord] {
+                if let Some(own) = self.on_a_mac().filter(|_| IS_MAC) {
+                    return own;
+                }
                 match self { $(Self::$name => const { &[$($chord),*] },)* }
             }
         }
@@ -292,6 +305,31 @@ shortcuts! {
     Keys, "keys", "All keys", [Chord::plain(Function(1)), Chord::plain(Sign('?'))];
     /// Ends the application.
     Quit, "quit", "Quit", [Chord::ctrl(Sign('Q'))];
+}
+
+impl Shortcut {
+    /// The keys it has on a Mac if the system there keeps the first of the others for itself, or
+    /// people know another one.
+    /// <https://support.apple.com/102650>
+    fn on_a_mac(self) -> Option<&'static [Chord]> {
+        const MINI: Chord = Chord {
+            shift: true,
+            ..Chord::ctrl(Sign('M'))
+        };
+        const BACK: Chord = Chord {
+            alt: true,
+            ..Chord::plain(Left)
+        };
+        match self {
+            Self::NowPlaying => {
+                Some(const { &[Chord::ctrl(Sign('J')), Chord::plain(Function(11))] })
+            }
+            Self::MiniPlayer => Some(const { &[MINI] }),
+            Self::Back => Some(const { &[Chord::ctrl(Sign('[')), BACK] }),
+            Self::Keys => Some(const { &[Chord::plain(Sign('?')), Chord::plain(Function(1))] }),
+            _ => None,
+        }
+    }
 }
 
 /// The keys that differ from the usual ones.

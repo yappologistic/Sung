@@ -1,27 +1,26 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write as _};
-use std::path::PathBuf;
 use std::process::{Child, Command as Program, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use sung_desktop::{Board, Identity, Mpris, Wish};
-use sung_model::{Art, Command, Repeat, Setting, Snapshot, Status};
+use sung_desktop::{Board, Presence};
+use sung_model::{Command, Repeat, Setting, Snapshot, Status};
 use sung_testkit::{State, assert_no_leak, snapshot};
 use zbus::block_on;
 use zbus::{ObjectPath, OwnedVariant};
 
+use crate::player::{COVER, Served, WAIT, WHO, inbox, on_row, with_player};
+use crate::remote::{paused, until as until_it_says};
+
 const NAME: &str = "org.mpris.MediaPlayer2.sung_test";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+/// The other interface, which knows what MPRIS has no words for.
+const REMOTE_PATH: &str = "/io/github/yappologistic/SungNext";
+const REMOTE: &str = "io.github.yappologistic.SungNext";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-pub(crate) const WAIT: Duration = Duration::from_secs(5);
-pub(crate) const WHO: Identity = Identity {
-    bus_name: "sung_test",
-    name: "Sung",
-    desktop_entry: "sung-test",
-};
 
 /// A bus where only those are who came to it. The usual one starts the programs of the computer as
 /// soon as somebody asks for them, such as its portal, and they outlive the test.
@@ -57,37 +56,39 @@ impl Bus {
         Self { process, address }
     }
 
-    pub(crate) fn serve(&self) -> (Mpris, Board, Receiver<Command>) {
+    pub(crate) fn serve(&self) -> (Presence, Board, Receiver<Command>) {
         let (mpris, board, commands, _) = self.serve_window();
         (mpris, board, commands)
     }
 
     /// The same with what is asked of the window.
-    pub(crate) fn serve_window(&self) -> (Mpris, Board, Receiver<Command>, Receiver<Wish>) {
+    pub(crate) fn serve_window(&self) -> Served {
+        Self::serve_at(&self.address)
+    }
+
+    /// The same in a process that did not start the bus.
+    pub(crate) fn serve_at(address: &str) -> Served {
         let board = Board::default();
-        let (send, commands) = channel();
-        let send = parking_lot::Mutex::new(send);
-        let (wish, wishes) = channel();
-        let wish = parking_lot::Mutex::new(wish);
-        let art = |_: &Art| Some(PathBuf::from("/tmp/a cover.jpg"));
-        let mpris = Mpris::start(
-            WHO,
-            Some(&self.address),
-            board.clone(),
-            move |command| {
-                let _ = send.lock().send(command);
-            },
-            move |asked| {
-                let _ = wish.lock().send(asked);
-            },
-            art,
-        )
-        .unwrap();
-        (mpris, board, commands, wishes)
+        let ((send, commands), (wish, wishes)) = (inbox(), inbox());
+        let (place, cover) = (Some(address), |_: &_| Some(COVER.into()));
+        let presence = Presence::start(WHO, place, board.clone(), send, wish, cover);
+        (presence.unwrap(), board, commands, wishes)
     }
 
     pub(crate) fn client(&self) -> zbus::Connection {
         block_on(zbus::connection::Builder::address(&*self.address).build()).unwrap()
+    }
+
+    /// Says something in the name of the player.
+    pub(crate) fn is_spoken_for(&self) {
+        let said = "{\"status\": \"stranger\"}";
+        let sent = async {
+            let client = self.client();
+            client
+                .emit_signal(None::<&str>, REMOTE_PATH, REMOTE, "Changed", &said)
+                .await
+        };
+        block_on(sent).unwrap();
     }
 }
 
@@ -174,15 +175,6 @@ where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
     block_on(client.call_method(Some(NAME), PATH, Some(PLAYER), method, body)).unwrap();
-}
-
-pub(crate) fn with_player(
-    from: &Snapshot,
-    change: impl FnOnce(&mut sung_model::Player),
-) -> Snapshot {
-    let mut snapshot = from.clone();
-    change(Arc::make_mut(&mut snapshot.player));
-    snapshot
 }
 
 #[test]
@@ -373,17 +365,6 @@ impl Shows {
     }
 }
 
-/// Another song in the player, as the next row of the queue.
-fn on_row(from: &Snapshot, row: usize, title: &str) -> Snapshot {
-    let mut now = with_player(from, |player| {
-        player.status = Status::Playing;
-        let track = Arc::make_mut(player.track.as_mut().unwrap());
-        track.title = title.into();
-    });
-    Arc::make_mut(&mut now.queue).current = Some(row);
-    now
-}
-
 #[test]
 fn a_song_that_begins_is_announced_once_and_only_if_that_is_wanted() {
     let bus = Bus::start();
@@ -471,4 +452,33 @@ fn a_song_that_begins_is_announced_once_and_only_if_that_is_wanted() {
     let notice = notices.recv_timeout(WAIT).unwrap();
     assert_eq!(notice.title, "Off");
     assert!(notices.try_recv().is_err());
+}
+
+/// Anybody in the session can call it with anything.
+#[test]
+fn what_makes_no_sense_is_refused_and_does_nothing() {
+    let bus = Bus::start();
+    let (_mpris, board, commands) = bus.serve();
+    board.put(&paused());
+    until_it_says(&bus, |now| now["status"] == "paused");
+    let client = bus.client();
+    macro_rules! ask {
+        ($method:expr, $body:expr) => {
+            block_on(client.call_method(Some(NAME), REMOTE_PATH, Some(REMOTE), $method, $body))
+                .is_ok()
+        };
+    }
+    for number in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(!ask!("Volume", &(number, false)) && !ask!("Seek", &(number, true)));
+    }
+    for word in ["", "ON", "yes", "x".repeat(100_000).as_str()] {
+        assert!(!ask!("Like", &(word,)) && !ask!("Shuffle", &(word,)) && !ask!("Repeat", &(word,)));
+    }
+    assert!(ask!("Play", &(" ",)) && ask!("Queue", &("x".repeat(100_000),)));
+    assert!(commands.try_recv().is_err());
+    // The largest numbers there are lead to the ends.
+    assert!(ask!("Seek", &(f64::MAX, true)) && ask!("Volume", &(f64::MAX, true)));
+    let length = paused().player.track.as_ref().unwrap().duration.unwrap();
+    let asked: Vec<_> = commands.try_iter().collect();
+    assert_eq!(asked, [Command::Seek(length), Command::Volume(1.0)]);
 }

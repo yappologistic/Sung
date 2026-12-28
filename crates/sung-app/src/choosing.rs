@@ -17,6 +17,7 @@ use sung_ui::{IconButton, weighed};
 
 use crate::App;
 use crate::app::{Face, Overlay, Side, Tab};
+use crate::keys::{takes_out, with_ctrl};
 use crate::layout::Span;
 use crate::songs::List;
 use crate::{notice, player, queue, songs, words};
@@ -106,14 +107,14 @@ impl App {
     /// A press on a row. Returns whether it was about choosing, and not about playing.
     pub(crate) fn choose(&mut self, of: &Of, row: u64, mods: Mods) -> bool {
         let same = self.chosen.as_ref().is_some_and(|chosen| chosen.of == *of);
-        if !(same || mods.ctrl || mods.shift) {
+        if !(same || with_ctrl(mods) || mods.shift) {
             return false;
         }
         if mods.shift {
             let from = self.chosen.as_ref().filter(|_| same);
             let from = from.map_or(row, |chosen| chosen.from);
             let mut rows = self.between(of, from, row);
-            if mods.ctrl
+            if with_ctrl(mods)
                 && same
                 && let Some(chosen) = &self.chosen
             {
@@ -367,18 +368,20 @@ impl App {
     pub(crate) fn choosing_key(&mut self, of: &Of, row: u64, key: &KeyEvent, tx: &mut Tx) -> bool {
         let any = self.chosen.as_ref().is_some_and(|chosen| chosen.of == *of);
         let mods = key.mods;
-        match (&key.key, mods.ctrl, mods.shift, mods.alt) {
+        match (&key.key, with_ctrl(mods), mods.shift, mods.alt) {
             (Key::Command('a' | 'A'), _, _, false) => {
                 self.choose_all(of);
                 true
             }
             (Key::Command(' '), _, _, false) => self.choose(of, row, mods),
-            (Key::Text(text), _, _, false) if text == " " && (any || mods.ctrl || mods.shift) => {
+            (Key::Text(text), _, _, false)
+                if text == " " && (any || with_ctrl(mods) || mods.shift) =>
+            {
                 self.choose(of, row, mods)
             }
             (Key::Enter, true, false, false) => any && self.with_chosen(Deed::Queue),
             (Key::Enter, false, true, false) => any && self.with_chosen(Deed::Next),
-            (Key::Delete, false, false, false) => any && self.with_chosen(Deed::Remove),
+            (key, false, false, false) if takes_out(key) => any && self.with_chosen(Deed::Remove),
             (Key::Up | Key::Down, false, true, false) => {
                 if let Some(beside) = self.stretch(of, row, key.key == Key::Down) {
                     tx.focus(self.name_of(of, beside), true);

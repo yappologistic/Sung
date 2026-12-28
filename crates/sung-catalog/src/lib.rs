@@ -32,7 +32,7 @@ mod wire;
 
 use std::io;
 use std::ops::RangeInclusive;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -77,6 +77,8 @@ pub struct Config {
     pub directory: PathBuf,
     /// Where Python looks for modules first. For tests, which bring their own catalogue.
     pub modules: Option<PathBuf>,
+    /// Newer libraries than the installed ones, if there are any; see [`Catalog::renewed`].
+    pub renewed: Option<PathBuf>,
     /// How long a helper program without questions is kept, usually [`IDLE`].
     pub idle: Duration,
     /// Where the site is asked for pages, usually [`SITE`]. Without it only `ytmusicapi` is.
@@ -542,6 +544,13 @@ impl Catalog {
     pub fn use_cookies(&self, file: Option<(PathBuf, SystemTime)>) {
         // The question is a text, and a name that is none cannot be said in it.
         *self.cookies.lock() = file.filter(|(file, _)| file.to_str().is_some());
+    }
+
+    /// Uses the libraries in this directory from the next question on, if they are newer than the
+    /// installed ones.
+    pub fn renewed(&self, libraries: &Path) {
+        self.helpers.browse.renewed(libraries.to_owned());
+        self.helpers.stream.renewed(libraries.to_owned());
     }
 
     /// Where the sound of a song is.

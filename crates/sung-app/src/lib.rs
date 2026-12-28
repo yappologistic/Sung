@@ -15,6 +15,8 @@ mod app;
 mod arranging;
 mod asking;
 mod background;
+#[cfg(target_os = "macos")]
+mod bar;
 mod carrying;
 mod choosing;
 mod colour;
@@ -63,6 +65,7 @@ mod overlays;
 mod pages;
 mod parts;
 mod picking;
+mod placing;
 mod player;
 mod playing;
 mod podcasts;
@@ -71,6 +74,7 @@ mod pulling;
 mod queue;
 mod ready;
 mod rebinding;
+mod renewing;
 mod resting;
 mod ring;
 mod rising;
@@ -80,6 +84,7 @@ mod season;
 mod sections;
 mod sessions;
 mod settings;
+#[cfg(target_os = "linux")]
 mod shaders;
 mod sheet;
 mod shelving;
@@ -100,11 +105,14 @@ mod themes;
 mod tone;
 mod tops;
 mod transport;
+#[cfg(not(target_os = "linux"))]
+mod tray;
 mod tuning;
 mod verses;
 mod view;
 mod viewer;
 mod volume;
+#[cfg(target_os = "linux")]
 mod waking;
 mod welcome;
 mod widening;
@@ -114,13 +122,17 @@ pub mod words;
 mod zone;
 
 pub use app::App;
-pub use desktop::{OnDesktop, did_not_start, follow, pass_on, status};
+#[cfg(target_os = "macos")]
+pub use desktop::show;
+pub use desktop::{OnDesktop, did_not_start, follow, pass_on, quit, status};
 pub use engine::Engine;
 pub use launch::Launch;
 pub use proxy::proxied;
 pub use ready::Scripts;
+#[cfg(target_os = "linux")]
 pub use shaders::{Drawing, for_the_driver};
 pub use sung_desktop::Board;
-pub use sung_state::Sight;
+pub use sung_state::{Place, Sight};
+#[cfg(target_os = "linux")]
 pub use waking::read_ahead;
 pub use window::{Bell, ID, TITLE, mini_window, run, spec, window};

@@ -5,6 +5,7 @@ use std::io::{self, BufReader, Write as _};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex};
 use serde_json::{Value, json};
@@ -125,6 +126,16 @@ impl Site {
     /// How many connections were opened.
     pub(crate) fn connections(&self) -> usize {
         self.shared.state.lock().lines.len()
+    }
+
+    /// Waits until the other side has closed every connection.
+    pub(crate) fn wait_until_left(&self) {
+        let until = Instant::now() + PATIENCE;
+        let is_open = |reader: &JoinHandle<()>| !reader.is_finished();
+        while self.shared.state.lock().readers.iter().any(is_open) {
+            assert!(Instant::now() < until, "a connection was left open");
+            thread::park_timeout(Duration::from_millis(1));
+        }
     }
 
     /// Closes every connection, as the site does after some idle minutes.

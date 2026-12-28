@@ -1,19 +1,18 @@
 //! Steering and following the player from outside the window.
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
+use std::process::{Command as Program, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use sung_desktop::{Order, Step, Switch, follow, pass_on, status};
+use sung_desktop::Wish;
+use sung_desktop::{Order, Step, Switch, follow, pass_on, quit, status};
 use sung_model::{Command, Edit, Repeat, Snapshot, Status};
 use sung_testkit::{State, snapshot};
-use zbus::block_on;
 
-use crate::mpris::{Bus, WAIT, WHO, with_player};
-
-const PATH: &str = "/io/github/yappologistic/SungNext";
-const NAME: &str = "io.github.yappologistic.SungNext";
+use crate::Place;
+use crate::player::{WAIT, WHO, with_player};
 
 fn json(line: &str) -> serde_json::Value {
     assert!(!line.contains('\n'));
@@ -21,10 +20,13 @@ fn json(line: &str) -> serde_json::Value {
 }
 
 /// Waits until the player says this of itself.
-fn until(bus: &Bus, wanted: impl Fn(&serde_json::Value) -> bool) -> serde_json::Value {
+pub(crate) fn until(
+    place: &Place,
+    wanted: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
     let begin = Instant::now();
     loop {
-        let now = json(&status(WHO, Some(&bus.address)));
+        let now = json(&status(WHO, Some(&place.address)));
         if wanted(&now) {
             return now;
         }
@@ -34,7 +36,7 @@ fn until(bus: &Bus, wanted: impl Fn(&serde_json::Value) -> bool) -> serde_json::
 }
 
 /// A song at a minute, paused, at half the volume.
-fn paused() -> Snapshot {
+pub(crate) fn paused() -> Snapshot {
     with_player(&snapshot(State::Paused), |player| {
         player.clock.at = Duration::from_secs(60);
         player.clock.rate = 0.0;
@@ -46,16 +48,16 @@ fn paused() -> Snapshot {
 
 #[test]
 fn a_player_that_is_there_does_what_another_start_asks() {
-    let bus = Bus::start();
-    let ask = |order: &Order| pass_on(WHO, Some(&bus.address), order);
+    let place = Place::start();
+    let ask = |order: &Order| pass_on(WHO, Some(&place.address), order);
     assert!(!ask(&Order::Next), "nobody is there");
-    let (mpris, board, commands) = bus.serve();
+    let (mpris, board, commands) = place.serve();
     let now = paused();
     let track = now.player.track.clone().unwrap();
     let length = track.duration.unwrap();
     let liked = now.likes(&track.id);
     board.put(&now);
-    until(&bus, |now| now["status"] == "paused");
+    until(&place, |now| now["status"] == "paused");
     let seconds = |seconds| Some(Command::Seek(Duration::from_secs(seconds)));
     let to = |switch| if switch { Switch::On } else { Switch::Off };
     for (order, command) in [
@@ -106,43 +108,58 @@ fn a_player_that_is_there_does_what_another_start_asks() {
     drop(mpris);
     assert!(!ask(&Order::Next), "it has gone");
     assert!(!pass_on(WHO, Some("unix:path=/none"), &Order::Next));
-    assert_eq!(json(&status(WHO, Some(&bus.address)))["status"], "closed");
+    assert_eq!(json(&status(WHO, Some(&place.address)))["status"], "closed");
 }
 
-/// Anybody in the session can call it with anything.
+/// Where the player of the next test is to be found, and the file it writes last.
+const PLAYER: [&str; 2] = ["SUNG_TEST_PLAYER", "SUNG_TEST_LAST"];
+
 #[test]
-fn what_makes_no_sense_is_refused_and_does_nothing() {
-    let bus = Bus::start();
-    let (_mpris, board, commands) = bus.serve();
-    board.put(&paused());
-    until(&bus, |now| now["status"] == "paused");
-    let client = bus.client();
-    let name = "org.mpris.MediaPlayer2.sung_test";
-    macro_rules! ask {
-        ($method:expr, $body:expr) => {
-            block_on(client.call_method(Some(name), PATH, Some(NAME), $method, $body)).is_ok()
-        };
+fn a_player_that_is_told_to_end_has_ended_by_then() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this is how the run knows itself"
+    )]
+    if let [Some(address), Some(last)] = PLAYER.map(std::env::var_os) {
+        let (presence, _board, _commands, wishes) = Place::serve_at(address.to_str().unwrap());
+        assert_eq!(wishes.recv().unwrap(), Wish::Quit);
+        drop(presence);
+        // There is a library to close.
+        std::thread::park_timeout(Duration::from_millis(300));
+        std::fs::write(last, "").unwrap();
+        return;
     }
-    for number in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-        assert!(!ask!("Volume", &(number, false)) && !ask!("Seek", &(number, true)));
-    }
-    for word in ["", "ON", "yes", "x".repeat(100_000).as_str()] {
-        assert!(!ask!("Like", &(word,)) && !ask!("Shuffle", &(word,)) && !ask!("Repeat", &(word,)));
-    }
-    assert!(ask!("Play", &(" ",)) && ask!("Queue", &("x".repeat(100_000),)));
-    assert!(commands.try_recv().is_err());
-    // The largest numbers there are lead to the ends.
-    assert!(ask!("Seek", &(f64::MAX, true)) && ask!("Volume", &(f64::MAX, true)));
-    assert!(commands.try_iter().all(|command| matches!(command,
-        Command::Volume(volume) if (volume - 1.0).abs() < 1e-6)
-        || matches!(command, Command::Seek(_))));
+    let place = Place::start();
+    let end = |within| quit(WHO, Some(&place.address), within);
+    end(WAIT).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let last = folder.path().join("last");
+    let name = "remote::a_player_that_is_told_to_end_has_ended_by_then";
+    let mut player = Program::new(std::env::current_exe().unwrap());
+    player.args(["--exact", name]).stdout(Stdio::null());
+    let mut player = player
+        .env(PLAYER[0], &place.address)
+        .env(PLAYER[1], &last)
+        .spawn()
+        .unwrap();
+    until(&place, |now| now["status"] != "closed");
+    end(WAIT).unwrap();
+    assert!(last.exists(), "it still runs");
+    assert!(player.wait().unwrap().success());
+    end(WAIT).unwrap();
+
+    // One that does not listen is given up.
+    let (_presence, _board, _commands, wishes) = place.serve_window();
+    let given_up = end(Duration::from_millis(50)).unwrap_err();
+    assert_eq!(given_up.kind(), ErrorKind::TimedOut);
+    assert_eq!(wishes.try_recv(), Ok(Wish::Quit));
 }
 
 #[test]
 fn the_line_says_what_plays() {
-    let bus = Bus::start();
-    let (_mpris, board, _commands) = bus.serve();
-    let now = until(&bus, |now| now["status"] == "stopped");
+    let place = Place::start();
+    let (_mpris, board, _commands) = place.serve();
+    let now = until(&place, |now| now["status"] == "stopped");
     assert_eq!(
         (&now["title"], &now["text"]),
         (&serde_json::Value::Null, &"".into())
@@ -154,7 +171,7 @@ fn the_line_says_what_plays() {
     });
     board.put(&playing);
     // The cover comes a moment after the rest.
-    let now = until(&bus, |now| now["cover"].is_string());
+    let now = until(&place, |now| now["cover"].is_string());
     let track = playing.player.track.as_ref().unwrap();
     assert_eq!(now["status"], "playing");
     assert_eq!(now["title"], "a \"b\"\nc");
@@ -178,17 +195,17 @@ fn the_line_says_what_plays() {
         Arc::new([Arc::clone(track)])
     };
     board.put(&other);
-    until(&bus, |now| now["liked"] == other.likes(&track.id));
+    until(&place, |now| now["liked"] == other.likes(&track.id));
 }
 
 /// Hands on whole lines until nobody takes them any more.
-struct Lines(Sender<String>);
+pub(crate) struct Lines(pub(crate) Sender<String>);
 
 impl Write for Lines {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let text = String::from_utf8(bytes.to_vec()).unwrap();
         let sent = self.0.send(text);
-        sent.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+        sent.map_err(|_| ErrorKind::BrokenPipe)?;
         Ok(bytes.len())
     }
 
@@ -198,7 +215,7 @@ impl Write for Lines {
 }
 
 /// The next whole line.
-fn line(lines: &Receiver<String>) -> serde_json::Value {
+pub(crate) fn line(lines: &Receiver<String>) -> serde_json::Value {
     let mut whole = String::new();
     while !whole.ends_with('\n') {
         whole.push_str(&lines.recv_timeout(WAIT).unwrap());
@@ -208,12 +225,12 @@ fn line(lines: &Receiver<String>) -> serde_json::Value {
 
 #[test]
 fn whoever_follows_gets_a_line_for_each_change_and_when_it_comes_and_goes() {
-    let bus = Bus::start();
+    let place = Place::start();
     let (send, lines) = channel();
-    let address = bus.address.clone();
+    let address = place.address.clone();
     let follower = std::thread::spawn(move || follow(WHO, Some(&address), &mut Lines(send)));
     assert_eq!(line(&lines)["status"], "closed");
-    let (mpris, board, _commands) = bus.serve();
+    let (mpris, board, _commands) = place.serve();
     assert_eq!(line(&lines)["status"], "stopped");
     let now = paused();
     board.put(&now);
@@ -230,14 +247,8 @@ fn whoever_follows_gets_a_line_for_each_change_and_when_it_comes_and_goes() {
     std::thread::sleep(Duration::from_millis(100));
     board.put(&with_player(&now, |player| player.volume = 0.25));
     assert_eq!(line(&lines)["volume"], 25);
-    // Nor is what a stranger on the bus says in its name: the next line is that of the jump.
-    let said = "{\"status\": \"stranger\"}";
-    block_on(async {
-        let stranger = zbus::connection::Builder::address(bus.address.as_str());
-        let stranger = stranger.build().await.unwrap();
-        let sent = stranger.emit_signal(None::<&str>, PATH, NAME, "Changed", &said);
-        sent.await.unwrap();
-    });
+    // Nor is what a stranger says in its name: the next line is that of the jump.
+    place.is_spoken_for();
     // A jump is.
     board.put(&with_player(&now, |player| {
         player.volume = 0.25;
@@ -246,11 +257,11 @@ fn whoever_follows_gets_a_line_for_each_change_and_when_it_comes_and_goes() {
     assert_eq!(line(&lines)["position"], 80.0);
     drop(mpris);
     assert_eq!(line(&lines)["status"], "closed");
-    let (_mpris, board, _commands) = bus.serve();
+    let (_mpris, board, _commands) = place.serve();
     assert_eq!(line(&lines)["status"], "stopped");
     // It ends when nobody reads it.
     drop(lines);
     board.put(&now);
     let ended = follower.join().unwrap().unwrap_err();
-    assert_eq!(ended.kind(), std::io::ErrorKind::BrokenPipe);
+    assert_eq!(ended.kind(), ErrorKind::BrokenPipe);
 }

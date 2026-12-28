@@ -39,11 +39,13 @@ fn a_colour_is_chosen_by_press_and_by_the_keys() {
     assert_eq!(rig.asked(), [set(Colour::Own(0x63_3fdb))]);
 }
 
-/// A colour of the desktop is offered while there is one, and an odd one is not lost.
+/// A colour of the desktop is offered while there is one, as there always is on Windows and macOS,
+/// and an odd one is not lost.
 #[test]
 fn what_is_offered_is_what_there_is() {
     let mut rig = Rig::named("settings", WIDE);
-    assert!(rig.has("colour plain") && !rig.has("colour desktop"));
+    assert!(rig.has("colour plain"));
+    assert_eq!(rig.has("colour desktop"), cfg!(not(target_os = "linux")));
     paint(&rig, Colour::Own(0x12_3456), Some(0x43_a047));
     rig.wait(0.1);
     assert!(rig.has("colour desktop") && rig.has("colour 123456"));
@@ -74,7 +76,13 @@ fn the_colour_goes_where_it_belongs() {
         assert!(chosen[0] != play && chosen[1] != switch, "{chosen:?}");
         assert_eq!(chosen[2], page);
     }
-    assert_eq!(looks(Colour::Desktop, None), [play, switch, page]);
+    // Windows and macOS always have one.
+    let without = looks(Colour::Desktop, None);
+    assert_eq!(
+        without == [play, switch, page],
+        cfg!(target_os = "linux"),
+        "{without:?}"
+    );
 }
 
 /// The colour of the person's own that was asked for.

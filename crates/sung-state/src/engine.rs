@@ -14,7 +14,7 @@ use sung_lyrics::Lrclib;
 use sung_model::{Bands, Command, Frame, Showing, Snapshot};
 use sung_net::{Cancel, Client};
 use sung_process::Stop;
-use sung_store::{Dirs, Secrets, Sight, Store, StoreError};
+use sung_store::{Dirs, Place, Secrets, Sight, Store, StoreError};
 
 use crate::art;
 use crate::blending::Blends;
@@ -34,6 +34,7 @@ use crate::pages::{self, Pages};
 use crate::palette::Palette;
 use crate::player::Player;
 use crate::radio::Radio;
+use crate::renew::{self, Libraries, Renewal};
 use crate::server::Server;
 use crate::stages::stage;
 use crate::videos::{self, Videos};
@@ -41,7 +42,14 @@ use crate::words::Words;
 use crate::{Artwork, Paths};
 
 /// What servers see of us. Requests for songs carry what yt-dlp asks for instead.
-const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64)";
+const USER_AGENT: &str = if cfg!(windows) {
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+} else if cfg!(target_os = "macos") {
+    // What every browser says there, whatever the processor.
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
+} else {
+    "Mozilla/5.0 (X11; Linux x86_64)"
+};
 
 /// Why the engine did not start.
 #[derive(Debug, thiserror::Error)]
@@ -63,6 +71,8 @@ pub struct Parts<O> {
     pub python: PathBuf,
     /// Where that Python looks for modules first.
     pub modules: Option<PathBuf>,
+    /// Where newer editions of the libraries it needs are looked up, usually Python's index.
+    pub index: String,
     /// Where the online catalogue is asked directly. Without it only its helper answers.
     pub site: Option<String>,
     /// Where most of its pictures are. A search greets it before there is any to ask for.
@@ -80,16 +90,13 @@ pub struct Parts<O> {
 }
 
 impl Parts<Speakers> {
-    /// The computer's speakers, and the Python that the C++ version brings along if that is
-    /// installed, else the system's, which then needs `ytmusicapi` and `yt-dlp`.
+    /// The computer's speakers, and the Python there is, which needs `ytmusicapi` and `yt-dlp`.
     pub fn installed() -> Self {
-        let bundled = std::env::home_dir()
-            .map(|home| home.join(".local/lib/sung/runtime/bin/python"))
-            .filter(|python| python.exists());
         Self {
             output: Speakers,
-            python: bundled.unwrap_or_else(|| "python3".into()),
+            python: sung_process::python(),
             modules: None,
+            index: renew::INDEX.to_owned(),
             site: Some(sung_catalog::SITE.to_owned()),
             pictures: Some(sung_catalog::PICTURES.to_owned()),
             sound_site: Some(sung_catalog::SOUND_SITE.to_owned()),
@@ -108,6 +115,7 @@ impl<O> Parts<O> {
             output,
             python: self.python,
             modules: self.modules,
+            index: self.index,
             site: self.site,
             pictures: self.pictures,
             sound_site: self.sound_site,
@@ -135,6 +143,8 @@ struct Inner {
     videos: videos::Seat,
     /// How the last window was drawn.
     sight: Option<Sight>,
+    /// Where it was.
+    place: Option<Place>,
     /// Ends requests for pictures, which run on the interface's threads.
     pictures: Cancel,
     /// Ends the programs that make some.
@@ -170,7 +180,7 @@ impl Engine {
         let palette = paths.palette();
         let written = Written::new(&paths.config);
         let dirs = Dirs {
-            old: Some(paths.old_library()),
+            old: paths.old_library(),
             config: paths.config,
             data: paths.data,
         };
@@ -190,12 +200,19 @@ impl Engine {
             // The engine thread drops the store, so it is there as long as the store is.
             let _ = from_store.send(Message::Store(event));
         })?;
+        let fetched = dirs.data.join("modules");
+        let libraries = Libraries {
+            python: parts.python,
+            modules: parts.modules,
+            renewed: renew::latest(&fetched),
+        };
         let catalog = Arc::new(Catalog::new(Config {
             client: client.clone(),
             sound_site: parts.sound_site,
-            python: parts.python.clone(),
+            python: libraries.python.clone(),
             directory: paths.cache.join("helper"),
-            modules: parts.modules.clone(),
+            modules: libraries.modules.clone(),
+            renewed: libraries.renewed.clone(),
             idle: parts.helper_idle,
             site: parts.site,
         })?);
@@ -232,8 +249,8 @@ impl Engine {
         let cookies = Cookies::new(secrets.clone(), Arc::clone(&catalog));
         let listens = Listens::new(secrets, client.clone(), listens, inbox.clone());
         let lrclib = match parts.lyrics_site {
-            Some(site) => Lrclib::at(client, &site),
-            None => Lrclib::new(client),
+            Some(site) => Lrclib::at(client.clone(), &site),
+            None => Lrclib::new(client.clone()),
         };
         let lrclib = Arc::new(lrclib);
         let pages = Pages::new(
@@ -251,9 +268,16 @@ impl Engine {
             films: Arc::clone(films.cache()),
             server: server.connection(),
             lrclib: Arc::clone(&lrclib),
-            python: parts.python,
-            modules: parts.modules,
+            libraries: libraries.clone(),
         };
+        let renewal = Renewal::new(
+            fetched,
+            parts.index,
+            libraries,
+            Arc::clone(&catalog),
+            client,
+            inbox.clone(),
+        );
         let words = Words::new(
             Arc::clone(&catalog),
             lrclib,
@@ -276,6 +300,7 @@ impl Engine {
             radio: Radio::new(catalog, inbox.clone()),
             facts: Facts::new(sources, inbox.clone()),
             errands: Errands::new(covers, inbox.clone()),
+            renewal,
             local: Local::new(
                 Arc::clone(&store),
                 inbox.clone(),
@@ -287,7 +312,7 @@ impl Engine {
             palette: Palette::new(palette, written, inbox.clone()),
             art: art.clone(),
         };
-        let sight = saved.sight;
+        let (sight, place) = (saved.sight, saved.place);
         let core = Core::new(store, saved, crew);
         stage(|| "engine ready".to_owned());
         let view = Arc::new(Mutex::new(core.view().clone()));
@@ -303,6 +328,7 @@ impl Engine {
             films: seat,
             videos: video_seat,
             sight,
+            place,
             pictures: cancel,
             makers: stop,
             thread: Mutex::new(Some(thread)),
@@ -370,6 +396,17 @@ impl Engine {
     pub fn keep_sight(&self, sight: Sight) {
         // As in `send`.
         let _ = self.0.inbox.send(Message::Sight(sight));
+    }
+
+    /// Where the last window was, as this engine began. `None` if nobody said so.
+    pub fn place(&self) -> Option<Place> {
+        self.0.place
+    }
+
+    /// Keeps where the window is now, for the next start.
+    pub fn keep_place(&self, place: Place) {
+        // As in `send`.
+        let _ = self.0.inbox.send(Message::Place(place));
     }
 
     /// Finds pictures.

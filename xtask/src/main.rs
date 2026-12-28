@@ -6,8 +6,13 @@
 //!
 //! `cargo xtask install [--prefix DIR] [--destdir DIR]` builds the program and puts it in place
 //! for one person (`~/.local`) or, with another prefix, for everybody. `cargo xtask uninstall`
-//! with the same words takes it away again.
+//! with the same words takes it away again. Both are for Linux: what others install is made by the
+//! scripts in `packaging`.
+//!
+//! `cargo xtask licences FILE [DIR]...` writes the licences of everything in the program, and of what
+//! goes along with it, one in each file of the directories.
 
+#[cfg(target_os = "linux")]
 mod install;
 mod licences;
 mod packaging;
@@ -28,17 +33,26 @@ fn main() -> anyhow::Result<ExitCode> {
     let passed = match command.as_str() {
         "tidy" => run_tidy(root)?,
         "check" => check(root, &rest)?,
+        #[cfg(target_os = "linux")]
         "install" => {
             let target = install::Target::read(&rest, std::env::home_dir())?;
             install::install(root, &target)?;
             true
         }
+        #[cfg(target_os = "linux")]
         "uninstall" => {
             install::uninstall(&install::Target::read(&rest, std::env::home_dir())?)?;
             true
         }
+        "licences" => {
+            let mut places = rest.iter().map(Path::new);
+            let to = places.next().context("licences needs a file to write to")?;
+            let text = licences::text(root, &licences::metadata(root)?, places)?;
+            std::fs::write(to, text).with_context(|| format!("writing {}", to.display()))?;
+            true
+        }
         _ => bail!(
-            "usage: cargo xtask tidy | check [-p <crate>]... \
+            "usage: cargo xtask tidy | check [-p <crate>]... | licences FILE [DIR]... \
              | install [--prefix DIR] [--destdir DIR] | uninstall [--prefix DIR] [--destdir DIR]"
         ),
     };

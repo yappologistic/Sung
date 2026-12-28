@@ -347,6 +347,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags",
+ "block2",
  "objc2",
 ]
 
@@ -875,6 +876,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-app-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
+dependencies = [
+ "bitflags",
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "objc2-audio-toolbox"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -953,6 +965,20 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-media-player"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85f2a98483f6e76313cb85a5a185eaa3cda86a177b13a8852d56cbd0085bf635"
+dependencies = [
+ "bitflags",
+ "block2",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-foundation",
 ]
 
 [[package]]
@@ -1335,6 +1361,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-fs-watch"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
+dependencies = [
+ "libc",
+ "rune-win32",
+]
+
+[[package]]
 name = "rune-gpu"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
@@ -1374,6 +1409,8 @@ dependencies = [
  "rune-gpu",
  "rune-image",
  "rune-json",
+ "rune-media-av",
+ "rune-media-surface",
  "rune-motion",
  "rune-objc",
  "rune-paint",
@@ -1467,6 +1504,19 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
 dependencies = [
  "rune-alloc",
+]
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-dbus",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1759,6 +1809,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-update"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
+
+[[package]]
 name = "rune-vector"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=fe9b5cfd5409a32d66958d3ecad4645197ae2c75#fe9b5cfd5409a32d66958d3ecad4645197ae2c75"
@@ -1941,9 +1996,10 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rusty-glass"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "rune",
+ "sung-testkit",
 ]
 
 [[package]]
@@ -2125,17 +2181,19 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sung-app"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "allocation-counter",
  "parking_lot",
  "rune",
+ "rune-update",
  "rustix",
  "rusty-glass",
  "signal-hook",
  "sung-assets",
  "sung-desktop",
  "sung-model",
+ "sung-native",
  "sung-state",
  "sung-testkit",
  "sung-theme",
@@ -2146,14 +2204,14 @@ dependencies = [
 
 [[package]]
 name = "sung-assets"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "rune",
 ]
 
 [[package]]
 name = "sung-audio"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "allocation-counter",
  "cpal",
@@ -2161,14 +2219,16 @@ dependencies = [
  "pipewire",
  "rtrb",
  "serde_json",
+ "sung-native",
  "sung-process",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "sung-catalog"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2176,13 +2236,14 @@ dependencies = [
  "sung-model",
  "sung-net",
  "sung-process",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "sung-cider"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2195,7 +2256,7 @@ dependencies = [
 
 [[package]]
 name = "sung-covers"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "serde_json",
@@ -2209,33 +2270,43 @@ dependencies = [
 
 [[package]]
 name = "sung-desktop"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "parking_lot",
+ "rune-notify",
+ "rustix",
  "serde",
  "serde_json",
  "sung-model",
+ "sung-native",
  "sung-testkit",
  "tempfile",
+ "windows",
  "zbus",
 ]
 
 [[package]]
 name = "sung-files"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
+ "dunce",
  "parking_lot",
+ "rune-fs-watch",
  "rustix",
  "sha2",
  "sung-audio",
  "sung-model",
+ "sung-native",
  "sung-process",
  "tempfile",
 ]
 
 [[package]]
 name = "sung-lyrics"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2246,15 +2317,36 @@ dependencies = [
 
 [[package]]
 name = "sung-model"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
 ]
 
 [[package]]
+name = "sung-native"
+version = "1.1.0"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "libc",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-audio-toolbox",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
+ "objc2-core-foundation",
+ "objc2-foundation",
+ "objc2-media-player",
+ "parking_lot",
+ "rustix",
+ "windows",
+ "windows-core",
+]
+
+[[package]]
 name = "sung-net"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "allocation-counter",
  "parking_lot",
@@ -2265,16 +2357,19 @@ dependencies = [
 
 [[package]]
 name = "sung-process"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "rustix",
+ "sung-native",
+ "sung-testkit",
+ "tempfile",
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "sung-server"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "md-5",
  "parking_lot",
@@ -2289,7 +2384,7 @@ dependencies = [
 
 [[package]]
 name = "sung-state"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2313,7 +2408,7 @@ dependencies = [
 
 [[package]]
 name = "sung-store"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "memchr",
  "parking_lot",
@@ -2329,22 +2424,23 @@ dependencies = [
 
 [[package]]
 name = "sung-testkit"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "sung-model",
+ "sung-native",
 ]
 
 [[package]]
 name = "sung-theme"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "rune",
 ]
 
 [[package]]
 name = "sung-ui"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "parking_lot",
  "rune",
@@ -2930,7 +3026,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "serde_json",

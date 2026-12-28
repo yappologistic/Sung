@@ -88,14 +88,20 @@ impl Art {
     /// the file was changed, so that the old picture is not taken for the new. `None` for a path
     /// with a line break, which could not stand in a list of four.
     pub fn own(stamp: &str, path: &str) -> Option<Self> {
-        let is_whole = path.starts_with('/') && !path.contains('\n') && !stamp.contains('/');
-        is_whole.then(|| Self(format!("{}{stamp}{path}", Self::OWN).into()))
+        let is_whole = Path::new(path).has_root() && !path.contains('\n') && !stamp.contains('/');
+        // The stamp ends where the path begins. One of Windows begins with the letter of a disk.
+        let between = if path.starts_with('/') { "" } else { "/" };
+        is_whole.then(|| Self(format!("{}{stamp}{between}{path}", Self::OWN).into()))
     }
 
     /// The file the picture is in, if it is one of the person's own.
     pub fn own_file(&self) -> Option<&Path> {
         let rest = self.0.strip_prefix(Self::OWN)?;
-        rest.find('/').and_then(|at| rest.get(at..)).map(Path::new)
+        let path = rest.find('/').and_then(|at| rest.get(at..))?;
+        let bare = path
+            .strip_prefix('/')
+            .filter(|bare| cfg!(windows) && Path::new(bare).has_root());
+        Some(Path::new(bare.unwrap_or(path)))
     }
 
     /// The four that it is made of, if it is.
@@ -201,5 +207,14 @@ mod tests {
         assert_eq!(Art::own("1:1", "/two\nlines.flac"), None);
         assert_eq!(Art::own("1:1", "a.flac"), None);
         assert_eq!(Art("https://pictures.test/a".into()).own_file(), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_picture_on_any_disk_of_windows_is_found_again() {
+        for path in [r"C:\Music\a.flac", r"\\nas\music\a b.flac"] {
+            let own = Art::own("12.5:900", path).unwrap();
+            assert_eq!(own.own_file(), Some(Path::new(path)));
+        }
     }
 }

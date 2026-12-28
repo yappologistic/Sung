@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use sung_covers::{Film, Picture, Projector, Unusable, beside};
 use sung_process::Stop;
 
+use crate::{PARTS, programs, threads};
+
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// A film of eight steps from black to white, ten a second.
@@ -27,13 +29,14 @@ fn read(path: &Path) -> Result<Film, Unusable> {
     Film::read(path, &Stop::new())
 }
 
-/// Whether the `ffmpeg` here is new enough for them.
+/// Whether the `ffmpeg` that is used is new enough for them. It may be another than the one that
+/// makes the films here.
 fn reads_moving_webp() -> bool {
-    let all = Command::new("ffmpeg")
+    let all = sung_process::Program::new("ffmpeg")
         .args(["-v", "error", "-demuxers"])
-        .output()
+        .finish(1 << 16, &Stop::new())
         .unwrap();
-    String::from_utf8(all.stdout)
+    String::from_utf8(all.output)
         .unwrap()
         .contains(" webp_anim ")
 }
@@ -67,15 +70,6 @@ fn step(picture: &Picture) -> usize {
     middles.take_while(|end| light > *end).count()
 }
 
-fn children() -> usize {
-    let own = std::process::id().to_string();
-    let found = Command::new("pgrep")
-        .args(["-x", "-P", &own, "ffmpeg"])
-        .output()
-        .unwrap();
-    String::from_utf8(found.stdout).unwrap().lines().count()
-}
-
 #[test]
 fn every_kind_moves_and_goes_round() {
     let dir = tempfile::tempdir().unwrap();
@@ -106,9 +100,13 @@ fn every_kind_moves_and_goes_round() {
         assert_eq!((seen[0].width, seen[0].height), (200, 120));
         let steps: Vec<_> = seen.iter().map(step).collect();
         assert_eq!(steps[0], 0, "{name} {steps:?}");
-        // The colours of a GIF are few, so one step may look like its neighbour.
-        let is_in_order = |two: &[usize]| (two[1] + 8 - two[0]) % 8 <= 2;
-        assert!(steps.windows(2).all(is_in_order), "{name} {steps:?}");
+        // One that a busy machine did not look at is missing in the numbers, too. The colours of a
+        // GIF are few, so one step may look like its neighbour.
+        let is_in_order = seen.iter().zip(&steps).all(|(picture, step)| {
+            let wanted = usize::try_from(picture.number - seen[0].number).unwrap() % 8;
+            matches!((step + 8 - wanted) % 8, 0 | 1 | 7)
+        });
+        assert!(is_in_order, "{name} {steps:?}");
         assert!(
             steps.contains(&7) && steps[8..].contains(&0),
             "{name} {steps:?}"
@@ -124,7 +122,7 @@ fn a_film_runs_at_its_own_speed_only_while_somebody_looks() {
     let mut projector = Projector::new();
     projector.show(Some(read(&path).unwrap()));
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(children(), 0, "nobody has looked yet");
+    assert_eq!(programs(), Vec::<u32>::new(), "nobody has looked yet");
     let seen = watch(&projector, 1);
     assert_eq!((seen[0].width, seen[0].height), (512, 256));
     let begin = Instant::now();
@@ -136,12 +134,12 @@ fn a_film_runs_at_its_own_speed_only_while_somebody_looks() {
         "{:?}",
         begin.elapsed()
     );
-    assert_eq!(children(), 1);
-    let threads = crate::threads();
-    assert!(threads <= crate::PARTS, "{threads}");
+    assert_eq!(programs().len(), 1);
+    let threads = threads();
+    assert!(threads <= PARTS, "{threads}");
     let last = seen.last().unwrap();
     let begin = Instant::now();
-    while children() > 0 {
+    while !programs().is_empty() {
         assert!(begin.elapsed() < PATIENCE);
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -155,7 +153,7 @@ fn a_film_runs_at_its_own_speed_only_while_somebody_looks() {
     projector.show(None);
     assert!(projector.screen().look().is_none());
     drop(projector);
-    assert_eq!(children(), 0);
+    assert_eq!(programs(), Vec::<u32>::new());
 }
 
 #[test]
@@ -236,11 +234,11 @@ fn a_film_that_goes_away_leaves_no_program_starting_again_and_again() {
     let mut started = 0;
     while begin.elapsed() < Duration::from_secs(2) {
         assert!(screen.look().is_none());
-        started += children();
+        started += programs().len();
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(started < 100, "{started}");
-    assert_eq!(children(), 0);
+    assert_eq!(programs(), Vec::<u32>::new());
 }
 
 #[test]

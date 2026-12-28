@@ -444,12 +444,13 @@ fn noise(p: vec2<f32>) -> f32 {
     // The lens. Its depth follows the size of the piece.
     let inside = max(-f.d, 0.0);
     let depth = shoulder(m);
-    let liquid = liquid();
+    // Not the name of the function: Metal refuses that.
+    let fluid = liquid();
     let u = clamp(1.0 - inside / depth, 0.0, 1.0);
     let turn = smoothstep(0.0, 0.85, u);
     // Frosted glass is mostly frost at the rim: the lens stretches the picture there, and fine lines
     // would streak. Liquid glass squeezes it, and takes the mean over what a pixel covers instead.
-    let softness = mix(m.more.z, 0.75 * (1.0 - liquid), turn * g.lens);
+    let softness = mix(m.more.z, 0.75 * (1.0 - fluid), turn * g.lens);
     var c = vec3(0.0);
     if (u <= 0.02 || g.lens <= 0.0) {
         c = colour_of(behind(p, softness));
@@ -458,7 +459,7 @@ fn noise(p: vec2<f32>) -> f32 {
         // What this pixel covers of the picture, along the bend.
         let wide = abs(shift_at(inside + 0.5, m) - shift_at(max(inside - 0.5, 0.0), m)) * g.lens;
         // Red bends least.
-        let fan = shift * mix(0.07, 0.10, liquid);
+        let fan = shift * mix(0.07, 0.10, fluid);
         var sum = vec3(0.0);
         var all = vec3(0.0);
         var most = 1e-3;
@@ -488,8 +489,8 @@ fn noise(p: vec2<f32>) -> f32 {
     // the tone over it. At the shoulder, where nothing is written, more of the picture shows.
     // Less where page and glass are opposites, or the edge would only look smudged.
     let against = max(drowned, (1.0 - bright) * pale);
-    let brim = clamp(1.0 - inside / (depth * (1.0 - 0.3 * liquid - 0.1 * beyond())), 0.0, 1.0);
-    let open = 1.0 - mix(0.34, 0.5, liquid) * brim * brim * g.lens * (1.0 - m.fx.w) * (1.0 - mix(0.6, 0.92, liquid) * against);
+    let brim = clamp(1.0 - inside / (depth * (1.0 - 0.3 * fluid - 0.1 * beyond())), 0.0, 1.0);
+    let open = 1.0 - mix(0.34, 0.5, fluid) * brim * brim * g.lens * (1.0 - m.fx.w) * (1.0 - mix(0.6, 0.92, fluid) * against);
     // The pool under a symbol follows the outline, as the thickness of a lens does, and is even
     // before the diagonals of a rounded box begin, where the distance has a ridge. Glass with a pool
     // is thin, and on a page that is its opposite, with little to see, it would be a dull grey. There
@@ -508,33 +509,33 @@ fn noise(p: vec2<f32>) -> f32 {
     // is light from around the piece: strong beside something bright, weak beside something dark.
     let facing = dot(unit(f.n), normalize(vec2(-0.55, -0.83)));
     // On dark glass the line goes out at the sides, or it would read as an outline.
-    let floor_light = mix(0.16, mix(0.06, 0.24, pale), liquid);
+    let floor_light = mix(0.16, mix(0.06, 0.24, pale), fluid);
     let lobe = floor_light + (1.0 - floor_light) * facing * facing * select(0.72, 1.0, facing > 0.0);
-    let line = exp(-inside / (mix(0.9, 1.0, liquid) * k)) * mix(0.66, 1.25, liquid)
-        + exp(-inside / (mix(4.0, mix(1.8, 3.0, pale), liquid) * k)) * mix(0.15, 0.30, liquid);
+    let line = exp(-inside / (mix(0.9, 1.0, fluid) * k)) * mix(0.66, 1.25, fluid)
+        + exp(-inside / (mix(4.0, mix(1.8, 3.0, pale), fluid) * k)) * mix(0.15, 0.30, fluid);
     var beside = around;
     if (inside < 14.0 * k) { beside = colour_of(look_up(frost, p + f.n * (inside + 6.0 * k), g.soft)); }
     let hue = encode(beside);
-    let caught = mix(mix(0.55, 0.95, liquid), 1.3, clamp(dot(hue, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
+    let caught = mix(mix(0.55, 0.95, fluid), 1.3, clamp(dot(hue, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0));
     let tint = mix(vec3(1.0), hue / max(max(hue.r, hue.g), max(hue.b, 0.2)), 0.3);
-    let light = line * lobe * caught * g.rim * m.more.y * presence * (1.0 - mix(0.75, 0.45, liquid) * drowned);
+    let light = line * lobe * caught * g.rim * m.more.y * presence * (1.0 - mix(0.75, 0.45, fluid) * drowned);
     // Just inside the line the shoulder turns away from the light. White glass has no room for a
     // brighter line, so there this shade is what the line stands out from.
     let under = exp(-inside / (6.0 * k)) - exp(-inside / (1.2 * k));
-    e -= mix(0.03, 0.13, pale) * under * (0.35 + 0.65 * lobe) * caught * g.rim * presence * (1.0 - 0.6 * liquid);
+    e -= mix(0.03, 0.13, pale) * under * (0.35 + 0.65 * lobe) * caught * g.rim * presence * (1.0 - 0.6 * fluid);
     // A drop is a thick lens for the light as well. It enters on the side that faces it, where the
     // body lies in the shade of its own shoulder, and is gathered on the inside of the other. Both
     // end half way to the middle, before anything is written, and no deeper than the corners are
     // round: beyond that the outline faces another way at once, and the light would end in a crease.
     let dome = clamp(1.0 - inside / min(0.5 * m.half, max(m.round, 1.0)), 0.0, 1.0);
-    let lit_side = facing * dome * liquid * presence * g.rim;
+    let lit_side = facing * dome * fluid * presence * g.rim;
     let shade_in = max(lit_side, 0.0) * dome * mix(0.10, 0.12, pale);
     let gather = pow(max(-lit_side, 0.0), mix(3.0, 1.5, pale)) * mix(0.13, 0.45, pale) * (1.0 - 0.6 * drowned);
     e = max(e - shade_in, vec3(0.0));
     e = e + (vec3(1.0) - e) * gather;
     // On a page as bright as the glass no light can be seen. What draws a real drop there is the
     // thin dark line in which it bends the page away.
-    let fine = exp(-pow((inside - 0.4 * k) / (0.7 * k), 2.0)) * bright * pale * liquid * g.rim * presence;
+    let fine = exp(-pow((inside - 0.4 * k) / (0.7 * k), 2.0)) * bright * pale * fluid * g.rim * presence;
     e = e + (tint - e) * clamp(light * 1.25, 0.0, 1.0) * (1.0 - fine);
     e -= 0.10 * fine * (1.25 - 0.5 * facing);
 

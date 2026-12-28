@@ -11,7 +11,7 @@ use sung_model::{
 };
 
 use crate::files::{ffmpeg, is_near, make, pixels};
-use crate::rig::{Rig, queued, texts};
+use crate::rig::{Rig, once_let_go, queued, texts};
 use crate::server::film;
 
 /// Writes two seconds of sound. It is there as a whole or not at all, as a file manager does it.
@@ -55,7 +55,7 @@ fn is_listed(now: &Snapshot, wanted: &[&str]) -> bool {
 /// A rig whose files are all in one folder, with the page of all songs open.
 fn with_folder(files: &[(&str, &str)]) -> (Rig, PathBuf) {
     let mut rig = Rig::new();
-    let music = rig.home.canonicalize().unwrap().join("music");
+    let music = rig.home.join("music");
     for (name, title) in files {
         song(&music.join(name), title);
     }
@@ -131,9 +131,9 @@ fn a_song_that_was_moved_is_the_same_song_when_it_is_found() {
     rig.until_playing(&id.0);
     rig.send(Command::Pause);
 
-    let to = rig.home.canonicalize().unwrap().join("elsewhere/z.flac");
+    let to = rig.home.join("elsewhere").join("z.flac");
     fs::create_dir_all(to.parent().unwrap()).unwrap();
-    fs::rename(music.join("a.flac"), &to).unwrap();
+    once_let_go(|| fs::rename(music.join("a.flac"), &to));
     rig.until(|now| now.sources.files.gone.contains_key(&id));
     rig.send(Command::Locate {
         id: id.clone(),
@@ -220,7 +220,7 @@ fn what_changed_while_it_was_closed_is_found_at_the_next_start() {
 #[test]
 fn the_folders_of_the_old_library_are_looked_through() {
     let mut rig = Rig::new();
-    let music = rig.home.canonicalize().unwrap().join("music");
+    let music = rig.home.join("music");
     song(&music.join("a.flac"), "Alpha");
     let old = rig.home.join("old");
     fs::create_dir_all(&old).unwrap();
@@ -233,7 +233,7 @@ fn the_folders_of_the_old_library_are_looked_through() {
 #[test]
 fn stopping_keeps_what_was_read() {
     let mut rig = Rig::new();
-    let music = rig.home.canonicalize().unwrap().join("music");
+    let music = rig.home.join("music");
     song(&music.join("0.flac"), "Song");
     for copy in 1..200 {
         fs::hard_link(music.join("0.flac"), music.join(format!("{copy}.flac"))).unwrap();
@@ -261,7 +261,7 @@ fn stopping_keeps_what_was_read() {
 #[test]
 fn the_picture_in_a_song_is_made_as_small_as_it_is_drawn() {
     let mut rig = Rig::new();
-    let file = rig.home.canonicalize().unwrap().join("a.flac");
+    let file = rig.home.join("a.flac");
     let inputs = ["-f", "lavfi", "-i", "sine=440:d=1", "-f", "lavfi", "-i"];
     let picture = [
         "color=red:s=900x900:d=1",
@@ -352,4 +352,52 @@ fn words_beside_the_music_come_before_those_of_others() {
         is_on && *now.lyrics == Loadable::Ready(None)
     });
     assert!(asked(&rig));
+}
+
+/// The program that decodes them is one that Sung may have brought along, and that can do only what
+/// it was built for.
+#[test]
+fn every_kind_of_file_is_found_and_heard() {
+    let kinds: [(&str, &[&str]); 17] = [
+        ("mp3.mp3", &["-c:a", "libmp3lame"]),
+        ("flac.flac", &["-c:a", "flac"]),
+        ("flac-24.flac", &["-c:a", "flac", "-sample_fmt", "s32"]),
+        ("vorbis.ogg", &["-c:a", "vorbis", "-strict", "-2"]),
+        ("opus-in-ogg.ogg", &["-c:a", "libopus"]),
+        ("flac-in-ogg.ogg", &["-c:a", "flac"]),
+        ("opus.opus", &["-c:a", "libopus"]),
+        ("aac.m4a", &["-c:a", "aac"]),
+        ("alac.m4a", &["-c:a", "alac"]),
+        ("adts.aac", &["-c:a", "aac"]),
+        ("wav.wav", &["-c:a", "pcm_s16le"]),
+        ("wav-24.wav", &["-c:a", "pcm_s24le"]),
+        ("wav-float.wav", &["-c:a", "pcm_f32le"]),
+        ("aiff.aiff", &["-c:a", "pcm_s16be"]),
+        ("aif.aif", &["-c:a", "pcm_s24be"]),
+        ("wma-1.wma", &["-c:a", "wmav1"]),
+        ("wma-2.wma", &["-c:a", "wmav2"]),
+    ];
+    let mut rig = Rig::new();
+    let music = rig.home.join("music");
+    fs::create_dir(&music).unwrap();
+    for (name, how) in kinds {
+        let sound = ["-f", "lavfi", "-i", "sine=440:r=44100:d=2", "-ac", "2"];
+        ffmpeg(&[&sound[..], how].concat(), &music.join(name));
+    }
+    rig.send(Command::Open(songs()));
+    rig.send(Command::AddFolder(music));
+    let now =
+        rig.until(|now| now.sources.files.songs == kinds.len() && listed(now).len() == kinds.len());
+    for song in listed(&now) {
+        let is_right = |time: Duration| (1_800..2_300).contains(&time.as_millis());
+        let length = song.duration.unwrap();
+        assert!(is_right(length), "{length:?} of {}", song.title);
+        rig.listener.clear();
+        rig.play_tracks(vec![Arc::clone(&song)]);
+        rig.until_playing(&song.id.0);
+        rig.until(|now| now.player.status != Status::Playing);
+        let samples = u64::try_from(rig.listener.sound().len()).unwrap();
+        let heard = Duration::from_millis(samples / 48);
+        assert!(is_right(heard), "{heard:?} of {}", song.title);
+    }
 }

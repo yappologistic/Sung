@@ -40,7 +40,7 @@ pub use finds::{
     LineSpace, Listened, Looks, Mood, Ranked, Trend, country,
 };
 pub use folders::{Folder, FolderEdit};
-pub use keys::{Chord, Keys, NoChord, Press, Refusal, Shortcut};
+pub use keys::{ALT, CTRL, Chord, Keys, NoChord, Press, Refusal, Shortcut};
 pub use library::{
     Album, Artist, Collection, CollectionId, CollectionKind, Note, Playlist, Session, Shelf, Show,
 };

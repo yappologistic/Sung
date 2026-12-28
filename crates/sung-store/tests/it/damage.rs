@@ -1,8 +1,7 @@
 //! A library in which something was overwritten.
 
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -14,7 +13,7 @@ use crate::import::old_library;
 use crate::{next, open, song, try_open};
 
 /// A library with a few hundred songs that is not open. Its file, and what is in it.
-fn full(home: &Path) -> Vec<u8> {
+pub(crate) fn full(home: &Path) -> Vec<u8> {
     let (store, _saved, inbox) = open(home);
     let songs = (0..300).map(|number| {
         let name = format!("Song {number} with a name that takes some room");
@@ -114,7 +113,7 @@ fn a_page_that_was_kept_to_be_quick_may_be_unreadable() {
     let home = tempfile::tempdir().unwrap();
     drop(open(home.path()));
     let path = home.path().join("data/library.db");
-    for name in ["home", "sight", "explored"] {
+    for name in ["home", "sight", "place", "explored"] {
         for value in ["'no'", "x'ff'"] {
             let database = Connection::open(&path).unwrap();
             let put = format!("INSERT OR REPLACE INTO note VALUES ('{name}', {value})");
@@ -123,7 +122,7 @@ fn a_page_that_was_kept_to_be_quick_may_be_unreadable() {
     }
     let (store, saved, _inbox) = open(home.path());
     assert_eq!(saved.trouble, Vec::<String>::new());
-    assert_eq!((saved.home, saved.sight), (None, None));
+    assert_eq!((saved.home, saved.sight, saved.place), (None, None, None));
     assert_eq!(store.explored().unwrap(), SavedExplored::default());
 }
 
@@ -241,95 +240,6 @@ fn a_library_that_is_locked_is_left_where_it_is() {
     let (_store, saved, _inbox) = open(home.path());
     assert_eq!(saved.trouble, Vec::<String>::new());
     assert_eq!(saved.library.liked.len(), 40);
-}
-
-/// A value has to be taken out, and there is no room for the copy that is made before. What cannot
-/// be written now can be another time, and until then nothing is lost.
-#[test]
-fn a_full_disk_costs_nothing() {
-    const NAME: &str = "damage::a_full_disk_costs_nothing";
-    let given = std::env::args_os().map(PathBuf::from);
-    // By itself in a program that may not write any more into a file than this.
-    if let Some(home) = given.skip(1).find(|word| word.is_absolute()) {
-        let error = try_open(&home).map(drop).unwrap_err();
-        assert!(matches!(error, StoreError::Database(_)), "{error:?}");
-        return;
-    }
-    let home = tempfile::tempdir().unwrap();
-    assert!(full(home.path()).len() > 80 * 1024);
-    let path = home.path().join("data/library.db");
-    Connection::open(&path)
-        .unwrap()
-        .execute("UPDATE track SET body = '{' WHERE id = 'liked7'", [])
-        .unwrap();
-    let before = fs::read(&path).unwrap();
-    // 64 KB, in the 512 bytes that POSIX counts in. A write beyond fails like one to a full disk.
-    let ended = Command::new("sh")
-        .args(["-c", "trap '' XFSZ; ulimit -f 128; exec \"$0\" \"$@\""])
-        .arg(std::env::current_exe().unwrap())
-        .args(["--exact", NAME])
-        .arg(home.path())
-        .output()
-        .unwrap();
-    assert!(ended.status.success(), "{ended:?}");
-    assert_eq!(fs::read(&path).unwrap(), before);
-    // Not even half a copy.
-    assert!(!home.path().join("data/library.db.broken").exists());
-    let (_store, saved, _inbox) = open(home.path());
-    assert_eq!(saved.trouble.len(), 1);
-    assert_eq!(saved.library.liked.len(), 39);
-    assert_eq!(saved.library.playlists.len(), 1);
-}
-
-/// The library is damaged and there is no room for another one, or not for all that is in it. It is
-/// left where it is, so the next start finds it and not an empty one.
-#[test]
-fn a_damaged_library_stays_where_it_is_while_the_disk_is_full() {
-    const NAME: &str = "damage::a_damaged_library_stays_where_it_is_while_the_disk_is_full";
-    let given = std::env::args_os().map(PathBuf::from);
-    if let Some(home) = given.skip(1).find(|word| word.is_absolute()) {
-        let error = try_open(&home).map(drop).unwrap_err();
-        assert!(matches!(error, StoreError::Database(_)), "{error:?}");
-        return;
-    }
-    let home = tempfile::tempdir().unwrap();
-    full(home.path());
-    let path = home.path().join("data/library.db");
-    let page: i64 = Connection::open(&path)
-        .unwrap()
-        .query_row(
-            "SELECT rootpage FROM sqlite_master WHERE name = 'liked'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    let mut bytes = fs::read(&path).unwrap();
-    let begin = usize::try_from(page - 1).unwrap() * 4096;
-    bytes[begin..][..4096].fill(0xa5);
-    fs::write(&path, &bytes).unwrap();
-    // Too little for any library, and nearly enough for this one.
-    for blocks in [128, bytes.len() / 512 - 40] {
-        let ended = Command::new("sh")
-            .arg("-c")
-            .arg(format!(
-                "trap '' XFSZ; ulimit -f {blocks}; exec \"$0\" \"$@\""
-            ))
-            .arg(std::env::current_exe().unwrap())
-            .args(["--exact", NAME])
-            .arg(home.path())
-            .output()
-            .unwrap();
-        assert!(ended.status.success(), "{blocks}: {ended:?}");
-        assert!(fs::read(&path).unwrap() == bytes, "{blocks}");
-        for other in ["library.db.broken", "library.db.new"] {
-            assert!(!home.path().join("data").join(other).exists(), "{other}");
-        }
-    }
-    let (_store, saved, _inbox) = open(home.path());
-    assert_eq!(saved.trouble.len(), 1);
-    assert_eq!(saved.library.playlists.len(), 1);
-    let aside = home.path().join("data/library.db.broken");
-    assert!(fs::read(aside).unwrap() == bytes);
 }
 
 /// SQLite reads the names of the columns out of the file and does not notice a letter that is

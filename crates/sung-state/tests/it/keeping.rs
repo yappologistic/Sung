@@ -371,7 +371,7 @@ fn all_chosen() -> Settings {
         welcomed: true,
         desk: Desk {
             keys: Arc::new(keys),
-            background: true,
+            background: !Settings::default().desk.background,
             ask_closing: true,
             awake: true,
             save_power: true,
@@ -501,7 +501,7 @@ fn every_option_goes_back_to_the_usual_and_nothing_else_does() {
         let all = now.sources.files.folders.iter();
         all.map(|folder| folder.path.to_path_buf()).collect()
     };
-    assert_eq!(folders(&after), [music.path()]);
+    assert_eq!(folders(&after), [sung_files::plain_name(music.path())]);
     assert_eq!(after.sources.server, before.sources.server);
 
     // Those from before are among the earlier ones, and there is the way back in the notice.

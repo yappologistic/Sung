@@ -1,7 +1,8 @@
 """Answers questions about the online catalogue.
 
 Started with one argument: `browse` for pages, which uses ytmusicapi, or `stream` for sound
-addresses, which uses yt-dlp. Reads one JSON object a line from its input and writes one a line to
+addresses, which uses yt-dlp. A second one may name a directory with newer libraries, which Sung
+fetched by itself. Reads one JSON object a line from its input and writes one a line to
 its output, in any order:
 
     {"id": 7, "op": "search", ...}  ->  {"id": 7, "ok": ...}
@@ -28,7 +29,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 # What the libraries print must not mix with the answers.
-ANSWERS = os.fdopen(os.dup(1), "w", encoding="utf-8")
+ANSWERS = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
 os.dup2(2, 1)
 WRITING = threading.Lock()
 STARTED = time.monotonic()
@@ -214,7 +215,7 @@ class Browse:
 
     LIBRARY = "ytmusicapi"
 
-    MODULES = (("ytmusicapi", "**/*.pyc"), ("requests", "__pycache__/*"), ("urllib3", "**/*.pyc"))
+    MODULES = (("ytmusicapi", "**", "*"), ("requests", "", "*"), ("urllib3", "**", "*"))
 
     def __init__(self):
         read_ahead(*self.MODULES)
@@ -448,39 +449,51 @@ class Browse:
 # Sound.
 
 
+# What yt-dlp calls the programs for JavaScript, and what they are called, the quickest first. Sung
+# brings QuickJS along where the system has none of them.
+RUNTIMES = {"deno": "deno", "node": "node", "quickjs": "qjs", "bun": "bun"}
+
+
 def runtime():
-    """The program for JavaScript that is there, or None."""
-    return next((name for name in ("deno", "node", "quickjs", "bun") if shutil.which(name)), None)
+    """The program for JavaScript that is there, as yt-dlp calls it and where it is, or two Nones."""
+    found = ((name, shutil.which(program)) for name, program in RUNTIMES.items())
+    return next((one for one in found if one[1]), (None, None))
 
 
 def wake_runtime():
     """The library asks it for its version before the first answer. That is 70 MB to read from the
     disk, seconds if that is busy, so the system has them in memory before."""
-    name = runtime()
-    if name:
+    _, program = runtime()
+    if program:
         with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run([name, "--version"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+            subprocess.run([program, "--version"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
 
 
 def read_ahead(*wanted):
     """Has the system read these compiled modules side by side. An import reads them one after the
-    other, and hundreds of small files take a busy disk 5 s like that and 1 s like this. Each is
-    named by its package and a pattern in it; what is not there is left to the import."""
+    other, and hundreds of small files take a busy disk 5 s like that and 1 s like this. They are
+    named by their package, a pattern for folders in it and one for names; what is not there is left
+    to the import. A library without its source has the compiled ones in its place."""
+    tag = sys.implementation.cache_tag
 
     def files(one):
-        package, pattern = one
+        package, folder, name = one
         spec = importlib.util.find_spec(package)
-        root = pathlib.Path(spec.origin).parent if spec and spec.origin else None
-        return list(root.glob(pattern)) if root else []
+        if not spec or not spec.origin:
+            return []
+        folder = pathlib.Path(spec.origin).parent / folder
+        root = pathlib.Path(folder.anchor)
+        within = folder.relative_to(root)
+        patterns = (f"__pycache__/{name}.{tag}.pyc", f"{name}.pyc", f"{name}.so")
+        return [path for pattern in patterns for path in root.glob(str(within / pattern))]
 
     def read(path):
         with contextlib.suppress(OSError):
             path.read_bytes()
 
-    ending = f".{sys.implementation.cache_tag}.pyc"
     with contextlib.suppress(OSError, ImportError), ThreadPoolExecutor(READERS) as pool:
         found = [path for some in pool.map(files, wanted) for path in some]
-        list(pool.map(read, (path for path in found if path.name.endswith((ending, ".so")))))
+        list(pool.map(read, found))
 
 
 class Stream:
@@ -490,15 +503,15 @@ class Stream:
 
     # All of the library but the thousand sites it knows besides this one: 12 MB with the rest.
     MODULES = (
-        ("yt_dlp", "__pycache__/*"),
-        ("yt_dlp", "[!e]*/__pycache__/*"),
-        *(("yt_dlp", f"extractor/__pycache__/{name}.c*") for name in ("*_*", "common", "openload")),
-        ("yt_dlp", "extractor/youtube/**/*.pyc"),
-        ("yt_dlp_ejs", "**/*.pyc"),
-        ("Cryptodome", "**/*.*"),
-        ("requests", "__pycache__/*"),
-        ("urllib3", "**/*.pyc"),
-        ("websockets", "**/*.pyc"),
+        ("yt_dlp", "", "*"),
+        ("yt_dlp", "[!e]*", "*"),
+        *(("yt_dlp", "extractor", name) for name in ("*_*", "common", "openload")),
+        ("yt_dlp", "extractor/youtube/**", "*"),
+        ("yt_dlp_ejs", "**", "*"),
+        ("Cryptodome", "**", "*"),
+        ("requests", "", "*"),
+        ("urllib3", "**", "*"),
+        ("websockets", "**", "*"),
     )
 
     # What each way asks of the site. The quick one takes the player that hands out addresses
@@ -547,7 +560,7 @@ class Stream:
         # Only the first is on by default. One that is installed will do; if it fails, so do the
         # others. The quick way does not run it, but without one the site cut off 2 of 8 downloads
         # after their first part, and with one none of 8.
-        name = runtime()
+        name, program = runtime()
         options = {
             "quiet": True,
             "noprogress": True,
@@ -560,7 +573,7 @@ class Stream:
             "extractor_retries": 2,
             "format": formats,
             "extractor_args": way,
-            "js_runtimes": {name: {}} if name else {},
+            "js_runtimes": {name: {"path": program}} if name else {},
         }
         if cookies:
             # As a text it is not written back. Several loaders at once would spoil the file.
@@ -697,7 +710,24 @@ def write(message):
         ANSWERS.flush()
 
 
+def edition(folder):
+    """Which yt-dlp is in a directory of libraries. Its versions are dates."""
+    about = next(pathlib.Path(folder).glob("yt_dlp-*.*-info"), None)
+    return [int(part) for part in re.findall(r"\d+", about.name)] if about else []
+
+
+def take_up(fetched):
+    """Has Python look in this directory: first, unless something newer is installed, as after an
+    update of Sung, and then only for what is not installed."""
+    spec = importlib.util.find_spec("yt_dlp")
+    installed = pathlib.Path(spec.origin).parent.parent if spec and spec.origin else None
+    is_older = installed and edition(fetched) < edition(installed)
+    sys.path.insert(len(sys.path) if is_older else 0, fetched)
+
+
 def main():
+    if sys.argv[2:]:
+        take_up(sys.argv[2])
     kind = {"browse": Browse, "stream": Stream}[sys.argv[1]]
     opening = threading.Lock()
     opened = []
@@ -724,8 +754,9 @@ def main():
                 job.cancel()
         else:
             waiting[ask["id"]] = pool.submit(answer, kind, book, ask)
-    # Nobody listens any more. The JavaScript programs yt-dlp starts are in the same group.
-    if os.getpgrp() == os.getpid():
+    # Nobody listens any more. The JavaScript programs yt-dlp starts are in the same group. Windows
+    # knows no groups, and Sung ends them itself.
+    if hasattr(os, "killpg") and os.getpgrp() == os.getpid():
         os.killpg(0, signal.SIGKILL)
     os._exit(0)
 

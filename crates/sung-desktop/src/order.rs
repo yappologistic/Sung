@@ -1,19 +1,21 @@
 //! What a program or a person outside the window can ask for, and what they are told: the words
 //! of `--volume`, `--like` and the like, and one line of JSON about what plays.
 
+use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
-use sung_model::{Command, Edit, Repeat, Status};
+use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
+use sung_model::{Command, Edit, Repeat, Setting, Status};
 
-use crate::view::View;
+use crate::view::{View, file_address};
 
 /// The most letters of words to look for, or of an address.
 const WORDS: usize = 500;
 
 /// A number to go to, or by which to change what is.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub enum Step {
     /// To there.
     To(f64),
@@ -22,7 +24,7 @@ pub enum Step {
 }
 
 /// Something that is on or off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Switch {
     /// On.
     On,
@@ -40,25 +42,19 @@ impl Switch {
             Self::Turn => !now,
         }
     }
+}
 
-    /// The word for it on the bus and the command line.
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Self::On => "on",
-            Self::Off => "off",
-            Self::Turn => "turn",
-        }
-    }
-
-    pub(crate) fn read(word: &str) -> Option<Self> {
-        [Self::On, Self::Off, Self::Turn]
-            .into_iter()
-            .find(|one| one.word() == word)
-    }
+/// Something about the window that is asked for outside it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Wish {
+    /// Show it, with the token that lets it come to the front, if the desktop gave one.
+    Open(Option<String>),
+    /// End the application.
+    Quit,
 }
 
 /// One thing to do, for the player that runs.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub enum Order {
     /// Play, or pause.
     Toggle,
@@ -93,18 +89,6 @@ pub(crate) fn repeat_word(repeat: Option<Repeat>) -> &'static str {
     }
 }
 
-pub(crate) fn read_repeat(word: &str) -> Option<Order> {
-    [
-        None,
-        Some(Repeat::Off),
-        Some(Repeat::All),
-        Some(Repeat::One),
-    ]
-    .into_iter()
-    .find(|repeat| repeat_word(*repeat) == word)
-    .map(Order::Repeat)
-}
-
 impl Order {
     /// What the engine is asked for, given what plays now. `None` is nothing: there is no song to
     /// like, or it is what it should be.
@@ -133,7 +117,8 @@ impl Order {
                     Step::To(seconds) => seconds,
                     Step::By(seconds) => now.position(Instant::now()).as_secs_f64() + seconds,
                 };
-                let to = Duration::try_from_secs_f64(to.max(0.0)).ok()?;
+                // What is too large for a time is past the end, too.
+                let to = Duration::try_from_secs_f64(to.max(0.0)).unwrap_or(length);
                 Some(Command::Seek(to.min(length)))
             }
             Self::Like(switch) => {
@@ -155,6 +140,14 @@ impl Order {
             }
             Self::Play(words) => found(&words, false),
             Self::Queue(words) => found(&words, true),
+        }
+    }
+
+    /// Has it done, if there is anything to do.
+    pub(crate) fn give(self, view: &RwLock<View>, send: &(dyn Fn(Command) + Send + Sync)) {
+        let command = self.command(&view.read());
+        if let Some(command) = command {
+            send(command);
         }
     }
 
@@ -182,6 +175,21 @@ fn found(words: &str, queue: bool) -> Option<Command> {
     })
 }
 
+/// Songs at this speed, where 1 is as they are. None at all is a pause, and beyond the limits is the
+/// limit.
+pub(crate) fn at_rate(rate: f64) -> Command {
+    if rate == 0.0 {
+        return Command::Pause;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "it is between 50 and 200, and no number at all becomes 0, which is 50 there"
+    )]
+    let percent = (rate.clamp(0.5, 2.0) * 100.0).round() as u16;
+    Command::Set(Setting::Speed(percent))
+}
+
 /// What plays, as one line of JSON. `text`, `tooltip` and `class` are what a bar such as Waybar
 /// shows as it is.
 #[derive(PartialEq, Serialize)]
@@ -195,7 +203,7 @@ struct Line<'a> {
     album: Option<&'a str>,
     /// The address of the cover's file.
     #[serde(skip_serializing_if = "Option::is_none")]
-    cover: Option<&'a str>,
+    cover: Option<String>,
     /// Seconds.
     position: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -215,6 +223,19 @@ struct Line<'a> {
 
 /// The line for a player that does not run.
 pub(crate) const CLOSED: &str = r#"{"status":"closed","text":"","tooltip":"","class":"closed"}"#;
+
+/// Writes lines to `out`, each at once, and none that is the same as the one before.
+pub(crate) fn each_once(out: &mut impl Write) -> impl FnMut(&str) -> std::io::Result<()> {
+    let mut last = String::new();
+    move |line| {
+        if line == last {
+            return Ok(());
+        }
+        line.clone_into(&mut last);
+        writeln!(out, "{line}")?;
+        out.flush()
+    }
+}
 
 /// A tenth of a second is as fine as anybody shows it.
 fn seconds(time: Duration) -> f64 {
@@ -265,7 +286,7 @@ impl<'a> Line<'a> {
             status,
             title: track.map(|track| &*track.title),
             album: track.and_then(|track| Some(&*track.album.as_ref()?.title)),
-            cover: now.art.as_deref(),
+            cover: now.art.as_deref().map(file_address),
             position: seconds(now.position(Instant::now())),
             length: now.length().map(seconds),
             volume,

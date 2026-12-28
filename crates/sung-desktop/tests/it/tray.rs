@@ -6,11 +6,12 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use sung_desktop::Wish;
-use sung_model::{Command, DeskChoice, Setting, Snapshot, Status};
+use sung_model::{Command, DeskChoice, Snapshot, Status};
 use sung_testkit::{State, assert_no_leak, snapshot};
 use zbus::{Connection, OwnedVariant, Structure, block_on};
 
-use crate::mpris::{Bus, WAIT, with_player};
+use crate::mpris::Bus;
+use crate::player::{WAIT, with_choice, with_player};
 
 const ITEM: &str = "org.kde.StatusNotifierItem";
 const MENU: &str = "com.canonical.dbusmenu";
@@ -40,9 +41,7 @@ fn tray(bus: &Bus) -> (Connection, Receiver<String>) {
 }
 
 fn with_tray(now: &Snapshot, on: bool) -> Snapshot {
-    let mut now = now.clone();
-    Arc::make_mut(&mut now.settings).apply(Setting::Desk(DeskChoice::Background(on)));
-    now
+    with_choice(now, DeskChoice::Background(on))
 }
 
 /// The words of the menu and which of them can be pressed.

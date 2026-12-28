@@ -169,7 +169,7 @@ impl Finder {
     /// Lets go of everybody that waits. A search holds this and is held by what it waits for.
     pub(crate) fn close(&self) {
         *self.ahead.lock() = None;
-        self.shelf.clear();
+        self.shelf.close();
     }
 
     /// Searches for words that are probably being typed.

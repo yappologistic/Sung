@@ -1,8 +1,5 @@
 //! What the library says becomes what the model means.
 
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt as _;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -296,7 +293,11 @@ fn how_loud_a_song_is_when_the_catalogue_says_so() {
 fn cookies_in_a_place_without_a_proper_name_are_left_out() {
     let dir = tempfile::tempdir().unwrap();
     let catalog = open(dir.path(), modules());
-    let odd = PathBuf::from(OsStr::from_bytes(b"/home/\xff/cookies"));
-    catalog.use_cookies(Some((odd, SystemTime::now())));
+    #[cfg(unix)]
+    let odd = std::os::unix::ffi::OsStringExt::from_vec(b"/home/\xff/cookies".to_vec());
+    #[cfg(windows)]
+    let odd = std::os::windows::ffi::OsStringExt::from_wide(&[0xd800]);
+    let odd: std::ffi::OsString = odd;
+    catalog.use_cookies(Some((odd.into(), SystemTime::now())));
     wait(|done| catalog.resolve("song0000001", Want::default(), done)).unwrap();
 }

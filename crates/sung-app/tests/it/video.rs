@@ -3,21 +3,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{Key, Mods};
+use rune::Key;
 use sung_model::{
     Backdrop, Command, Moving, Scene, Season, Setting, Settings, Showing, Staged, Status, Video,
 };
 use sung_testkit::{State, showing};
 
-use crate::rig::{NARROW, Rig, Screen, WIDE};
+use crate::rig::{CTRL_SHIFT, NARROW, Rig, Screen, WIDE};
 
 const STAGE: &str = "stage Video";
-const KEYS: Mods = Mods {
-    ctrl: true,
-    shift: true,
-    ..Mods::NONE
-};
-
 /// The page of a song with a video, as whoever chose that has it.
 fn page(screen: Screen) -> Rig {
     let mut rig = Rig::new(State::Video, screen);
@@ -274,7 +268,7 @@ fn it_is_asked_for_in_quick_actions() {
     ] {
         let mut rig = Rig::new(State::Video, WIDE);
         player(&rig, |player| player.video = video);
-        rig.chord(Key::Command('p'), KEYS);
+        rig.chord(Key::Command('p'), CTRL_SHIFT);
         rig.typed("watch");
         rig.wait(0.5);
         assert_eq!(rig.has(LINE), offered, "{video:?}");

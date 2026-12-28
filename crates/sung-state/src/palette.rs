@@ -25,7 +25,8 @@ const LARGEST: u64 = 64 << 10;
 /// Follows the files.
 #[derive(Debug)]
 pub(crate) struct Palette {
-    file: PathBuf,
+    /// The desktop's, where there may be one.
+    file: Option<PathBuf>,
     /// `None` if the system has no room for one. Then the next start sees what changed.
     watch: Option<Watch>,
     /// The folders that are watched.
@@ -36,13 +37,14 @@ pub(crate) struct Palette {
 
 impl Palette {
     /// Nothing is read before the first [`Palette::look`].
-    pub(crate) fn new(file: PathBuf, written: Written, inbox: Sender<Message>) -> Self {
-        let names = [&*file, written.file()].map(|file| file.file_name().map(ToOwned::to_owned));
+    pub(crate) fn new(file: Option<PathBuf>, written: Written, inbox: Sender<Message>) -> Self {
+        let names = [file.as_deref(), Some(written.file())]
+            .map(|file| file.and_then(Path::file_name).map(ToOwned::to_owned));
         let watch = Watch::over(
             QUIET,
             move |changed| {
                 let mut names = names.iter().flatten();
-                names.any(|name| changed.as_os_str() == name)
+                names.any(|name| changed.file_name() == Some(name))
             },
             move || {
                 let _ = inbox.send(Message::Palette);
@@ -70,20 +72,21 @@ impl Palette {
     /// Reads the files, because one may have changed. Returns what to tell the person about theirs.
     pub(crate) fn look(&mut self) -> Option<String> {
         let since = SystemTime::now();
-        match read(&self.file) {
-            Ok(text) => {
+        match self.file.as_deref().map(read) {
+            Some(Ok(text)) => {
                 // What is only half written is written on.
                 if let Some(colour) = colour(&text) {
                     self.colour = Some(colour);
                 }
             }
-            Err(error) if error.kind() == ErrorKind::NotFound => self.colour = None,
-            Err(_) => {}
+            Some(Err(error)) if error.kind() == ErrorKind::NotFound => self.colour = None,
+            Some(Err(_)) | None => {}
         }
         let trouble = self.written.look();
         // The folder of each file, or the one in which that will be made.
-        let folders = [&*self.file, self.written.file()]
+        let folders = [self.file.as_deref(), Some(self.written.file())]
             .into_iter()
+            .flatten()
             .filter_map(|file| {
                 let mut folders = file.parent()?.ancestors().take(2);
                 folders.find(|folder| folder.is_dir()).map(Path::to_owned)

@@ -211,8 +211,11 @@ fn text_and_icons_glide_with_their_glass() {
         // Not in the first frame: text at rest stands on whole pixels, where it is sharpest.
         let [least, most] =
             [f32::min, f32::max].map(|f| apart[1..].iter().copied().reduce(f).unwrap());
+        // The letters are of a font of the system, and where they are on the pixels makes some of
+        // them heavier. Their middle is seen less exactly there, but a hop is a whole pixel.
+        let most_apart = if cfg!(target_os = "linux") { 0.3 } else { 0.6 };
         assert!(
-            most - least < 0.3 / scale,
+            most - least < most_apart / scale,
             "at {scale}, down {down}: {apart:.3?}"
         );
     }

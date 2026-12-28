@@ -4,7 +4,7 @@
 use rune::Cx;
 
 /// Under a switch that the desktop has decided.
-pub(crate) const DECIDED: &str = "The desktop asks for this";
+pub(crate) const DECIDED: &str = "The system asks for this";
 
 /// The wishes that overrule a setting. The size of text and dark are no such: they hold only
 /// until something is chosen here.

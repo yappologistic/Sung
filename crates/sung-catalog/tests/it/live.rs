@@ -18,6 +18,7 @@ fn real(directory: &std::path::Path) -> Catalog {
         python: "/no/such/python3".into(),
         directory: directory.to_owned(),
         modules: None,
+        renewed: None,
         idle: IDLE,
         site: Some(SITE.to_owned()),
     })

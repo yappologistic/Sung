@@ -34,6 +34,7 @@ pub(crate) fn dress(app: &App, cx: &mut Cx<App>) -> bool {
     app.swelling.seen.set(false);
     let wishes = Wishes::of(cx);
     app.wishes.set(wishes);
+    app.see_accent(cx.accent());
     let contrast = settings.high_contrast || wishes.more_contrast;
     let mut theme = Theme::neutral(dark, contrast);
     // The now playing page may be dark in a light window.

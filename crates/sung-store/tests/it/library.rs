@@ -1,4 +1,5 @@
-use std::fs::{self, Permissions};
+use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -6,7 +7,7 @@ use std::time::{Duration, SystemTime};
 use sung_model::{
     CollectionId, CollectionKind, Crop, Edit, Origin, PageBody, Queue, QueueItem, Repeat, TrackId,
 };
-use sung_store::{Event, Loudness, Play, SavedPlayer, Sight};
+use sung_store::{Event, Loudness, Place, Play, SavedPlayer, Sight};
 
 use crate::{next, next_library, open, song, titles};
 
@@ -320,6 +321,7 @@ fn words_of_the_persons_own_have_an_end() {
 }
 
 /// Bytes this thread has asked the system for, and how many times.
+#[cfg(target_os = "linux")]
 fn asked_for() -> (u64, u64) {
     let told = fs::read_to_string("/proc/thread-self/io").unwrap();
     let count = |name: &str| {
@@ -331,7 +333,8 @@ fn asked_for() -> (u64, u64) {
 
 /// A disk that is busy lets every page wait that is asked for by itself. So all of the library is
 /// asked for in a few large pieces, also what opening it has no use for, but of a very large one
-/// only the beginning.
+/// only the beginning. Only Linux counts what was asked for.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_library_is_read_in_one_go_before_it_is_opened() {
     let home = tempfile::tempdir().unwrap();
@@ -391,7 +394,10 @@ fn covers_are_kept_when_the_directory_goes_by_another_path() {
     fs::create_dir(covers.join("0")).unwrap();
 
     let link = home.path().join("link");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&first, &link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(&first, &link).unwrap();
     drop(open(&link));
     assert!(
         cover.exists(),
@@ -400,17 +406,21 @@ fn covers_are_kept_when_the_directory_goes_by_another_path() {
     // They are removed by the thread that writes, which has ended.
     assert!(!covers.join("b.jpg").exists());
 
+    #[cfg(unix)]
     fs::remove_file(link).unwrap();
+    #[cfg(windows)]
+    fs::remove_dir(link).unwrap();
     let second = home.path().join("second");
     fs::rename(&first, &second).unwrap();
     let (_store, saved, _inbox) = open(&second);
     let art = saved.library.playlists[0].art.clone().unwrap();
-    let now = second.join("data/covers/a.jpg");
+    let now = second.join("data").join("covers").join("a.jpg");
     assert!(art.0.contains(now.to_str().unwrap()), "{art:?}");
     assert_eq!(fs::read(now).unwrap(), b"picture");
 }
 
 /// What somebody listens to is nobody else's business.
+#[cfg(unix)]
 #[test]
 fn nobody_else_can_look_into_a_new_library() {
     let home = tempfile::tempdir().unwrap();
@@ -419,7 +429,11 @@ fn nobody_else_can_look_into_a_new_library() {
         about.permissions().mode() & 0o777
     };
     fs::create_dir(home.path().join("config")).unwrap();
-    fs::set_permissions(home.path().join("config"), Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(
+        home.path().join("config"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
     let (_store, ..) = open(home.path());
     assert_eq!(rights("data"), 0o700);
     // Somebody may have opened this one on purpose.
@@ -457,4 +471,28 @@ fn the_last_window_is_known_at_the_next_start() {
         before = None;
     }
     assert_eq!(open(home.path()).1.sight, None);
+}
+
+/// So does where it was, also on a screen left of the first one.
+#[test]
+fn the_window_opens_where_the_last_one_was() {
+    let home = tempfile::tempdir().unwrap();
+    let place = Place {
+        at: (-1700, 40),
+        size: (1500, 1000),
+        scale: 1.25,
+        is_maximized: true,
+    };
+    let (store, saved, _inbox) = open(home.path());
+    assert_eq!(saved.place, None);
+    store.save_place(place);
+    drop(store);
+    let (store, saved, _inbox) = open(home.path());
+    assert_eq!(saved.place, Some(place));
+    store.save_place(Place {
+        size: (0, 1000),
+        ..place
+    });
+    drop(store);
+    assert_eq!(open(home.path()).1.place, None);
 }

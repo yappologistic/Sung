@@ -25,8 +25,6 @@ pub(crate) fn read(path: &Path, most: u64) -> Result<Option<Vec<u8>>> {
 
 #[cfg(test)]
 mod tests {
-    use std::process::Command;
-
     use super::*;
 
     #[test]
@@ -37,11 +35,18 @@ mod tests {
         assert_eq!(read(&file, 4).unwrap().unwrap(), b"four");
         assert_eq!(read(&file, 3).unwrap(), None);
         assert!(read(home.path(), 9).is_err());
-        // Nobody writes into it, so opening it would never end.
-        let pipe = home.path().join("pipe");
-        let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
-        assert!(made.success());
-        assert!(read(&pipe, 9).is_err());
-        assert!(read(Path::new("/dev/zero"), 9).is_err());
+        #[cfg(unix)]
+        {
+            // Nobody writes into it, so opening it would never end.
+            let pipe = home.path().join("pipe");
+            let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+            assert!(made.unwrap().success());
+            assert!(read(&pipe, 9).is_err());
+            assert!(read(Path::new("/dev/zero"), 9).is_err());
+        }
+        #[cfg(windows)]
+        for device in ["NUL", "CON", r"\\.\NUL"] {
+            assert!(read(Path::new(device), 9).is_err(), "{device}");
+        }
     }
 }

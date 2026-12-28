@@ -2,13 +2,14 @@
 
 use std::sync::{Arc, OnceLock};
 
+use parking_lot::Mutex;
 use rune::{AppHandle, AppSpec, KeyEvent, PrewarmEffects, Tx, Waker};
 use rusty_glass::GlassCompositor;
 use sung_assets::{FONT, FONT_FAMILY};
 use sung_desktop::Wish;
 use sung_theme::metrics;
 
-use crate::{App, Engine, keeping, keys, mini, view};
+use crate::{App, Engine, keeping, keys, mini, placing, view};
 
 /// The window's title.
 pub const TITLE: &str = "Sung";
@@ -21,8 +22,19 @@ pub const ID: &str = "io.github.yappologistic.sung-next";
 #[derive(Clone, Default)]
 pub struct Bell {
     waker: Arc<OnceLock<Waker>>,
-    /// The window itself, once there is one.
-    window: Arc<OnceLock<AppHandle<App>>>,
+    front: Arc<Mutex<Front>>,
+}
+
+/// The window, or what is asked for before there is one: the player answers a little earlier.
+enum Front {
+    Coming(Vec<Wish>),
+    There(AppHandle<App>),
+}
+
+impl Default for Front {
+    fn default() -> Self {
+        Self::Coming(Vec::new())
+    }
 }
 
 impl std::fmt::Debug for Bell {
@@ -54,13 +66,26 @@ impl Bell {
 
     /// Does what is asked for outside the window, which may be closed.
     pub(crate) fn wish(&self, wish: Wish) {
-        let Some(window) = self.window.get() else {
-            return;
-        };
-        match wish {
-            Wish::Open(token) => window.update(move |app, _| app.come_back(token)),
-            Wish::Quit => window.quit(),
+        match &mut *self.front.lock() {
+            Front::Coming(wishes) => wishes.push(wish),
+            Front::There(window) => fulfil(window, wish),
         }
+    }
+
+    /// What was asked for until now is done as soon as the window runs.
+    fn open(&self, window: AppHandle<App>) {
+        let mut front = self.front.lock();
+        if let Front::Coming(wishes) = &mut *front {
+            wishes.drain(..).for_each(|wish| fulfil(&window, wish));
+        }
+        *front = Front::There(window);
+    }
+}
+
+fn fulfil(window: &AppHandle<App>, wish: Wish) {
+    match wish {
+        Wish::Open(token) => window.update(move |app, _| app.come_back(token)),
+        Wish::Quit => window.quit(),
     }
 }
 
@@ -72,9 +97,15 @@ pub fn run(engine: Box<dyn Engine>, bell: Bell) {
 
 /// The window over a state, not opened yet: for [`run`], and for drawing it without a screen.
 pub fn window(app: App) -> rune::App<App> {
+    #[cfg(target_os = "macos")]
+    let keys = Arc::clone(&app.now.settings.desk.keys);
+    let last = app.engine.place();
     let (desk, bell) = (app.mini.desk.clone(), app.bell().clone());
     // For every window there is, or the mini player would be a stranger to the desktop.
     rune::set_app_id(ID);
+    // The one that the build puts into the program, where Explorer finds it too.
+    #[cfg(windows)]
+    rune::set_app_icon_resource(1);
     let window = spec()
         .with_state(app)
         .on_open_url(|app: &mut App, link: &str, tx: &mut Tx| app.visit(link, tx))
@@ -88,11 +119,43 @@ pub fn window(app: App) -> rune::App<App> {
         // What a dialog grows and fades with. Made when the first one opens, it holds that frame
         // for 75 ms or more, so it is made on a thread of its own once the window rests.
         .prewarm_effects(PrewarmEffects::ISOLATION | PrewarmEffects::AFFINE)
-        .prewarm_shaders([sung_ui::cut_shader()])
+        .prewarm_shaders(shaders())
         .compositor(GlassCompositor::new(App::glass));
+    #[cfg(target_os = "macos")]
+    let window = as_on_a_mac(window, &keys);
+    let window = placing::placed(window, last);
     desk.hang(window.handle());
-    let _ = bell.window.set(window.handle());
+    bell.open(window.handle());
     window
+}
+
+/// A title bar over the window's content, and not over a part of it.
+#[cfg(target_os = "macos")]
+pub(crate) const TITLED: rune::Chrome = rune::Chrome {
+    full_size_content: false,
+    ..rune::Chrome::DEFAULT
+};
+
+/// What is made while the window rests, so that no frame waits for it. Windows takes 0.4 s for each
+/// of the scenes.
+fn shaders() -> Vec<rune::ShaderSpec> {
+    let mut shaders = vec![sung_ui::cut_shader()];
+    if cfg!(windows) {
+        shaders.extend(crate::stage::shaders());
+    }
+    shaders
+}
+
+/// With a menu bar, and under a title bar in the window's own colour, which macOS moves the window
+/// by.
+#[cfg(target_os = "macos")]
+fn as_on_a_mac(window: rune::App<App>, keys: &sung_model::Keys) -> rune::App<App> {
+    let window = window
+        .standard_menus()
+        .chrome(TITLED)
+        .on_window(|_| sung_native::title::blend());
+    let items = crate::bar::items(keys).into_iter();
+    items.fold(window, rune::App::menu_item)
 }
 
 /// The mini player over a state, for drawing it without a screen.
@@ -116,9 +179,6 @@ pub fn mini_window(app: App) -> rune::App<App> {
     .compositor(GlassCompositor::new(App::mini_glass))
 }
 
-/// The size of the window the first time.
-const SIZE: (f32, f32) = (1200.0, 800.0);
-
 /// The window's description, for tests that run it without drawing.
 pub fn spec() -> AppSpec<App> {
     AppSpec {
@@ -128,7 +188,7 @@ pub fn spec() -> AppSpec<App> {
         on_key: Some(on_key),
         fonts: &[FONT],
         families: (FONT_FAMILY, "ui-monospace"),
-        ..AppSpec::without_init(TITLE, SIZE, view::view)
+        ..AppSpec::without_init(TITLE, placing::size(), view::view)
     }
 }
 

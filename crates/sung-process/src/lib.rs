@@ -9,25 +9,32 @@
 //! block on a full pipe, and the last 2 KiB are kept for error messages.
 
 mod again;
+mod group;
+mod pipe;
+mod place;
 mod whole;
 
 use std::ffi::OsStr;
 use std::fmt;
-use std::io::{self, Read as _};
-use std::os::unix::process::CommandExt as _;
-use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
+use std::io::{self, PipeReader, Read as _};
+use std::process::{ChildStderr, ChildStdin, Command, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use rustix::pipe::fcntl_setpipe_size;
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
 pub use again::begin_again;
+use group::Group;
+pub use place::python;
 pub use whole::{Finished, Stop, StopOnDrop};
 
+/// macOS opens a pipe, and only then can it be said that no program inherits it. One that is started
+/// in between holds it open for as long as it runs, and whoever waits for its end waits that long. So
+/// they are started one after another.
+#[cfg(target_os = "macos")]
+static ONE_BY_ONE: Mutex<()> = Mutex::new(());
 /// How much of the error stream is kept, from its end.
 const KEPT: usize = 2048;
 /// The reader of the error stream needs little more than its buffer.
@@ -57,13 +64,15 @@ pub enum Error {
 pub struct Program {
     command: Command,
     name: String,
+    is_there: bool,
     wants_input: bool,
     room: Option<usize>,
     most: Option<Duration>,
 }
 
 impl Program {
-    /// A program by its path, or by its name to be looked up on `PATH`.
+    /// A program by its path, or by its name: then it is what Sung brings along, or what is on
+    /// `PATH`.
     pub fn new(program: impl AsRef<OsStr>) -> Self {
         let program = program.as_ref();
         let name = std::path::Path::new(program)
@@ -71,8 +80,11 @@ impl Program {
             .unwrap_or(program)
             .to_string_lossy()
             .into_owned();
+        // Looked for each time, because it may be installed at any moment.
+        let found = place::find(program);
         Self {
-            command: Command::new(program),
+            is_there: found.is_some(),
+            command: Command::new(found.as_deref().map_or(program, AsRef::as_ref)),
             name,
             wants_input: false,
             room: None,
@@ -110,7 +122,7 @@ impl Program {
     }
 
     /// Lets it write this many bytes before somebody has to read them, in place of the 64 KiB there
-    /// are otherwise. The system may give less, and up to 1 MiB to anybody.
+    /// are otherwise. The system may give less. Linux gives up to 1 MiB to anybody.
     #[must_use]
     pub fn with_room(mut self, bytes: usize) -> Self {
         self.room = Some(bytes);
@@ -127,38 +139,38 @@ impl Program {
     /// Starts it.
     pub fn spawn(mut self) -> Result<Running, Error> {
         let name = self.name;
+        if !self.is_there {
+            return Err(Error::Missing(name));
+        }
         let input = if self.wants_input {
             Stdio::piped()
         } else {
             Stdio::null()
         };
-        let mut child = self
-            .command
-            .stdin(input)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            // Its own group: what it starts can be ended with it, and Ctrl+C in a terminal goes to
-            // Sung, which ends its programs itself.
-            .process_group(0)
-            .spawn()
-            .map_err(|error| match error.kind() {
-                io::ErrorKind::NotFound => Error::Missing(name.clone()),
-                _ => Error::Refused {
-                    name: name.clone(),
-                    error,
-                },
-            })?;
-        let (input, output, errors) =
-            (child.stdin.take(), child.stdout.take(), child.stderr.take());
-        if let Some((output, room)) = output.as_ref().zip(self.room) {
-            // Refused where a person has very many pipes open. Then it waits more often.
-            let _ = fcntl_setpipe_size(output, room);
-        }
+        let refused = |error| match io::Error::kind(&error) {
+            io::ErrorKind::NotFound => Error::Missing(name.clone()),
+            _ => Error::Refused {
+                name: name.clone(),
+                error,
+            },
+        };
+        #[cfg(target_os = "macos")]
+        let turn = ONE_BY_ONE.lock();
+        let room = self.room.unwrap_or(pipe::USUAL);
+        let (output, writer) = pipe::with_room(room).map_err(refused)?;
+        let command = self.command.stdin(input).stdout(writer);
+        let mut group = Group::start(command.stderr(Stdio::piped())).map_err(refused)?;
+        #[cfg(target_os = "macos")]
+        drop(turn);
+        // It holds the other end of the pipe, which has to close when the program ends.
+        drop(self.command);
+        let child = group.child();
+        let (input, errors) = (child.stdin.take(), child.stderr.take());
         // From here on dropping `running` cleans up.
         let mut running = Running {
-            group: Arc::new(Mutex::new(Group { child, ended: None })),
+            group: Arc::new(Mutex::new(group)),
             input,
-            output,
+            output: Some(output),
             said: Arc::default(),
             closed: None,
             reader: None,
@@ -174,7 +186,7 @@ impl Program {
                     let _close: std::sync::mpsc::Sender<()> = close;
                     keep_tail(errors, &said);
                 })
-                .map_err(|error| Error::Refused { name, error })?;
+                .map_err(refused)?;
             running.reader = Some(reader);
             running.closed = Some(closed);
         }
@@ -196,42 +208,11 @@ fn keep_tail(mut errors: ChildStderr, said: &Mutex<Vec<u8>>) {
     }
 }
 
-/// A program and those it started, which share its process group.
-struct Group {
-    child: Child,
-    /// Whether it ended well. Set once the system has forgotten it, after which its number may
-    /// belong to somebody else.
-    ended: Option<bool>,
-}
-
-impl Group {
-    fn kill(&self) {
-        if self.ended.is_none() {
-            // Fails only when none of them is left.
-            let _ = kill_process_group(Pid::from_child(&self.child), Signal::KILL);
-        }
-    }
-
-    /// Whether the program ended, and well. If so the ones it left behind are ended too.
-    fn look(&mut self, options: WaitIdOptions) -> Option<bool> {
-        if self.ended.is_none() {
-            // Left in place while its number is needed to reach the others.
-            let options = options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
-            if let Ok(None) = waitid(WaitId::Pid(Pid::from_child(&self.child)), options) {
-                return None;
-            }
-            self.kill();
-            self.ended = Some(self.child.wait().is_ok_and(|status| status.success()));
-        }
-        self.ended
-    }
-}
-
 /// A program that was started. Dropping it ends the program.
 pub struct Running {
     group: Arc<Mutex<Group>>,
     input: Option<ChildStdin>,
-    output: Option<ChildStdout>,
+    output: Option<PipeReader>,
     said: Arc<Mutex<Vec<u8>>>,
     closed: Option<Receiver<()>>,
     reader: Option<JoinHandle<()>>,
@@ -251,7 +232,7 @@ impl Running {
     }
 
     /// The pipe from its output, once.
-    pub fn take_output(&mut self) -> Option<ChildStdout> {
+    pub fn take_output(&mut self) -> Option<PipeReader> {
         self.output.take()
     }
 
@@ -268,7 +249,7 @@ impl Running {
         let mut pause = Duration::from_millis(1);
         loop {
             // The lock is not held while waiting, so a killer gets its turn.
-            let ended = self.group.lock().look(WaitIdOptions::NOHANG);
+            let ended = self.group.lock().look();
             if ended.is_some() {
                 self.join_reader();
                 return ended;
@@ -307,7 +288,7 @@ impl Drop for Running {
         {
             let mut group = self.group.lock();
             group.kill();
-            group.look(WaitIdOptions::empty());
+            group.wait();
         }
         self.join_reader();
     }

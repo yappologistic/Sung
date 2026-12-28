@@ -9,11 +9,20 @@ publish.workspace = true
 
 [dependencies]
 parking_lot.workspace = true
-rustix.workspace = true
 sha2.workspace = true
 sung-audio.workspace = true
 sung-model.workspace = true
 sung-process.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+rune-fs-watch.workspace = true
+sung-native.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dunce.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

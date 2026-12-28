@@ -12,11 +12,42 @@ parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sung-model.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix.workspace = true
 zbus.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+sung-native.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+rune-notify.workspace = true
+
+[[test]]
+# It needs the main thread, which the usual harness keeps for itself.
+name = "shown"
+harness = false
 
 [dev-dependencies]
 sung-testkit.workspace = true
 tempfile.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = [
+    "Data_Xml_Dom",
+    "Media_Control",
+    "Storage_Streams",
+    "UI_Notifications",
+] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+    "NSApplication",
+    "NSResponder",
+    "NSRunningApplication",
+] }
+objc2-foundation = { workspace = true, features = ["NSDate", "NSRunLoop"] }
 
 [lints]
 workspace = true

@@ -20,6 +20,7 @@ use crate::cache::DiskCache;
 use crate::core::Message;
 use crate::jobs::Jobs;
 use crate::needs;
+use crate::renew::Libraries;
 
 /// The most questions at once. A window asks two or three.
 const MOST: usize = 16;
@@ -35,9 +36,8 @@ pub(crate) struct Sources {
     pub(crate) server: Connection,
     /// Knows other words for a song.
     pub(crate) lrclib: Arc<Lrclib>,
-    /// The Python of the catalogue's helper, and where it looks for modules first.
-    pub(crate) python: PathBuf,
-    pub(crate) modules: Option<PathBuf>,
+    /// What the catalogue's helper is run with.
+    pub(crate) libraries: Libraries,
 }
 
 /// What the engine knows about a song somebody asks the details of.
@@ -120,6 +120,11 @@ impl Facts {
     pub(crate) fn unask(&mut self, question: &Question) {
         self.entries.remove(question);
         self.view = None;
+    }
+
+    /// The libraries of the catalogue are in this directory now.
+    pub(crate) fn renewed(&mut self, libraries: PathBuf) {
+        self.sources.libraries.renewed = Some(libraries);
     }
 
     /// Answers anew what may be different now. The old answers stay until then.
@@ -242,8 +247,7 @@ fn answer(
             })
         }
         Question::Needs => {
-            let modules = from.modules.as_deref();
-            let missing = needs::missing(needs::PROGRAMS, &from.python, modules, stop);
+            let missing = needs::missing(needs::PROGRAMS, &from.libraries, stop);
             Fact::Needs(missing.into())
         }
     })

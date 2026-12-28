@@ -46,10 +46,16 @@
   <screenshots>
     <screenshot type="default">
       <caption>An artist, the queue and the player</caption>
-      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.0.1/packaging/pictures/artist.png</image>
+      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.1.0/packaging/pictures/artist.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.1.0" date="2026-12-28">
+      <description>
+        <p>Sung runs on Windows and macOS too, as a beta. On Linux it stays as it was.</p>
+      </description>
+      <url>https://github.com/yappologistic/Sung/releases/tag/v1.1.0</url>
+    </release>
     <release version="1.0.1" date="2026-12-27">
       <description>
         <p>More to find, to look at and to hear, and nothing of it in the way.</p>

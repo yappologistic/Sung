@@ -6,7 +6,7 @@ use rune::Key;
 use sung_model::{Command, DeskChoice, Edit, NotForMe, Rules, Setting, SmartOrder, Unwanted};
 use sung_testkit::{State, track};
 
-use crate::rig::{FRAME, NARROW, Rig, Screen, TALL, WIDE};
+use crate::rig::{CTRL_SHIFT, FRAME, NARROW, Rig, Screen, TALL, WIDE};
 
 /// Opens the menu of the song that plays.
 fn song_menu(rig: &mut Rig) {
@@ -145,14 +145,7 @@ fn quick_actions_rate_the_song_and_leave_it_out() {
         ("not for me", Edit::Avoid(Unwanted::Song(track(0)), true)),
         ("rate 3", Edit::Rate(track(0), 3)),
     ] {
-        rig.chord(
-            Key::Command('p'),
-            rune::Mods {
-                ctrl: true,
-                shift: true,
-                ..rune::Mods::default()
-            },
-        );
+        rig.chord(Key::Command('p'), CTRL_SHIFT);
         rig.wait(0.6);
         rig.typed(words);
         rig.wait(0.3);

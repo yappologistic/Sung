@@ -16,6 +16,11 @@ use crate::settings::{Group, toggle};
 use crate::{proxy, rebinding};
 
 const BACKGROUND: &str = "Keep playing when the window is closed";
+const BACK: &str = if cfg!(target_os = "macos") {
+    "The menu bar brings the window back, or the Dock"
+} else {
+    "The tray brings the window back, or starting Sung again"
+};
 const ASK: &str = "Ask before closing while music plays";
 const AWAKE: &str = "Keep the computer awake while playing";
 const SAVE_POWER: &str = "Save power on battery";
@@ -46,13 +51,9 @@ pub(crate) fn settings(app: &App) -> Group {
     Group {
         title: "Desktop",
         rows: vec![
-            toggle(
-                app,
-                BACKGROUND,
-                Some("The tray brings the window back, or starting Sung again"),
-                desk.background,
-                |on| Setting::Desk(DeskChoice::Background(on)),
-            ),
+            toggle(app, BACKGROUND, Some(BACK), desk.background, |on| {
+                Setting::Desk(DeskChoice::Background(on))
+            }),
             toggle(app, ASK, None, desk.ask_closing, |on| {
                 Setting::Desk(DeskChoice::AskClosing(on))
             }),
@@ -87,9 +88,10 @@ impl App {
         self.still() || self.now.saves_power()
     }
 
-    /// Whether the music goes on without a window.
+    /// Whether Sung goes on without a window: for the music, and on a Mac in any case, where
+    /// closing a window does not end a program and the Dock brings it back.
     pub fn stays(&self) -> bool {
-        self.now.settings.desk.background && self.plays()
+        self.now.settings.desk.background && (self.plays() || cfg!(target_os = "macos"))
     }
 
     fn asks_first(&self) -> bool {

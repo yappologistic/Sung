@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use sung_model::{Command, PageRequest, Quality, Setting, Snapshot, Status};
 
-use crate::rig::{Rig, current, position, texts};
+use crate::rig::{Rig, current, once_let_go, position, texts};
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -19,7 +19,7 @@ fn from_last_time(rig: &mut Rig, id: &'static str) {
     rig.send(Command::Pause);
     rig.until(is_paused_on(id));
     rig.close();
-    fs::remove_dir_all(rig.paths().cache.join("songs")).unwrap();
+    once_let_go(|| fs::remove_dir_all(rig.paths().cache.join("songs")));
     rig.listener.clear();
     rig.open();
     rig.until(is_paused_on(id));
@@ -81,11 +81,18 @@ fn whoever_skips_hears_the_song_at_once() {
         rig.play(&MANY);
         rig.until_playing("long-1");
         until_downloads(&mut rig, 4);
-        rig.pass(SECOND);
+        // Nobody sees when they are in memory, and a busy machine takes its time.
+        rig.pass(3 * SECOND);
         rig.send(Command::Next);
         rig.until_playing("long-2");
         rig.pass(SECOND);
-        fs::remove_dir_all(rig.paths().cache.join("songs")).unwrap();
+        for file in fs::read_dir(rig.paths().cache.join("songs")).unwrap() {
+            let gone = fs::remove_file(file.unwrap().path());
+            // Windows keeps those that are being decoded. Elsewhere too their decoders read on.
+            let is_read =
+                |error: &std::io::Error| cfg!(windows) && error.raw_os_error() == Some(32);
+            assert!(gone.as_ref().err().is_none_or(is_read), "{gone:?}");
+        }
         for id in songs {
             rig.send(command.clone());
             rig.until_playing(id);

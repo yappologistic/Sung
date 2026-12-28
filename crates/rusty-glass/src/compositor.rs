@@ -115,10 +115,14 @@ impl fmt::Debug for GlassPass {
 
 impl GlassPass {
     /// Reads where the glass was laid out, and moves it on.
-    pub fn begin<S: 'static>(&mut self, stage: &Stage, frame: &Frame<'_, S>) {
+    pub fn begin<S: 'static>(&mut self, stage: &Stage, frame: &mut Frame<'_, S>) {
+        self.painter.meet(frame.device_key());
+        // Without glass the pieces are plain surfaces, and those the view has to write.
+        if stage.make_plain(self.painter.refused()) {
+            frame.rt.invalidate();
+        }
         self.place(stage, frame.effect_slots(), frame.dt);
-        self.painter
-            .begin(frame.device, frame.device_key(), self.draws.len());
+        self.painter.begin(frame.device, self.draws.len());
     }
 
     /// The same for a frame that is painted without a graphics card.
@@ -189,7 +193,7 @@ impl GlassPass {
 
     /// Whether something still moves and the window has to go on drawing.
     pub fn animating(&self) -> bool {
-        self.moving
+        self.moving || self.painter.waits()
     }
 
     /// Bytes of GPU textures held now. Pipelines and uniforms come on top, a few kilobytes that do
@@ -239,7 +243,14 @@ impl Drop for Warming {
 /// The driver keeps what it built on disk, by the text of the shaders. A cold start is one after
 /// an update of the driver or of the glass, not after every new build of the program.
 pub fn warm() -> Warming {
+    #[cfg(not(target_os = "macos"))]
     rune::warm_gpu_with(wgpu::Features::empty(), render::warm);
+    // The other one does nothing there. This one is for the device the window takes.
+    #[cfg(target_os = "macos")]
+    rune::prewarm_gpu_with(|gpu| {
+        // Without a device any more there is nothing to make them for.
+        let _ = gpu.with(|device, _| render::warm(device));
+    });
     Warming(())
 }
 
@@ -249,5 +260,89 @@ fn area(slot: &EffectSlot<'_>) -> Area {
     Area {
         centre: [x + half[0], y + half[1]],
         half,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    use rune::render::Gpu;
+    use rune::tooling::HeadlessStepperConfig;
+    use rune::{App, AppSpec, Color, Cx, El};
+
+    use super::*;
+    use crate::Glass;
+
+    const SIZE: (f32, f32) = (480.0, 160.0);
+    /// Left, top, width, height.
+    const BAR: [f32; 4] = [60.0, 48.0, 360.0, 64.0];
+
+    struct State {
+        stage: Stage,
+        glass: Glass,
+    }
+
+    #[derive(Default)]
+    struct Counting(Rc<RefCell<GlassPass>>);
+
+    impl Compositor<State> for Counting {
+        fn render(&mut self, frame: &mut Frame<'_, State>) {
+            let clear = frame.rt.clear_color();
+            let (device, queue) = (frame.device, frame.queue);
+            frame.prepare_ui();
+            let stage = frame.rt.state.stage.clone();
+            let mut pass = self.0.borrow_mut();
+            pass.begin(&stage, frame);
+            frame
+                .ui
+                .draw_with_backdrop(frame.encoder, frame.target, clear, &mut |phase, site| {
+                    pass.hook(device, queue, phase, site);
+                });
+        }
+    }
+
+    fn view(state: &State, _: &mut Cx<State>) -> El {
+        let [left, top, width, height] = BAR;
+        let mut group = state.stage.group("bar");
+        let bar = group.piece("bar", state.glass).size(width, height).pill();
+        let bar = rune::row().child(bar.el());
+        let bar = group.el(bar);
+        let page = rune::el().w_full().h_full().fill(Color::WHITE);
+        page.child(rune::row().absolute(left, top).child(bar))
+    }
+
+    /// The driver of another card may refuse what this one takes. The window has to be whole then, and
+    /// what stands on the glass has to be readable.
+    #[test]
+    fn a_card_that_refuses_the_glass_shows_plain_surfaces() {
+        let Some(gpu) = Gpu::test_headless().map(Arc::new) else {
+            return;
+        };
+        let pass = Rc::new(RefCell::new(GlassPass::default()));
+        let state = || State {
+            stage: Stage::new(),
+            glass: Glass::regular(Color::BLACK, Color::WHITE),
+        };
+        let app = App::new(AppSpec::new("refused", SIZE, state, view))
+            .compositor(Counting(Rc::clone(&pass)));
+        let config = HeadlessStepperConfig::default().scale(1.0).dark(false);
+        let mut stepper = app
+            .headless_stepper_with_gpu(Arc::clone(&gpu), config)
+            .unwrap();
+        stepper.step_frame().unwrap();
+        pass.borrow_mut().painter.refuse(&gpu.device);
+        assert!(pass.borrow().animating(), "no frame would follow");
+        for _ in 0..3 {
+            stepper.step_frame().unwrap();
+        }
+        assert!(!pass.borrow().animating());
+        let picture = stepper.read_rgba_buffer().unwrap();
+        let pixels = picture.bytes.as_chunks::<4>().0;
+        let at = |x: usize, y: usize| pixels[y * picture.width as usize + x];
+        assert_eq!(at(10, 10), [255; 4], "the page is gone");
+        assert!(at(240, 80)[0] < 60, "no surface: {:?}", at(240, 80));
     }
 }

@@ -186,7 +186,7 @@ impl App {
     pub(crate) fn pick_colour(&mut self) {
         let now = match self.now.settings.colour {
             Colour::Own(rgb) => rgb,
-            Colour::Desktop => self.now.desktop_colour.unwrap_or(ACCENTS[5].1),
+            Colour::Desktop => self.desktop_colour().unwrap_or(ACCENTS[5].1),
             Colour::Plain | Colour::Cover | Colour::File => ACCENTS[5].1,
         };
         self.overlay = Some(Overlay::Colour(Box::new(Picking::new(now))));

@@ -1,20 +1,19 @@
 //! What is found, and what is said about files that change, go and come back.
 
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use sung_files::{Known, Step, look, read, read_all, track_id};
+use sung_files::{Known, Step, look, plain_name, read, read_all, track_id};
 use sung_process::Stop;
 
-use crate::{Shelf, song, song_with_picture};
+use crate::{Shelf, link, song, song_with_picture};
 
 #[test]
 fn only_what_is_new_or_changed_is_read() {
     let home = tempfile::tempdir().unwrap();
-    let home = home.path().canonicalize().unwrap();
+    let home = plain_name(home.path());
     song(
         &home.join("one/01.flac"),
         &["title=A", "album=One", "artist=Ann"],
@@ -29,9 +28,9 @@ fn only_what_is_new_or_changed_is_read() {
     fs::write(home.join("one/broken.flac"), "no music").unwrap();
     fs::create_dir(home.join("one/folder.mp3")).unwrap();
     // It leads round in a circle, and this one to a song that is there already.
-    symlink(&home, home.join("one/round")).unwrap();
-    symlink(home.join("one/01.flac"), home.join("one/again.flac")).unwrap();
-    symlink(home.join("nowhere.flac"), home.join("one/lost.flac")).unwrap();
+    link(&home, &home.join("one/round"));
+    link(&home.join("one/01.flac"), &home.join("one/again.flac"));
+    link(&home.join("nowhere.flac"), &home.join("one/lost.flac"));
 
     let mut shelf = Shelf::default();
     let first = shelf.look(&[&home]);
@@ -51,7 +50,7 @@ fn only_what_is_new_or_changed_is_read() {
     assert_eq!((shelf.read(), again.unread, again.bad.len()), (0, 0, 1));
 
     let id = shelf.named("A").track.id.clone();
-    assert_eq!(id, track_id(&home.join("one/01.flac")));
+    assert_eq!(id, track_id(&home.join("one").join("01.flac")));
     song(&home.join("one/01.flac"), &["title=A2", "album=One"]);
     shelf.look(&[&home]);
     assert_eq!((shelf.read(), &shelf.named("A2").track.id), (1, &id));
@@ -60,7 +59,7 @@ fn only_what_is_new_or_changed_is_read() {
 #[test]
 fn what_is_gone_is_marked_and_comes_back() {
     let home = tempfile::tempdir().unwrap();
-    let home = home.path().canonicalize().unwrap();
+    let home = plain_name(home.path());
     for name in ["a", "b"] {
         song(&home.join("music").join(name).with_extension("flac"), &[]);
     }
@@ -94,7 +93,7 @@ fn what_is_gone_is_marked_and_comes_back() {
 #[test]
 fn a_disk_that_is_not_plugged_in_loses_nothing() {
     let home = tempfile::tempdir().unwrap();
-    let home = home.path().canonicalize().unwrap();
+    let home = plain_name(home.path());
     let disk = home.join("media/disk");
     song(&disk.join("a.flac"), &[]);
     song(&home.join("music/b.flac"), &[]);
@@ -121,11 +120,13 @@ fn a_disk_that_is_not_plugged_in_loses_nothing() {
     assert_eq!(shelf.read(), 0, "nothing has to be read again");
 }
 
+/// On Windows nobody can shut a folder without a program that changes its rights.
+#[cfg(unix)]
 #[test]
 fn a_folder_that_may_not_be_read_loses_nothing() {
     use std::os::unix::fs::PermissionsExt as _;
     let home = tempfile::tempdir().unwrap();
-    let home = home.path().canonicalize().unwrap();
+    let home = plain_name(home.path());
     song(&home.join("a.flac"), &[]);
     song(&home.join("shut/b.flac"), &[]);
     let mut shelf = Shelf::default();
@@ -140,7 +141,7 @@ fn a_folder_that_may_not_be_read_loses_nothing() {
 #[test]
 fn covers_beside_and_inside() {
     let home = tempfile::tempdir().unwrap();
-    let home = home.path().canonicalize().unwrap();
+    let home = plain_name(home.path());
     let inside = |name: &str, album: &str| {
         song_with_picture(&home.join(name), &["artist=Ann", &format!("album={album}")]);
     };
@@ -190,7 +191,7 @@ fn albums_with_guests_stay_together() {
 #[test]
 fn stopping_ends_it_soon_and_calls_nothing_gone() {
     let home = tempfile::tempdir().unwrap();
-    let home = home.path().canonicalize().unwrap();
+    let home = plain_name(home.path());
     song(&home.join("0.flac"), &[]);
     for number in 1..200 {
         fs::copy(home.join("0.flac"), home.join(format!("{number}.flac"))).unwrap();
@@ -250,7 +251,7 @@ fn single_files_are_read_once_each() {
 #[test]
 fn songs_of_a_disk_that_was_pulled_out_are_read_when_it_is_back() {
     let home = tempfile::tempdir().unwrap();
-    let home = home.path().canonicalize().unwrap();
+    let home = plain_name(home.path());
     let (disk, away) = (home.join("disk"), home.join("away"));
     for name in ["a", "b", "c", "d", "e"] {
         song(&disk.join(name).with_extension("flac"), &[]);

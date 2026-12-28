@@ -97,7 +97,13 @@ impl Purpose {
             Self::ExportPlaylist(..) | Self::ImportPlaylist => {
                 options.filter("Playlist", &["m3u8", "m3u"])
             }
-            Self::Folder => options,
+            // Where most people have it, under every system.
+            Self::Folder => FileDialogOptions {
+                directory: std::env::home_dir()
+                    .map(|home| home.join("Music"))
+                    .filter(|music| music.is_dir()),
+                ..options
+            },
             Self::Film(_) => options.filter("Film", &FILM),
             Self::Cookies => options.filter("Cookies", &["txt"]),
             Self::Words(_) => options.filter("Lyrics", &["lrc"]),
@@ -107,15 +113,16 @@ impl Purpose {
     }
 }
 
-/// A title as the name of a file: without what a path is made of.
+/// A title as the name of a file: without what a path is made of, or what Windows refuses.
 fn plain(title: &str) -> String {
-    let bare = |c: char| if c == '/' || c.is_control() { ' ' } else { c };
+    let refused = |c: char| r#"/\:*?"<>|"#.contains(c) || c.is_control();
+    let bare = |c: char| if refused(c) { ' ' } else { c };
     let name: String = title.chars().map(bare).take(100).collect();
-    let name = name.trim().trim_start_matches('.').trim().to_owned();
+    let name = name.trim_matches(|c: char| c == '.' || c.is_whitespace());
     if name.is_empty() {
         "Playlist".to_owned()
     } else {
-        name
+        name.to_owned()
     }
 }
 
@@ -170,12 +177,14 @@ pub(crate) fn choose(purpose: Purpose, tx: &mut Tx) {
     }
 }
 
-/// Says that the desktop has no dialog for files.
+/// Says that there is no dialog for files.
 pub(crate) fn no_dialog(app: &mut App) {
-    app.overlay = Some(Overlay::Told(
-        "No file dialog",
-        "The desktop has no portal for files. Install one, for example xdg-desktop-portal-gtk.",
-    ));
+    let why = if cfg!(target_os = "linux") {
+        "The desktop has no portal for files. Install one, for example xdg-desktop-portal-gtk."
+    } else {
+        "The system did not open one. Try again."
+    };
+    app.overlay = Some(Overlay::Told("No file dialog", why));
 }
 
 /// The rows in Settings.
@@ -216,7 +225,8 @@ mod tests {
         for (title, name) in [
             ("Evening drive", "Evening drive"),
             ("AC/DC", "AC DC"),
-            ("../../etc", ".. etc"),
+            ("../../etc", "etc"),
+            ("Who? What: \"This\"", "Who  What   This"),
             ("...", "Playlist"),
             ("a\nb", "a b"),
             ("", "Playlist"),

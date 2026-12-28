@@ -275,19 +275,18 @@ fn soak_covers_scrolled_past() {
     const STEPS: usize = 100;
     fill_the_pool();
     let mut drawn = Drawn::new("songs-many", false);
-    let mut way = 1.0;
-    sung_testkit::assert_no_leak(2, 3 * 1024, |_| {
-        way = -way;
-        for step in 0..STEPS {
-            // Twelve rows, which is all that is in sight.
-            drawn.stepper.runtime_mut().wheel(600.0, 400.0, way * 672.0);
-            drawn.wait(0.1);
-            std::thread::park_timeout(Duration::from_millis(8));
-            drawn.wait(0.05);
-            if step % 4 == 0 {
-                // Without a window nothing else collects what the card has finished with.
-                drawn.picture();
-            }
+    sung_testkit::assert_no_leak(2 * STEPS, 3 * 1024, |step| {
+        let back = (step / STEPS).is_multiple_of(2);
+        let way = if back { -1.0 } else { 1.0 };
+        // Twelve rows, which is all that is in sight.
+        drawn.stepper.runtime_mut().wheel(600.0, 400.0, way * 672.0);
+        // Every frame takes a processor long, and it is the covers that count.
+        drawn.stepper.step_by(0.1).unwrap();
+        std::thread::park_timeout(Duration::from_millis(8));
+        drawn.stepper.step_by(0.05).unwrap();
+        if step % 4 == 0 {
+            // Without a window nothing else collects what the card has finished with.
+            drawn.picture();
         }
     });
 }
@@ -542,7 +541,7 @@ fn a_real_film_moves_the_cover() {
         assert!(made.unwrap().success());
         file
     };
-    let song = make(&["sine=440:r=48000:d=30"], "tone.wav");
+    let song = make(&["sine=440:r=48000:d=240"], "tone.wav");
     // Its colour goes round once in two seconds, and what a square leaves out of it is white.
     let film = make(
         &[
@@ -560,7 +559,7 @@ fn a_real_film_moves_the_cover() {
         title: "Tone".into(),
         artists: Vec::new(),
         album: None,
-        duration: Some(Duration::from_secs(30)),
+        duration: Some(Duration::from_secs(240)),
         art: None,
         explicit: false,
     });
@@ -588,7 +587,9 @@ fn a_real_film_moves_the_cover() {
     let app = App::new(Box::new(engine.clone()), Bell::default());
     let mut window = sung_app::window(app).headless_stepper(config).unwrap();
     let pass = |window: &mut HeadlessStepper<App>| {
-        tape.pull(800);
+        // The ring shows what is heard at the moment it is drawn, and a slow machine draws it when
+        // less would be over.
+        tape.pull(9_600);
         std::thread::park_timeout(Duration::from_millis(16));
         window.step_by(FRAME).unwrap();
     };

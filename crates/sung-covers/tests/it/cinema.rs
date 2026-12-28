@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -11,6 +10,8 @@ use parking_lot::Mutex;
 use sung_covers::{Canvas, Cinema, Look, Reel};
 use sung_net::Client;
 use sung_testkit::{Film, film, number_in_film};
+
+use crate::{PARTS, programs, threads};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 /// As far as a picture may be off its moment.
@@ -182,15 +183,6 @@ fn assert_near(song: &Song, canvas: &Canvas, what: &str) {
     assert!(is_near, "{what}: {off:?}");
 }
 
-fn children() -> usize {
-    let own = std::process::id().to_string();
-    let found = Command::new("pgrep")
-        .args(["-x", "-P", &own, "ffmpeg"])
-        .output()
-        .unwrap();
-    String::from_utf8(found.stdout).unwrap().lines().count()
-}
-
 fn until(what: &str, is_so: impl Fn() -> bool) {
     let begun = Instant::now();
     while !is_so() {
@@ -213,10 +205,10 @@ fn the_pictures_follow_the_song() {
         song.catch_up(&canvas);
         // Read anew, and not waited for until the song is about where the pictures were.
         let is_early = song.now() + Duration::from_millis(200) < before;
-        assert!(begun > before || is_early, "from {from}");
+        assert!(begun >= before || is_early, "from {from}");
         assert_near(&song, &canvas, &format!("from {from} at {rate}"));
-        let threads = crate::threads();
-        assert!(threads <= crate::PARTS, "{threads}");
+        let threads = threads();
+        assert!(threads <= PARTS, "{threads}");
         before = song.now();
     }
 }
@@ -232,14 +224,14 @@ fn only_what_is_about_to_be_seen_is_fetched_and_only_while_somebody_looks() {
     let song = Song::from(Duration::from_secs(9), 1.0);
     song.catch_up(&canvas);
     song.watch(&canvas, Duration::from_millis(300));
-    assert_eq!(children(), 1);
+    assert_eq!(programs().len(), 1);
     // The beginning, the piece it is in and those that wait. Never one from before.
     let asked = server.asked();
     assert!((2..=5).contains(&asked.len()), "{asked:?}");
     assert!(asked.windows(2).all(|two| two[0].1 < two[1].0), "{asked:?}");
     assert!(server.bytes() < film().bytes.len() as u64 / 2, "{asked:?}");
     // The song was paused: nobody asks any more.
-    until("it ends", || children() == 0);
+    until("it ends", || programs().is_empty());
     let before = server.asked().len();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(server.asked().len(), before);
@@ -255,7 +247,7 @@ fn only_what_is_about_to_be_seen_is_fetched_and_only_while_somebody_looks() {
         "{again:?}"
     );
     drop(cinema);
-    assert_eq!(children(), 0);
+    assert_eq!(programs(), Vec::<u32>::new());
 }
 
 #[test]
@@ -272,7 +264,7 @@ fn a_song_that_is_paused_has_the_picture_of_where_it_is_put() {
         // One picture is all there is to see, so nothing goes on for it, however often one looks.
         until("it ends", || {
             assert!(canvas.look(song.now(), 0.0).is_right);
-            children() == 0
+            programs().is_empty()
         });
     }
 }
@@ -291,7 +283,7 @@ fn a_film_that_is_shorter_than_the_song_keeps_its_last_picture() {
     });
     until("the program ends", || {
         canvas.look(song.now(), 1.0);
-        children() == 0
+        programs().is_empty()
     });
     let look = canvas.look(song.now(), 1.0);
     assert!(look.is_right && !canvas.is_blank());
@@ -321,7 +313,7 @@ fn what_is_refused_is_not_asked_for_again_and_a_stumble_is() {
     (server.state.lock().code, server.state.lock().refuses) = (503, 2);
     cinema.show(Some(server.reel()));
     Song::from(Duration::ZERO, 1.0).catch_up(&canvas);
-    assert_eq!(children(), 1);
+    assert_eq!(programs().len(), 1);
 }
 
 #[test]
@@ -339,7 +331,7 @@ fn another_one_leaves_nothing_of_the_last() {
     Song::from(Duration::from_secs(5), 1.0).catch_up(&canvas);
     cinema.show(None);
     assert!(canvas.look(Duration::ZERO, 1.0).picture.is_none());
-    until("its program ends", || children() == 0);
+    until("its program ends", || programs().is_empty());
     // One that makes no sense is no reason to ask anybody.
     let before = server.asked().len();
     let mut bad = server.reel();

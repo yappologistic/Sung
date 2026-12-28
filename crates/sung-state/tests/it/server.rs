@@ -85,15 +85,16 @@ fn answer(stream: &mut TcpStream, seen: &Requests) -> std::io::Result<()> {
         let page = r#"<html>{"VISITOR_DATA":"somebody"}"#;
         return whole(stream, page);
     }
-    if path.starts_with("/youtubei/v1/search") {
-        return whole(stream, &videos());
-    }
     if path.starts_with("/youtubei/") {
         let lengths = lines.iter().map(|line| line.to_lowercase());
         let mut lengths = lengths
             .filter_map(|line| Some(line.strip_prefix("content-length: ")?.parse().unwrap()));
         let mut question = vec![0; lengths.next().unwrap()];
+        // To hang up on what was not read may take the answer away from who asked.
         reader.read_exact(&mut question)?;
+        if path.starts_with("/youtubei/v1/search") {
+            return whole(stream, &videos());
+        }
         let question = String::from_utf8(question).unwrap();
         let (_, name) = question.split_once(r#""videoId":""#).unwrap();
         let (name, _) = name.split_once('"').unwrap();

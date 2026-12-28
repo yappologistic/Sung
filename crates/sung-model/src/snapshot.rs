@@ -29,6 +29,9 @@ pub enum Problem {
     Unavailable,
     /// A program Sung needs is not installed. Its name.
     Missing(Arc<str>),
+    /// The online catalogue has changed, and what reads it does not understand it any more. The name
+    /// of that: a library that [`Command::Renew`] brings up to date, or Sung itself.
+    Old(Arc<str>),
     /// Anything else, in the words of whatever failed.
     Other(Arc<str>),
 }
@@ -437,6 +440,8 @@ pub struct Snapshot {
     pub kept_settings: Arc<[u64]>,
     /// What the person wrote down in `colours.toml`, if there is that file, followed as it changes.
     pub own_colours: Option<OwnColours>,
+    /// [`Command::Renew`] is under way.
+    pub renewing: bool,
 }
 
 impl Snapshot {
@@ -456,6 +461,7 @@ impl Snapshot {
             && self.on_battery == other.on_battery
             && self.own_colours == other.own_colours
             && Arc::ptr_eq(&self.kept_settings, &other.kept_settings)
+            && self.renewing == other.renewing
     }
 
     /// Whether power is to be saved now: what only moves for show rests, and so does what costs

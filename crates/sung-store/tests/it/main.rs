@@ -8,6 +8,8 @@
 
 mod counting;
 mod damage;
+#[cfg(unix)]
+mod disk;
 mod edits;
 mod files;
 mod following;

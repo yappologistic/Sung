@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use rune::{Key, Mods};
+use rune::Key;
 use sung_model::{CollectionId, CollectionKind, Command, Edit, Track};
 use sung_testkit::collection;
 
 use crate::choosing::{count, songs};
-use crate::rig::{Rig, Screen, WIDE};
+use crate::rig::{CTRL, Rig, Screen, WIDE};
 
 fn list(n: usize) -> CollectionId {
     collection(CollectionKind::Playlist, n).id
@@ -113,12 +113,8 @@ fn some_playlists_do_not_take_a_song() {
 #[test]
 fn songs_that_are_chosen_come_along_and_are_let_go() {
     let (mut rig, rows) = beside();
-    let ctrl = Mods {
-        ctrl: true,
-        ..Mods::default()
-    };
-    rig.click_with(&rows[3], ctrl);
-    rig.click_with(&rows[1], ctrl);
+    rig.click_with(&rows[3], CTRL);
+    rig.click_with(&rows[1], CTRL);
     rig.wait(0.3);
     let names = [title(&mut rig, &rows[1]), title(&mut rig, &rows[3])];
     // One that is not among them goes alone, and they stay chosen.

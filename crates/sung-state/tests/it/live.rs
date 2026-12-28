@@ -18,19 +18,7 @@ fn ten_seconds_of_a_real_song() {
     let home = tempfile::tempdir().unwrap();
     let listener = Listener::new();
     listener.let_run();
-    let installed = Parts::installed();
-    let parts = Parts {
-        output: listener.tape.clone(),
-        python: installed.python,
-        modules: installed.modules,
-        site: installed.site,
-        pictures: installed.pictures,
-        sound_site: installed.sound_site,
-        lyrics_site: installed.lyrics_site,
-        shop: installed.shop,
-        helper_idle: installed.helper_idle,
-        home_age: installed.home_age,
-    };
+    let parts = Parts::installed().with_output(listener.tape.clone());
     let (changed, changes) = channel();
     let engine = Engine::start_with(Paths::under(home.path()), parts, move |_| {
         changed.send(()).ok();

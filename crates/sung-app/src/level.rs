@@ -84,7 +84,7 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
     // Then the glass is solid whatever is chosen here. The slider is off, and the row says why.
     let wishes = app.wishes.get();
     let why = if wishes.less_transparency {
-        Some("Solid, as the desktop asks")
+        Some("Solid, as the system asks")
     } else if env.increased_contrast {
         Some("Solid while the contrast is high")
     } else {

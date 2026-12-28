@@ -4,7 +4,7 @@ use rune::{Key, Mods};
 use sung_model::{Command, Edit, Layout, Origin, Setting, Sort, SortBy, Track};
 
 use crate::choosing::count;
-use crate::rig::{FRAME, NARROW, Rig, WIDE};
+use crate::rig::{CTRL, FRAME, NARROW, Rig, WIDE};
 use crate::tops::scroll;
 
 /// The titles of the first eight songs, from the top.
@@ -202,13 +202,7 @@ fn words_narrow_the_list_and_stay_with_it() {
 #[test]
 fn what_is_not_shown_is_not_chosen() {
     let mut rig = Rig::named("songs", WIDE);
-    rig.chord(
-        Key::Command('a'),
-        Mods {
-            ctrl: true,
-            ..Mods::default()
-        },
-    );
+    rig.chord(Key::Command('a'), CTRL);
     rig.wait(0.5);
     rig.click("find in list");
     rig.wait(0.5);

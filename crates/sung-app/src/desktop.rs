@@ -1,10 +1,11 @@
 //! The engine together with the desktop's player controls.
 
+use std::io::Write as _;
 use std::time::Duration;
 
-use sung_desktop::{Board, Identity, Mpris, Order};
+use sung_desktop::{Board, Identity, Order, Presence};
 use sung_model::{Bands, Command, Frame, Showing, Snapshot};
-use sung_state::Sight;
+use sung_state::{Place, Sight};
 use sung_ui::Fetch;
 
 use crate::{Bell, Engine};
@@ -15,10 +16,24 @@ const IDENTITY: Identity = Identity {
     desktop_entry: crate::window::ID,
 };
 
+/// Has the player that runs there show its window. Returns whether there is one and it did.
+#[cfg(target_os = "macos")]
+pub fn show(bus: Option<&str>) -> bool {
+    sung_desktop::show(IDENTITY, bus)
+}
+
+/// How long a player may take to end. It has a library to close.
+const ENDS: Duration = Duration::from_secs(10);
+
 /// Has the player that is on the session bus, or on the one at `bus`, do it. Returns whether there
 /// is one and it did.
 pub fn pass_on(order: &Order, bus: Option<&str>) -> bool {
     sung_desktop::pass_on(IDENTITY, bus, order)
+}
+
+/// Has the player end that runs there, and waits until it has. Without one there is nothing to do.
+pub fn quit(bus: Option<&str>) -> std::io::Result<()> {
+    sung_desktop::quit(IDENTITY, bus, ENDS)
 }
 
 /// One line of JSON about what plays, for whoever asks from outside.
@@ -50,7 +65,7 @@ pub fn did_not_start(why: &str) {
 #[derive(Debug)]
 pub struct OnDesktop {
     /// Dropped first, because it holds a handle to the engine.
-    _mpris: Option<Mpris>,
+    _presence: Option<Presence>,
     engine: sung_state::Engine,
 }
 
@@ -61,16 +76,23 @@ impl OnDesktop {
     pub fn new(engine: sung_state::Engine, bus: Option<&str>, board: Board, bell: Bell) -> Self {
         let (asked, art) = (engine.clone(), engine.art());
         board.begin(&engine.snapshot());
-        let mpris = Mpris::start(
+        let presence = Presence::start(
             IDENTITY,
             bus,
             board,
             move |command| asked.send(command),
             move |wish| bell.wish(wish),
+            #[cfg(not(target_os = "linux"))]
+            |hands| Box::new(crate::tray::Place::new(hands)),
             move |picture| art.file(picture),
         );
+        if let Err(error) = &presence {
+            let what = "There are no media keys, no tray and no words from outside";
+            // Nothing is left to do if even this cannot be written.
+            let _ = writeln!(std::io::stderr(), "{}: {what}: {error}.", crate::TITLE);
+        }
         Self {
-            _mpris: mpris.ok(),
+            _presence: presence.ok(),
             engine,
         }
     }
@@ -90,7 +112,11 @@ impl Engine for OnDesktop {
     }
 
     fn has_card(&self) -> bool {
-        crate::Drawing::here().has_card()
+        // Elsewhere the system draws a window with what there is, and that is a card.
+        #[cfg(target_os = "linux")]
+        return crate::Drawing::here().has_card();
+        #[cfg(not(target_os = "linux"))]
+        true
     }
 
     fn bands(&self) -> Bands {
@@ -115,5 +141,13 @@ impl Engine for OnDesktop {
 
     fn keep_sight(&self, sight: Sight) {
         self.engine.keep_sight(sight);
+    }
+
+    fn place(&self) -> Option<Place> {
+        self.engine.place()
+    }
+
+    fn keep_place(&self, place: Place) {
+        self.engine.keep_place(place);
     }
 }

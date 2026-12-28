@@ -3,9 +3,12 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-/// The directory under each of the desktop's base directories. Not the C++ version's `Sung`, so
-/// both can be installed.
+/// The directory under each of the desktop's base directories on Linux. Not the C++ version's
+/// `Sung`, so both can be installed.
 const NAME: &str = "sung-next";
+/// The same elsewhere, where there never was another.
+#[cfg(not(target_os = "linux"))]
+const PLAIN_NAME: &str = "Sung";
 
 /// The three directories the engine writes to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,9 +22,9 @@ pub struct Paths {
 }
 
 impl Paths {
-    /// Finds them as the XDG Base Directory Specification says, or all three under
-    /// `SUNG_NEXT_HOME` when that is set, for tests and trial runs. `var` looks up an environment
-    /// variable. `None` when there is no home directory either.
+    /// Finds them where the system wants them, or all three under `SUNG_NEXT_HOME` when that is set,
+    /// for tests and trial runs. `var` looks up an environment variable. `None` when there is no
+    /// home directory either.
     pub fn find(var: impl Fn(&str) -> Option<OsString>) -> Option<Self> {
         let set = |name: &str| {
             var(name)
@@ -31,6 +34,12 @@ impl Paths {
         if let Some(home) = set("SUNG_NEXT_HOME") {
             return Some(Self::under(&home));
         }
+        Self::of_system(set)
+    }
+
+    /// As the XDG Base Directory Specification says.
+    #[cfg(target_os = "linux")]
+    fn of_system(set: impl Fn(&str) -> Option<PathBuf>) -> Option<Self> {
         let base = |name: &str, fallback: &str| {
             // The specification: a relative path is invalid and to be ignored.
             set(name)
@@ -45,6 +54,30 @@ impl Paths {
         })
     }
 
+    /// As Apple's File System Programming Guide says.
+    #[cfg(target_os = "macos")]
+    fn of_system(set: impl Fn(&str) -> Option<PathBuf>) -> Option<Self> {
+        let library = set("HOME")?.join("Library");
+        let support = library.join("Application Support").join(PLAIN_NAME);
+        Some(Self {
+            config: support.clone(),
+            data: support,
+            cache: library.join("Caches").join(PLAIN_NAME),
+        })
+    }
+
+    /// What belongs to the person goes from one computer of a company to the next with them, and
+    /// what can be fetched again stays where it is.
+    #[cfg(windows)]
+    fn of_system(set: impl Fn(&str) -> Option<PathBuf>) -> Option<Self> {
+        let roaming = set("APPDATA")?.join(PLAIN_NAME);
+        Some(Self {
+            config: roaming.clone(),
+            data: roaming,
+            cache: set("LOCALAPPDATA")?.join(PLAIN_NAME),
+        })
+    }
+
     /// All three under one directory.
     pub fn under(home: &Path) -> Self {
         let place = |kind: &str| home.join(kind).join(NAME);
@@ -55,15 +88,18 @@ impl Paths {
         }
     }
 
-    /// Where the C++ version keeps its library: `Sung/sung` in the same base directory.
-    pub(crate) fn old_library(&self) -> PathBuf {
-        self.data.with_file_name("Sung").join("sung")
+    /// Where the C++ version keeps its library: `Sung/sung` in the same base directory. It was for
+    /// Linux.
+    pub(crate) fn old_library(&self) -> Option<PathBuf> {
+        cfg!(target_os = "linux").then(|| self.data.with_file_name("Sung").join("sung"))
     }
 
-    /// Where Noctalia writes its palette for other programs.
-    pub(crate) fn palette(&self) -> PathBuf {
-        let schemes = self.data.with_file_name("color-schemes");
-        schemes.join("noctalia.colors")
+    /// Where Noctalia, a desktop for Linux, writes its palette for other programs.
+    pub(crate) fn palette(&self) -> Option<PathBuf> {
+        cfg!(target_os = "linux").then(|| {
+            let schemes = self.data.with_file_name("color-schemes");
+            schemes.join("noctalia.colors")
+        })
     }
 }
 
@@ -78,6 +114,7 @@ mod tests {
         })
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_desktop_decides() {
         let paths = find(&[
@@ -90,14 +127,40 @@ mod tests {
         assert_eq!(paths.config, Path::new("/home/a/.config/sung-next"));
         assert_eq!(paths.data, Path::new("/data/sung-next"));
         assert_eq!(paths.cache, Path::new("/home/a/.cache/sung-next"));
-        assert_eq!(paths.old_library(), Path::new("/data/Sung/sung"));
+        let old = paths.old_library().unwrap();
+        assert_eq!(old, Path::new("/data/Sung/sung"));
         assert_eq!(find(&[]), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_library_folder_has_all() {
+        let paths = find(&[("HOME", "/Users/a"), ("XDG_DATA_HOME", "/data")]).unwrap();
+        let support = Path::new("/Users/a/Library/Application Support/Sung");
+        assert_eq!(paths.config, support);
+        assert_eq!(paths.data, support);
+        assert_eq!(paths.cache, Path::new("/Users/a/Library/Caches/Sung"));
+        assert_eq!((paths.old_library(), paths.palette()), (None, None));
+        assert_eq!(find(&[]), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn what_can_be_fetched_again_stays_on_this_computer() {
+        let roaming = r"C:\Users\a\AppData\Roaming";
+        let local = r"C:\Users\a\AppData\Local";
+        let paths = find(&[("APPDATA", roaming), ("LOCALAPPDATA", local)]).unwrap();
+        assert_eq!(paths.config, Path::new(roaming).join("Sung"));
+        assert_eq!(paths.data, paths.config);
+        assert_eq!(paths.cache, Path::new(local).join("Sung"));
+        assert_eq!((paths.old_library(), paths.palette()), (None, None));
+        assert_eq!(find(&[("HOME", "/home/a")]), None);
     }
 
     #[test]
     fn one_directory_can_hold_all() {
         let paths = find(&[("HOME", "/home/a"), ("SUNG_NEXT_HOME", "/try")]).unwrap();
         assert_eq!(paths, Paths::under(Path::new("/try")));
-        assert_eq!(paths.cache, Path::new("/try/cache/sung-next"));
+        assert_eq!(paths.cache, Path::new("/try/cache").join("sung-next"));
     }
 }

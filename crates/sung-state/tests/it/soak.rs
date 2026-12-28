@@ -8,109 +8,55 @@ use sung_model::{
     Command, Edit, Link, Loadable, NoticeKind, PageBody, PageRequest, Question, Repeat,
     SearchFilter, Snapshot, Source, Span, Status, View,
 };
+use sung_testkit::{Usage, alone, strays};
 
 use crate::music::{PASSWORD, Server, found};
 use crate::rig::{Rig, current, track};
 
-/// What the process holds.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Held {
-    threads: usize,
-    files: usize,
-    children: usize,
-}
-
-fn held() -> Held {
-    let count = |path: &str| fs::read_dir(path).unwrap().count();
-    let children = fs::read_dir("/proc/self/task").unwrap().map(|task| {
-        let path = task.unwrap().path().join("children");
-        fs::read_to_string(path).map_or(0, |pids| pids.split_whitespace().count())
-    });
-    Held {
-        threads: count("/proc/self/task"),
-        files: count("/proc/self/fd"),
-        children: children.sum(),
-    }
-}
-
-/// What it holds once everything that was ending has ended: nothing changed for a second, which is
-/// longer than the engine waits before it has the decoder read into memory.
-pub(crate) fn settled() -> Held {
+/// What the process holds once everything that was ending has ended: nothing changed for a second,
+/// which is longer than the engine waits before it has the decoder read into memory.
+pub(crate) fn settled() -> Usage {
     let begin = Instant::now();
-    let (mut last, mut since) = (held(), Instant::now());
+    let (mut last, mut since) = (Usage::now(), Instant::now());
     while since.elapsed() < Duration::from_secs(1) {
         assert!(begin.elapsed() < Duration::from_secs(20), "it never rests");
         std::thread::sleep(Duration::from_millis(20));
-        let now = held();
-        if now != last {
-            (last, since) = (now, Instant::now());
+        let now = Usage::now();
+        let of = |usage: &Usage| (usage.threads, usage.files, usage.children);
+        if of(&now) != of(&last) {
+            since = Instant::now();
         }
+        last = now;
     }
     last
-}
-
-/// The memory this process holds for itself, in KiB, with what was swapped out of it. Not the pages
-/// of the program's file: the system drops and reads those again as others need room.
-pub(crate) fn resident() -> usize {
-    let status = fs::read_to_string("/proc/self/status").unwrap();
-    let own = status.lines().filter_map(|line| {
-        let number = line
-            .strip_prefix("RssAnon:")
-            .or_else(|| line.strip_prefix("VmSwap:"))?;
-        number.split_whitespace().next()
-    });
-    let own: Vec<usize> = own.map(|number| number.parse().unwrap()).collect();
-    assert_eq!(own.len(), 2);
-    own.iter().sum()
-}
-
-/// Runs the test in a process of its own. Returns whether this is that process.
-pub(crate) fn alone(name: &str) -> bool {
-    if std::env::var_os("MALLOC_ARENA_MAX").is_some_and(|most| most == "1") {
-        return true;
-    }
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", name, "--nocapture", "--include-ignored"])
-        // glibc gives new threads memory pools of their own, up to eight for each processor, and
-        // keeps them. That would hide a leak of the same size, so here there is one.
-        .env("MALLOC_ARENA_MAX", "1")
-        // Large blocks, as the 3 MB of a decoder, go back to the system when they are freed. Else
-        // glibc begins to keep them after the first, or not, by what happens to lie behind them.
-        .env("MALLOC_MMAP_THRESHOLD_", "131072")
-        .status()
-        .unwrap();
-    assert!(status.success());
-    false
 }
 
 /// Does `round` until it is warm, then many times more, and compares.
 fn compare(rounds: usize, allowed: usize, mut round: impl FnMut()) {
     round();
     round();
-    let (before, memory) = (settled(), resident());
+    let before = settled();
     for _ in 0..rounds / 2 {
         round();
     }
-    let half = resident();
+    let half = settled();
     for _ in 0..rounds / 2 {
         round();
     }
     // What only runs once at the start may have ended since.
     let now = settled();
-    let more =
-        now.threads > before.threads || now.files > before.files || now.children > before.children;
-    assert!(!more, "{before:?}, then {now:?}");
-    let after = resident();
-    // A stated amount that does not depend on how many rounds there were.
-    assert!(
-        after <= memory + allowed,
-        "{memory} KiB, then {half}, then {after}"
-    );
+    let more = now.threads > before.threads
+        || now.files > before.files + strays(rounds)
+        || now.children > before.children;
+    // A stated amount that does not depend on how many rounds there were. An allocator may take
+    // that once and is content then, while a leak goes on in the second half as in the first.
+    let grew = now.memory > before.memory + allowed && now.memory > half.memory + allowed / 4;
+    assert!(!more && !grew, "{before}, then {half}, then {now}");
 }
 
 #[test]
 fn soak_songs_played_and_skipped() {
-    if !alone("soak::soak_songs_played_and_skipped") {
+    if !alone() {
         return;
     }
     let mut rig = Rig::new();
@@ -149,7 +95,7 @@ fn soak_songs_played_and_skipped() {
 
 #[test]
 fn soak_searches_withdrawn() {
-    if !alone("soak::soak_searches_withdrawn") {
+    if !alone() {
         return;
     }
     let mut rig = Rig::new();
@@ -179,7 +125,7 @@ fn search(number: usize) -> PageRequest {
 
 #[test]
 fn soak_edits_questions_and_files() {
-    if !alone("soak::soak_edits_questions_and_files") {
+    if !alone() {
         return;
     }
     let mut rig = Rig::new();
@@ -246,7 +192,7 @@ fn soak_edits_questions_and_files() {
 
 #[test]
 fn soak_opened_and_dropped() {
-    if !alone("soak::soak_opened_and_dropped") {
+    if !alone() {
         return;
     }
     let mut rig = Rig::new();
@@ -264,7 +210,7 @@ fn soak_opened_and_dropped() {
 
 #[test]
 fn soak_a_server_connected_and_let_go() {
-    if !alone("soak::soak_a_server_connected_and_let_go") {
+    if !alone() {
         return;
     }
     let server = Server::start(Source::Jellyfin);

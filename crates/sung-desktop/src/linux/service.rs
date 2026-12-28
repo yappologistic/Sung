@@ -13,13 +13,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
-use sung_model::{Command, Repeat, Setting};
+use sung_model::{Command, Repeat};
 use zbus::interface;
 use zbus::object_server::SignalEmitter;
 use zbus::{ObjectPath, Variant};
 
-use crate::mpris::Identity;
-use crate::view::{View, micros};
+use super::metadata::{self, micros};
+use crate::identity::Identity;
+use crate::order;
+use crate::view::View;
 
 /// `org.mpris.MediaPlayer2`: which program this is.
 pub(crate) struct Application(pub(crate) Identity);
@@ -129,7 +131,7 @@ impl Player {
     fn set_position(&self, track_id: ObjectPath<'_>, position: i64) {
         let (current, length) = {
             let view = self.view.read();
-            (view.track_id(), view.length())
+            (metadata::track_id(&view), view.length())
         };
         if let (Ok(position), Some(length)) = (u64::try_from(position), length) {
             let position = Duration::from_micros(position);
@@ -201,7 +203,7 @@ impl Player {
 
     #[zbus(property)]
     fn metadata(&self) -> HashMap<&'static str, Variant<'static>> {
-        self.view.read().metadata()
+        metadata::metadata(&self.view.read())
     }
 
     /// Changes all the time, so it is never announced: whoever shows it counts along and
@@ -219,16 +221,7 @@ impl Player {
     /// "If the value would be 0, act like a call to Pause." Beyond the limits is the limit.
     #[zbus(property)]
     fn set_rate(&self, rate: f64) {
-        if rate == 0.0 {
-            return (self.send)(Command::Pause);
-        }
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "it is between 50 and 200, and no number at all becomes 0, which is 50 there"
-        )]
-        let percent = (rate.clamp(0.5, 2.0) * 100.0).round() as u16;
-        (self.send)(Command::Set(Setting::Speed(percent)));
+        (self.send)(order::at_rate(rate));
     }
 
     #[zbus(property(emits_changed_signal = "const"))]
@@ -263,7 +256,7 @@ impl Player {
 
     #[zbus(property)]
     pub(crate) fn can_seek(&self) -> bool {
-        self.view.read().can_seek()
+        self.view.read().length().is_some()
     }
 
     #[zbus(property(emits_changed_signal = "const"))]

@@ -28,11 +28,14 @@ mod looks;
 mod loudness;
 mod manner;
 mod music;
+#[cfg(target_os = "linux")]
+mod older;
 mod pages;
 mod parts;
 mod playing;
 mod queueing;
 mod quitting;
+mod renewing;
 mod rig;
 mod server;
 mod soak;

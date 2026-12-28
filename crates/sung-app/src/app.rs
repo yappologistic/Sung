@@ -543,6 +543,8 @@ pub struct App {
     /// The shelves of Home that keep still. See [`hold_home`](Self::hold_home).
     pub(crate) standing: Vec<Shelf>,
     pub(crate) first: First,
+    /// See [`settle`](Self::settle).
+    pub(crate) place: crate::placing::Owed,
     opened: HashSet<PageRequest>,
     /// What was asked beside pages.
     pub(crate) questioned: HashSet<Question>,
@@ -558,6 +560,8 @@ pub struct App {
     pub(crate) sizing: Sizing,
     /// What the desktop asked for when the window was last drawn.
     pub(crate) wishes: Cell<Wishes>,
+    /// The colour chosen in the settings of the system, see [`App::desktop_colour`].
+    pub(crate) accent: Cell<Option<u32>>,
     /// What is typed as a volume, while that field is open.
     pub(crate) volume_words: Option<TextEdit>,
     /// What is typed to find a setting, while that field is open.
@@ -689,6 +693,7 @@ impl App {
             told: RefCell::default(),
             standing: Vec::new(),
             first: First::default(),
+            place: None,
             opened: HashSet::new(),
             questioned: HashSet::new(),
             listening: Listening::default(),
@@ -698,6 +703,7 @@ impl App {
             scale: Cell::new(1.0),
             sizing: Sizing::default(),
             wishes: Cell::default(),
+            accent: Cell::default(),
             volume_words: None,
             seeking: None,
             drop_at: None,
@@ -817,6 +823,7 @@ impl App {
         changed |= self.follow_inside(clock, INSIDE, tx);
         changed |= self.ready_fonts(clock, tx);
         changed |= self.provide(clock, tx);
+        self.settle(tx);
         self.time_notice(clock, tx);
         self.load_pages();
         self.ask_questions();
@@ -887,6 +894,10 @@ impl App {
         }
         self.hold_home(&new);
         let old = std::mem::replace(&mut self.now, new);
+        #[cfg(target_os = "macos")]
+        if !Arc::ptr_eq(&self.now.settings.desk.keys, &old.settings.desk.keys) {
+            self.mini.desk.name_keys(&self.now.settings.desk.keys);
+        }
         self.settle_carried(&old);
         self.settle_columns();
         if self.tab == Tab::Genres && !self.now.sources.files.genres {

@@ -1,64 +1,12 @@
 //! Glass that comes and goes all day must not leave anything behind.
 
-use std::fs;
-
 use rune::{Color, El};
 
 use crate::rig::{Rig, State};
 
-/// What this process holds, from `/proc/self`.
-#[derive(Clone, Copy, Debug)]
-struct Usage {
-    threads: usize,
-    files: usize,
-    children: usize,
-    /// Kilobytes of memory that no file backs.
-    memory: usize,
-}
-
-impl Usage {
-    fn now() -> Self {
-        let count = |path: &str| fs::read_dir(path).map_or(0, Iterator::count);
-        let children = fs::read_dir("/proc/self/task")
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|task| fs::read_to_string(task.path().join("children")).ok())
-            .map(|children| children.split_whitespace().count())
-            .sum();
-        let memory = fs::read_to_string("/proc/self/status")
-            .unwrap()
-            .lines()
-            .find_map(|line| line.strip_prefix("RssAnon:")?.split_whitespace().next())
-            .and_then(|number| number.parse().ok())
-            .unwrap();
-        Self {
-            threads: count("/proc/self/task"),
-            files: count("/proc/self/fd"),
-            children,
-            memory,
-        }
-    }
-}
-
 /// Memory the second half of the rounds may add to the first, in kilobytes. An allocator keeps
 /// some of what it was given. A leak of one motion's data in every round would be far more.
 const SLACK: usize = 3072;
-
-/// Runs `round` until everything is warm, then `rounds` times twice.
-fn soak(rounds: usize, mut round: impl FnMut(usize)) {
-    (0..rounds / 2).for_each(&mut round);
-    let warm = Usage::now();
-    (0..rounds).for_each(&mut round);
-    let first = Usage::now();
-    (0..rounds).for_each(&mut round);
-    let second = Usage::now();
-    let story = format!("warm {warm:?}\nfirst {first:?}\nsecond {second:?}");
-    assert!(second.threads <= warm.threads, "threads\n{story}");
-    assert!(second.files <= warm.files, "files\n{story}");
-    assert!(second.children <= warm.children, "children\n{story}");
-    assert!(second.memory <= first.memory + SLACK, "memory\n{story}");
-}
 
 /// A menu whose keys change with the round, so that the stage meets a new group and new pieces
 /// every time. A third of the rounds has no glass at all.
@@ -87,7 +35,9 @@ fn fresh(state: &State) -> El {
 
 /// The groups are named `screens` so that the runner gives them the graphics adapter alone.
 mod screens {
-    use super::{Rig, fresh, soak};
+    use sung_testkit::assert_no_leak;
+
+    use super::{Rig, SLACK, fresh};
 
     /// 1,000 motions in all, each with a group and pieces that were never seen before.
     #[test]
@@ -95,7 +45,7 @@ mod screens {
         let Some(mut rig) = Rig::new((240.0, 260.0), 1.0, |s| s.view = fresh) else {
             return;
         };
-        soak(400, |round| {
+        assert_no_leak(400, SLACK, |round| {
             rig.stepper.update(|state, _| {
                 state.round = round;
                 state.out = false;
@@ -116,7 +66,7 @@ mod screens {
         let Some(mut rig) = Rig::new((240.0, 260.0), 1.0, |s| s.view = fresh) else {
             return;
         };
-        soak(60, |_| {
+        assert_no_leak(60, SLACK, |_| {
             rig.pass.borrow_mut().release_gpu();
             assert_eq!(rig.pass.borrow().texture_bytes(), 0);
             rig.frames(2);

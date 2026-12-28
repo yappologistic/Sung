@@ -1,17 +1,17 @@
 //! The sleep of the computer and its battery, over a bus with an invented system and portal.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use sung_model::{Command, DeskChoice, Setting, Snapshot};
+use sung_model::{Command, DeskChoice};
 use sung_testkit::{State, snapshot};
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, OwnedFd, OwnedObjectPath, OwnedVariant, Variant, block_on};
 
-use crate::mpris::{Bus, WAIT};
+use crate::mpris::Bus;
+use crate::player::{WAIT, with_choice};
 
 /// What the system was asked, and the other ends of what it gave out.
 struct Login(Mutex<Sender<(String, std::io::PipeReader)>>);
@@ -71,12 +71,6 @@ impl Battery {
     }
 }
 
-fn with(now: &Snapshot, choice: DeskChoice) -> Snapshot {
-    let mut now = now.clone();
-    Arc::make_mut(&mut now.settings).apply(Setting::Desk(choice));
-    now
-}
-
 fn nothing<T>(from: &Receiver<T>) -> bool {
     from.recv_timeout(Duration::from_millis(200)).is_err()
 }
@@ -106,9 +100,9 @@ fn the_computer_stays_awake_only_while_music_plays() {
     let (plays, paused) = (snapshot(State::Playing), snapshot(State::Paused));
     board.put(&plays);
     assert!(nothing(&asked), "nobody wished for it");
-    board.put(&with(&paused, DeskChoice::Awake(true)));
+    board.put(&with_choice(&paused, DeskChoice::Awake(true)));
     assert!(nothing(&asked), "nothing plays");
-    let on = with(&plays, DeskChoice::Awake(true));
+    let on = with_choice(&plays, DeskChoice::Awake(true));
     for _ in 0..2 {
         board.put(&on);
         let (what, mut lock) = asked.recv_timeout(WAIT).unwrap();
@@ -116,9 +110,9 @@ fn the_computer_stays_awake_only_while_music_plays() {
         // Sleep, and not the screen.
         assert_eq!(flags.recv_timeout(WAIT).unwrap(), 4);
         // Another change is no other wish.
-        board.put(&with(&on, DeskChoice::AskClosing(true)));
+        board.put(&with_choice(&on, DeskChoice::AskClosing(true)));
         assert!(nothing(&asked) && nothing(&closed));
-        board.put(&with(&paused, DeskChoice::Awake(true)));
+        board.put(&with_choice(&paused, DeskChoice::Awake(true)));
         closed.recv_timeout(WAIT).unwrap();
         // The other end reads to its end once ours is closed, and waits for ever otherwise.
         let (done, ended) = channel();
@@ -147,8 +141,8 @@ fn a_late_answer_does_not_keep_the_computer_awake() {
     )
     .unwrap();
     let (mpris, board, _) = bus.serve();
-    let on = with(&snapshot(State::Playing), DeskChoice::Awake(true));
-    let off = with(&snapshot(State::Paused), DeskChoice::Awake(true));
+    let on = with_choice(&snapshot(State::Playing), DeskChoice::Awake(true));
+    let off = with_choice(&snapshot(State::Paused), DeskChoice::Awake(true));
     board.put(&on);
     asked.recv_timeout(WAIT).unwrap();
     // As long as any other question may take, and more.
@@ -210,7 +204,7 @@ fn the_battery_is_told_while_somebody_wants_to_know() {
     let now = snapshot(State::Playing);
     board.put(&now);
     assert!(nothing(&commands), "nobody asked");
-    board.put(&with(&now, DeskChoice::SavePower(true)));
+    board.put(&with_choice(&now, DeskChoice::SavePower(true)));
     let told = || commands.recv_timeout(WAIT).unwrap();
     assert_eq!(told(), Command::OnBattery(true));
     turn(false);
@@ -224,7 +218,7 @@ fn the_battery_is_told_while_somebody_wants_to_know() {
     let said = system.emit_signal(None::<&str>, PATH, interface, "PropertiesChanged", &body);
     block_on(said).unwrap();
     assert!(nothing(&commands));
-    board.put(&with(&now, DeskChoice::SavePower(false)));
+    board.put(&with_choice(&now, DeskChoice::SavePower(false)));
     assert!(nothing(&commands));
     turn(false);
     assert!(nothing(&commands), "nobody listens any more");
@@ -236,8 +230,8 @@ fn the_battery_is_told_while_somebody_wants_to_know() {
 fn where_nobody_answers_the_controls_go_on() {
     let bus = Bus::start();
     let (mpris, board, commands) = bus.serve();
-    let now = with(&snapshot(State::Playing), DeskChoice::Awake(true));
-    board.put(&with(&now, DeskChoice::SavePower(true)));
+    let now = with_choice(&snapshot(State::Playing), DeskChoice::Awake(true));
+    board.put(&with_choice(&now, DeskChoice::SavePower(true)));
     assert_eq!(
         commands.recv_timeout(WAIT).unwrap(),
         Command::OnBattery(false)
