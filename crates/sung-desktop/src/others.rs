@@ -10,7 +10,9 @@ mod toast;
 use std::io;
 
 pub use presence::{Presence, Sign};
-pub use remote::{follow, pass_on, status};
+#[cfg(target_os = "macos")]
+pub use remote::show;
+pub use remote::{follow, pass_on, quit, status};
 
 use crate::identity::Identity;
 

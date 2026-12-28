@@ -2270,9 +2270,12 @@ dependencies = [
 name = "sung-desktop"
 version = "1.0.1"
 dependencies = [
+ "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "parking_lot",
  "rune-notify",
+ "rustix",
  "serde",
  "serde_json",
  "sung-model",

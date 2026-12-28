@@ -56,8 +56,7 @@ impl Presence {
     /// Joins the session bus, or the bus at `address`.
     ///
     /// What is written on `board` is told from now on, and what was written last before. `send`
-    /// gets what the shell asks for and `wish` what the sign in the tray asks of the window, on a
-    /// thread of the bus. `art` finds the file of a cover and may block. Fails when there is no bus
+    /// gets what the shell asks for and `wish` what is asked of the window, on a thread of the bus. `art` finds the file of a cover and may block. Fails when there is no bus
     /// or the name is taken.
     pub fn start(
         identity: Identity,
@@ -73,9 +72,11 @@ impl Presence {
             view: Arc::clone(&view),
             send: Arc::clone(&send),
         };
+        let wish: Arc<dyn Fn(Wish) + Send + Sync> = Arc::new(wish);
         let remote = Remote {
             view: Arc::clone(&view),
             send: Arc::clone(&send),
+            wish: Arc::clone(&wish),
             followed: AtomicBool::new(false),
         };
         let (connection, player, remote) = block_on(async {
@@ -99,7 +100,7 @@ impl Presence {
             player,
             remote,
             send,
-            wish: Arc::new(wish),
+            wish,
             tray: None,
             awake: Awake::default(),
             battery: None,

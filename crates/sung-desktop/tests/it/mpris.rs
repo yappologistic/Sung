@@ -63,9 +63,14 @@ impl Bus {
 
     /// The same with what is asked of the window.
     pub(crate) fn serve_window(&self) -> Served {
+        Self::serve_at(&self.address)
+    }
+
+    /// The same in a process that did not start the bus.
+    pub(crate) fn serve_at(address: &str) -> Served {
         let board = Board::default();
         let ((send, commands), (wish, wishes)) = (inbox(), inbox());
-        let (place, cover) = (Some(&*self.address), |_: &_| Some(COVER.into()));
+        let (place, cover) = (Some(address), |_: &_| Some(COVER.into()));
         let presence = Presence::start(WHO, place, board.clone(), send, wish, cover);
         (presence.unwrap(), board, commands, wishes)
     }

@@ -49,6 +49,8 @@ mod mini;
 mod motion;
 mod nav;
 mod notice;
+#[cfg(not(target_os = "linux"))]
+mod outside;
 mod packaging;
 mod panes;
 mod playlists;

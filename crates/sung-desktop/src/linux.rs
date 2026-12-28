@@ -10,5 +10,5 @@ mod tray;
 
 pub use mpris::Presence;
 pub use notices::tell;
-pub use remote::{follow, pass_on, status};
+pub use remote::{follow, pass_on, quit, status};
 pub use zbus::Error;

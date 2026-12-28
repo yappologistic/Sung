@@ -15,10 +15,24 @@ const IDENTITY: Identity = Identity {
     desktop_entry: crate::window::ID,
 };
 
+/// Has the player that runs there show its window. Returns whether there is one and it did.
+#[cfg(target_os = "macos")]
+pub fn show(bus: Option<&str>) -> bool {
+    sung_desktop::show(IDENTITY, bus)
+}
+
+/// How long a player may take to end. It has a library to close.
+const ENDS: Duration = Duration::from_secs(10);
+
 /// Has the player that is on the session bus, or on the one at `bus`, do it. Returns whether there
 /// is one and it did.
 pub fn pass_on(order: &Order, bus: Option<&str>) -> bool {
     sung_desktop::pass_on(IDENTITY, bus, order)
+}
+
+/// Has the player end that runs there, and waits until it has. Without one there is nothing to do.
+pub fn quit(bus: Option<&str>) -> std::io::Result<()> {
+    sung_desktop::quit(IDENTITY, bus, ENDS)
 }
 
 /// One line of JSON about what plays, for whoever asks from outside.

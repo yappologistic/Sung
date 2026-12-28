@@ -95,6 +95,11 @@ Get-CimInstance Win32_SoundDevice | Format-List Name, Status | Out-String | Add-
 $film = Start-Process ffmpeg -PassThru -WindowStyle Hidden -ArgumentList `
   "-loglevel error -f gdigrab -framerate 15 -t 100 -i desktop -c:v libx264 -pix_fmt yuv420p -vf crop=trunc(iw/2)*2:trunc(ih/2)*2 `"$Out\film.mp4`""
 
+# As typed into a terminal. It goes with the player that begins next, and the music does not.
+$terminal = Start-Process cmd -PassThru -ArgumentList "/k `"$Program`" --version & `"$Program`" --status & `"$Program`" --next"
+See 00-terminal 4
+& taskkill /PID $terminal.Id /T /F | Out-Null
+
 Start-Process $Program -RedirectStandardError "$Out\stderr.txt"
 See 01-first-start 6
 Press 'Add'

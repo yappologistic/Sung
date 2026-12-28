@@ -62,6 +62,7 @@ fn main() -> std::process::ExitCode {
         }
         Ok(Launch::Status) => return say(&format!("{}\n", sung_app::status(there))),
         Ok(Launch::Follow) => return follow(there),
+        Ok(Launch::Quit) => return quit(there),
         Ok(launch) => launch,
         Err(why) => return fail(&why),
     };
@@ -100,6 +101,11 @@ fn main() -> std::process::ExitCode {
     if !rune::single_instance(&instance(&paths)) {
         return std::process::ExitCode::SUCCESS;
     }
+    // The Dock and Finder see to that themselves, but not a terminal.
+    #[cfg(target_os = "macos")]
+    if sung_app::show(there) {
+        return std::process::ExitCode::SUCCESS;
+    }
     // Before the first window and the first song: the system shows both under this name. Without
     // it they have the name of the file.
     #[cfg(windows)]
@@ -126,6 +132,9 @@ fn main() -> std::process::ExitCode {
         Err(error) => return stop(&reason(&error, &library)),
     };
     let _ = ENGINE.set(engine.clone());
+    // Nothing is said there from here on, and closing it is not to end the music.
+    #[cfg(windows)]
+    sung_native::console::leave();
     if let Some(command) = &first {
         engine.send(command.clone());
     }
@@ -219,6 +228,14 @@ fn follow(there: Option<&str>) -> std::process::ExitCode {
     match sung_app::follow(there, &mut std::io::stdout()) {
         Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => fail(&error.to_string()),
         _ => std::process::ExitCode::SUCCESS,
+    }
+}
+
+/// Ends the player that runs, for whoever is about to replace the program or its files.
+fn quit(there: Option<&str>) -> std::process::ExitCode {
+    match sung_app::quit(there) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => fail(&format!("Sung did not end: {error}.")),
     }
 }
 

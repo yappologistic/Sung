@@ -19,9 +19,9 @@ use windows::Win32::System::IO::{
     CancelIoEx, GetOverlappedResult, GetOverlappedResultEx, OVERLAPPED,
 };
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
-    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, PeekNamedPipe,
-    WaitNamedPipeW,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
+    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+    PIPE_WAIT, PeekNamedPipe, WaitNamedPipeW,
 };
 use windows::Win32::System::Threading::{
     CreateEventW, INFINITE, ResetEvent, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
@@ -29,6 +29,7 @@ use windows::Win32::System::Threading::{
 use windows::core::{HSTRING, PCWSTR};
 
 use super::person::{self, Only};
+use super::process::Process;
 use crate::line::Line;
 
 /// What the system keeps for a side that does not read yet. The longest line about a song fits many
@@ -159,6 +160,14 @@ impl Stream {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: the handle is open, and what is not given may be left out.
         unsafe { PeekNamedPipe(handle(&self.pipe), None, 0, None, None, None) }.is_ok()
+    }
+
+    pub(crate) fn answerer(&self) -> io::Result<Process> {
+        let mut number = 0;
+        #[expect(unsafe_code, reason = "a call of the system")]
+        // SAFETY: the handle is open, and `number` outlives the call.
+        unsafe { GetNamedPipeServerProcessId(handle(&self.pipe), &raw mut number) }?;
+        Process::open(number)
     }
 
     fn state(&self) -> OVERLAPPED {

@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::io::{self, ErrorKind, Read as _, Write as _};
+use std::os::fd::AsRawFd as _;
 use std::os::unix::ffi::OsStringExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 use super::notice::{self, Notice};
+use super::process::Process;
 use crate::line::Line;
 
 /// The file of a door. Its folder is one that the system makes for each person and lets nobody else
@@ -88,6 +90,26 @@ impl Stream {
         let _ = wait(&mut fds, Some(Instant::now()));
         let [fd] = fds;
         !fd.revents().contains(PollFlags::HUP)
+    }
+
+    pub(crate) fn answerer(&self) -> io::Result<Process> {
+        let mut number: libc::pid_t = 0;
+        let mut size = libc::socklen_t::try_from(size_of_val(&number)).map_err(io::Error::other)?;
+        #[expect(unsafe_code, reason = "a call of the system")]
+        // SAFETY: the socket is open, and the system writes no more than `size` bytes to `number`.
+        let known = unsafe {
+            libc::getsockopt(
+                self.0.as_raw_fd(),
+                libc::SOL_LOCAL,
+                libc::LOCAL_PEERPID,
+                (&raw mut number).cast(),
+                &raw mut size,
+            )
+        };
+        if known != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Process::open(number)
     }
 
     fn patiently(
