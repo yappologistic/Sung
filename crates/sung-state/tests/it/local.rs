@@ -389,13 +389,15 @@ fn every_kind_of_file_is_found_and_heard() {
     let now =
         rig.until(|now| now.sources.files.songs == kinds.len() && listed(now).len() == kinds.len());
     for song in listed(&now) {
-        let length = song.duration.unwrap().as_secs_f32();
-        assert!((1.9..2.3).contains(&length), "{length} s of {}", song.title);
+        let is_right = |time: Duration| (1_800..2_300).contains(&time.as_millis());
+        let length = song.duration.unwrap();
+        assert!(is_right(length), "{length:?} of {}", song.title);
         rig.listener.clear();
         rig.play_tracks(vec![Arc::clone(&song)]);
         rig.until_playing(&song.id.0);
         rig.until(|now| now.player.status != Status::Playing);
-        let heard = rig.listener.sound().len() as f32 / 48_000.0;
-        assert!((1.8..2.3).contains(&heard), "{heard} s of {}", song.title);
+        let samples = u64::try_from(rig.listener.sound().len()).unwrap();
+        let heard = Duration::from_millis(samples / 48);
+        assert!(is_right(heard), "{heard:?} of {}", song.title);
     }
 }

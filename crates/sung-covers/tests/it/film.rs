@@ -32,7 +32,7 @@ fn read(path: &Path) -> Result<Film, Unusable> {
 fn reads_moving_webp() -> bool {
     let all = sung_process::Program::new("ffmpeg")
         .args(["-v", "error", "-demuxers"])
-        .finish(1 << 16, &sung_process::Stop::new())
+        .finish(1 << 16, &Stop::new())
         .unwrap();
     String::from_utf8(all.output)
         .unwrap()
