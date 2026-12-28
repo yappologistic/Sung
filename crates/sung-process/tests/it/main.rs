@@ -13,7 +13,7 @@ use std::io::{Read as _, Write as _};
 use std::time::{Duration, Instant};
 
 use sung_process::{Error, Program, Running, Stop};
-use sung_testkit::{alone, family, runs, stop};
+use sung_testkit::{alone, children, family, runs, stop};
 
 const SOON: Duration = Duration::from_secs(5);
 
@@ -148,6 +148,23 @@ fn a_program_that_stands_still_can_be_ended() {
     drop(running);
     assert!(programs.into_iter().all(gone));
     assert!(begin.elapsed() < Duration::from_secs(1));
+}
+
+/// Dropping it waits for that, so that nothing of ours is left when Sung has ended.
+#[test]
+fn nothing_runs_any_more_once_it_is_dropped() {
+    if !alone() {
+        return;
+    }
+    for _ in 0..50 {
+        let two = [(); 2].map(|()| Program::new("sleep").args(["100"]).spawn().unwrap());
+        let me = std::process::id();
+        for program in children(me, None).unwrap() {
+            stop(program).unwrap();
+        }
+        drop(two);
+        assert_eq!(children(me, None).unwrap(), Vec::<u32>::new());
+    }
 }
 
 /// On Windows none can.

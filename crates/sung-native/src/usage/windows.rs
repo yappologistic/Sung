@@ -57,24 +57,29 @@ pub fn files(process: u32) -> io::Result<usize> {
 
 /// The programs it started that still run, by number and name without the ending.
 pub fn children(process: u32) -> io::Result<Vec<(u32, String)>> {
-    let mut children = list::children(process)?;
-    children.retain(|(child, _)| !has_ended(*child));
+    let mut children = Vec::new();
+    for (child, name) in list::children(process)? {
+        if !has_ended(child)? {
+            children.push((child, name));
+        }
+    }
     Ok(children)
 }
 
 /// Whether it has ended, which it may have and still be on the list for a moment.
-fn has_ended(process: u32) -> bool {
+fn has_ended(process: u32) -> Result<bool> {
     #[expect(unsafe_code, reason = "a call of the system without pointers")]
     // SAFETY: it has no conditions.
     let process = match unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, process) } {
         Ok(process) => own(process),
         // What the system says of a number that no process has any more.
-        Err(error) => return error.code() == ERROR_INVALID_PARAMETER.to_hresult(),
+        Err(error) if error.code() == ERROR_INVALID_PARAMETER.to_hresult() => return Ok(true),
+        Err(error) => return Err(error),
     };
     #[expect(unsafe_code, reason = "a call of the system without pointers")]
     // SAFETY: the handle is open.
     let state = unsafe { WaitForSingleObject(raw(&process), 0) };
-    state == WAIT_OBJECT_0
+    Ok(state == WAIT_OBJECT_0)
 }
 
 /// Its memory in bytes, as the Task Manager shows it as committed: also what was swapped out, and
