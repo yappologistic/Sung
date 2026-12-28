@@ -1,13 +1,8 @@
 //! They share a job.
 
-use std::os::windows::process::CommandExt as _;
 use std::process::{Child, Command};
 
 use sung_native::job::Job;
-
-/// No black window opens for a program that writes on a terminal.
-/// <https://learn.microsoft.com/windows/win32/procthread/process-creation-flags>
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub(crate) struct Group {
     child: Child,
@@ -16,16 +11,8 @@ pub(crate) struct Group {
 
 impl Group {
     pub(crate) fn start(command: &mut Command) -> std::io::Result<Self> {
-        let mut child = command.creation_flags(CREATE_NO_WINDOW).spawn()?;
-        match Job::around(&child) {
-            Ok(job) => Ok(Self { child, job }),
-            Err(error) => {
-                // It would outlive whoever started it.
-                let _ = child.kill();
-                let _ = child.wait();
-                Err(error)
-            }
-        }
+        let (child, job) = Job::start(command)?;
+        Ok(Self { child, job })
     }
 
     pub(crate) fn child(&mut self) -> &mut Child {

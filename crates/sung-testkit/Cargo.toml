@@ -11,5 +11,8 @@ publish.workspace = true
 parking_lot.workspace = true
 sung-model.workspace = true
 
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+sung-native.workspace = true
+
 [lints]
 workspace = true

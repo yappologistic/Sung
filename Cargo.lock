@@ -2217,7 +2217,9 @@ dependencies = [
  "pipewire",
  "rtrb",
  "serde_json",
+ "sung-native",
  "sung-process",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
 ]
@@ -2291,6 +2293,7 @@ dependencies = [
  "sha2",
  "sung-audio",
  "sung-model",
+ "sung-native",
  "sung-process",
  "tempfile",
 ]
@@ -2323,12 +2326,16 @@ dependencies = [
  "libc",
  "objc2",
  "objc2-app-kit",
+ "objc2-audio-toolbox",
+ "objc2-core-audio",
+ "objc2-core-audio-types",
  "objc2-core-foundation",
  "objc2-foundation",
  "objc2-media-player",
  "parking_lot",
  "rustix",
  "windows",
+ "windows-core",
 ]
 
 [[package]]
@@ -2349,6 +2356,7 @@ dependencies = [
  "parking_lot",
  "rustix",
  "sung-native",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
 ]
@@ -2414,6 +2422,7 @@ version = "1.0.1"
 dependencies = [
  "parking_lot",
  "sung-model",
+ "sung-native",
 ]
 
 [[package]]

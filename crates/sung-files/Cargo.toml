@@ -8,7 +8,6 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-dunce.workspace = true
 parking_lot.workspace = true
 sha2.workspace = true
 sung-audio.workspace = true
@@ -20,6 +19,10 @@ rustix.workspace = true
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 rune-fs-watch.workspace = true
+sung-native.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+dunce.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
