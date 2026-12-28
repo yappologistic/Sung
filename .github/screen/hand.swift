@@ -57,7 +57,8 @@ case "tree":
 case "press":
   for _ in 0..<40 {
     let found = walk(top) { it, _ in
-      guard names(it).contains(what) else { return false }
+      // A row says more after its title.
+      guard names(it).contains(where: { $0 == what || $0.hasPrefix(what + ", ") }) else { return false }
       var place = CGPoint.zero
       var size = CGSize.zero
       guard let at = read(it, kAXPositionAttribute as String),

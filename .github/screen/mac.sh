@@ -37,6 +37,7 @@ sleep 1
 "$work/hand" tree >"$out/tree.txt"
 
 hand press "Add music folders"
+hand press "Add folder"
 sleep 2
 hand key cmd+shift+g
 sleep 1
@@ -46,6 +47,8 @@ hand key enter
 sleep 1
 hand key enter
 see 03-folder-added 4
+hand press Done
+sleep 1
 hand press Next
 see 04-looks
 hand press Next
@@ -54,6 +57,8 @@ sleep 1
 see 05-home 3
 hand key cmd+3
 see 06-library
+hand press Songs
+sleep 1
 hand press "First Light"
 expect "a song plays" '"First Light"'
 see 07-plays 3

@@ -71,9 +71,17 @@ function Click($one, $down = 2, $up = 4) {
 function Press($name) {
   $named = New-Object System.Windows.Automation.PropertyCondition(
     [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  # A row says more after its title.
+  $rows = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::ListItem)
   foreach ($try in 1..40) {
     foreach ($window in Windows-Of-Sung) {
       $one = $window.FindFirst('Descendants', $named)
+      if (-not $one) {
+        $one = $window.FindAll('Descendants', $rows) |
+          Where-Object { $_.Current.Name.StartsWith("$name, ") } | Select-Object -First 1
+      }
       if ($one -and -not $one.Current.BoundingRectangle.IsEmpty) {
         Click $one
         return
@@ -126,6 +134,7 @@ See 00-terminal 4
 Start-Process $Program -RedirectStandardError "$Out\stderr.txt"
 See 01-first-start 6
 Press 'Add music folders'
+Press 'Add folder'
 Start-Sleep 3
 Keys ($Songs -replace '([+^%~(){}\[\]])', '{$1}')
 See 02-folder-dialog
@@ -133,6 +142,8 @@ Keys '{ENTER}'
 Start-Sleep 1
 # The first one only goes into the folder on some versions.
 See 03-folder-added 3
+Press 'Done'
+Start-Sleep 1
 Press 'Next'
 See 04-looks
 Press 'Next'
@@ -141,6 +152,8 @@ Press 'Done'
 See 05-home 3
 Keys '^3'
 See 06-library
+Press 'Songs'
+Start-Sleep 1
 Press 'First Light'
 Expect 'a song plays' '"First Light"'
 See 07-plays 3
