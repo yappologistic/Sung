@@ -120,6 +120,18 @@ jobs:
       - run: cargo clippy --locked $ONLY --all-targets --keep-going -- -D warnings
       - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass
         if: ${{ !cancelled() }}
+      # Real outputs, into a device that gives back what it is given.
+      - name: Virtual sound card
+        if: ${{ !cancelled() && (contains(env.ONLY, 'workspace') || contains(env.ONLY, 'sung-audio')) }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            choco install --no-progress -y vb-cable
+            net start audiosrv || true
+          else
+            brew install --quiet --cask blackhole-2ch
+            sudo killall coreaudiod
+          fi
+          cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device::
 
   screen:
     if: ${{ inputs.screen }}
