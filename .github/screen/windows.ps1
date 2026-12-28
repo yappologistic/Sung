@@ -117,6 +117,11 @@ function Expect($what, $words) {
 function Weigh($name) {
   Get-Process Sung | Select-Object Id, WorkingSet64, PrivateMemorySize64, CPU, HandleCount |
     Format-List | Out-String | Tee-Object "$Out\$name.txt"
+  # There is no graphics card here, and Sung draws by itself then. What Windows has for that would
+  # be slower, and ends a program now and then.
+  $parts = @((Get-Process Sung).Modules.ModuleName)
+  Write-Host "draws with: $($parts -match '^(d3d|dxgi|dcomp|vulkan)')"
+  if ($parts -contains 'd3d10warp.dll') { Fail 'it does not draw by itself' }
 }
 
 & 'C:\Program Files\Git\bin\bash.exe' "$PSScriptRoot/songs.sh" ($Songs -replace '\\', '/')
@@ -214,6 +219,7 @@ if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not quit' }
 Start-Process $Program
 See 15-again 5
 Expect 'the queue is kept' '"Headlights"'
+Weigh again
 Keys '^{ESC}'
 Start-Sleep 2
 Keys 'Sung'

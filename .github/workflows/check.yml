@@ -124,6 +124,18 @@ jobs:
           tool: nextest
       - run: cargo clippy --locked $ONLY --all-targets --keep-going -- -D warnings
         if: ${{ env.IS_FIRST == 'true' }}
+      # What Windows itself draws with where there is no graphics card reads wrong memory in one of a
+      # hundred programs, and a newer one does not. Sung never uses either; the tests of the glass do.
+      - name: A newer Direct3D WARP beside the tests
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: |
+          cargo nextest run --locked $ONLY --no-run
+          curl -fsSL --retry 5 -o target/warp.zip \
+            https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.23/microsoft.direct3d.warp.1.0.23.nupkg
+          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  target/warp.zip" | sha256sum -c
+          unzip -jo target/warp.zip build/native/bin/x64/d3d10warp.dll -d target
+          find target/debug -name '*.exe' ! -name 'build*script*' -printf '%h\n' | sort -u |
+            while read -r folder; do cp -lf target/d3d10warp.dll "$folder/"; done
       - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}
         if: ${{ !cancelled() }}
       # What the shaders of the glass are on Windows, if a test found that they have changed.
