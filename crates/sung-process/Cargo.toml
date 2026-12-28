@@ -14,6 +14,9 @@ thiserror.workspace = true
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix = { workspace = true, features = ["net"] }
+
 [target.'cfg(windows)'.dependencies]
 sung-native.workspace = true
 
