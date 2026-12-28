@@ -40,3 +40,21 @@ pub fn mapped(font: &Path) -> io::Result<&'static [u8]> {
     // writes to a disk that is only for reading.
     Ok(unsafe { std::slice::from_raw_parts(begin.cast(), length) })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_font_of_the_system_is_there_as_it_is_in_its_file() {
+        let path = Path::new("/System/Library/Fonts/SFNS.ttf");
+        assert_eq!(mapped(path).unwrap(), std::fs::read(path).unwrap());
+    }
+
+    /// The program would crash if somebody made it shorter.
+    #[test]
+    fn a_file_that_can_change_is_not_taken() {
+        let error = mapped(&std::env::current_exe().unwrap()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+    }
+}

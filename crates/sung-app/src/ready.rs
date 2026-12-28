@@ -15,6 +15,8 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
+use rune::text::add_static_font;
 use rune::text::{TextSystem, measure, with_fonts};
 use rune::{El, Tx, WakeKey, el, text};
 use sung_assets::{FONT, FONT_FAMILY};
@@ -76,6 +78,11 @@ const COMMON: usize = 9;
 /// The longest the window waits, for a system whose fonts are on a slow disk.
 const PATIENCE: Duration = Duration::from_millis(600);
 
+/// Where macOS 15 and later have their Chinese font, 61 MB large.
+#[cfg(target_os = "macos")]
+const CHINESE: &str = "/System/Library/PrivateFrameworks/FontServices.framework/Resources/\
+                       Reserved/PingFangUI.ttc";
+
 /// How long to wait for word from the toolkit before asking it once more.
 const ASK_AGAIN: Duration = Duration::from_millis(20);
 
@@ -101,6 +108,13 @@ impl Scripts {
                         measure(word, &[], type_scale::BODY_MEDIUM, None);
                     }
                 };
+                #[cfg(target_os = "macos")]
+                {
+                    // A font the app brings along goes before those of the system. Japanese and
+                    // Korean words have theirs already when it comes.
+                    look_up(first.get(1..).unwrap_or_default());
+                    bring_chinese();
+                }
                 look_up(first);
                 // A window also asks which font has the faces, and that is found out when it
                 // asks, not when a word is measured.
@@ -117,6 +131,18 @@ impl Scripts {
     /// Waits until the common ones are there. To be called right before the window opens.
     pub fn wait(self) {
         let _ = self.0.recv_timeout(PATIENCE);
+    }
+}
+
+/// Gives the toolkit the Chinese font of the system without reading it.
+///
+/// The toolkit leaves a font in its file if that is in one of the folders for fonts, and copies all
+/// others into memory. This one is in another folder. Where it is not there, as before macOS 15,
+/// the toolkit finds what the system has instead.
+#[cfg(target_os = "macos")]
+fn bring_chinese() {
+    if let Ok(font) = sung_native::fonts::mapped(std::path::Path::new(CHINESE)) {
+        add_static_font(font);
     }
 }
 
@@ -210,13 +236,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use rune::text::{TextLayout, resolved_family_of};
+    use sung_testkit::Usage;
 
     use super::*;
 
-    /// Whether `text` has letters for `word`, and not the boxes of the app's own font.
-    fn has(mut text: TextSystem, word: &str) -> bool {
+    /// The font that `text` sets `word` in.
+    fn family(mut text: TextSystem, word: &str) -> Option<String> {
         let set = text.layout_live(word, type_scale::BODY_MEDIUM, 1.0);
-        resolved_family_of(&TextLayout::Single(set)).is_some_and(|family| family != FONT_FAMILY)
+        resolved_family_of(&TextLayout::Single(set))
+    }
+
+    /// Whether `text` has letters for `word`, and not the boxes of the app's own font.
+    fn has(text: TextSystem, word: &str) -> bool {
+        family(text, word).is_some_and(|family| family != FONT_FAMILY)
     }
 
     /// The letters of a window do not wait for a font: what is not known when they are set comes
@@ -244,93 +276,34 @@ mod tests {
         assert!(took < Duration::from_secs(30), "it waited {took:?}");
     }
 
+    /// Every start looks them up, whatever is in the library. The largest are 60 and 190 MB.
+    #[test]
+    fn the_fonts_of_other_scripts_stay_in_their_files() {
+        // Memory belongs to the process.
+        if !sung_testkit::alone() {
+            return;
+        }
+        let before = Usage::now().memory;
+        let looking = Scripts::look_up_within(Duration::from_secs(60));
+        looking.0.recv().expect("the thread runs");
+        let more = Usage::now().memory.saturating_sub(before);
+        assert!(more < 24 * 1024, "{more} kB more");
+    }
+
+    /// The Chinese font has Japanese letters, too, and they are not the ones a Mac shows.
     #[cfg(target_os = "macos")]
-    mod facts {
-        use std::fmt::Write as _;
-        use std::path::Path;
-        use std::process::Command;
-
-        use super::*;
-        use sung_testkit::Usage;
-
-        const PINGFANG: &str = "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc";
-
-        fn family(mut text: TextSystem, word: &str) -> Option<String> {
-            let set = text.layout_live(word, type_scale::BODY_MEDIUM, 1.0);
-            resolved_family_of(&TextLayout::Single(set))
-        }
-
-        fn memory() -> usize {
-            Usage::now().memory
-        }
-
-        #[test]
-        fn facts_files() {
-            let mut code = String::from(
-                "import CoreText\nimport Foundation\nlet ui = CTFontCreateUIFontForLanguage(.system, 14, nil)!\nfor w in [",
-            );
-            for word in SCRIPTS {
-                write!(code, "\"{word}\",").unwrap();
-            }
-            code.push_str(
-                "] {\n for c in Set(w.map { String($0) }) {\n let f = CTFontCreateForStringWithLanguage(ui, c as CFString, CFRange(location: 0, length: c.utf16.count), nil)\n let u = CTFontCopyAttribute(f, kCTFontURLAttribute) as? URL\n let n = u.flatten { try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int }\n print(\"FACT\", c, CTFontCopyFamilyName(f), u?.path ?? \"-\", n ?? 0)\n }\n}\n",
-            );
-            let code = code.replace("u.flatten {", "u.flatMap {");
-            let folder = tempfile::tempdir().unwrap();
-            let file = folder.path().join("fonts.swift");
-            std::fs::write(&file, code).unwrap();
-            let said = Command::new("swift").arg(&file).output().unwrap();
-            println!("{}", String::from_utf8_lossy(&said.stdout));
-            println!("{}", String::from_utf8_lossy(&said.stderr));
-            let found = Command::new("find")
-                .args(["/System/Library", "-iname", "*pingfang*", "-size", "+100k"])
-                .output()
-                .unwrap();
-            println!("FOUND {}", String::from_utf8_lossy(&found.stdout));
-        }
-
-        #[test]
-        fn facts_memory_each() {
-            let _fonts = with_fonts(&[FONT], (FONT_FAMILY, "ui-monospace"));
-            measure("abc", &[], type_scale::BODY_MEDIUM, None);
-            println!("FACT begin {} kB", memory());
-            for word in SCRIPTS {
-                let before = memory();
-                let begun = Instant::now();
-                measure(word, &[], type_scale::BODY_MEDIUM, None);
-                let took = begun.elapsed();
-                let now = memory();
-                println!(
-                    "FACT {word} {} kB more, {now} kB, {took:?}",
-                    now - before.min(now)
-                );
-            }
-            for word in SCRIPTS {
-                println!("FACT {word} in {:?}", family(like_window(|| {}), word));
-            }
-        }
-
-        #[test]
-        fn facts_mapped() {
-            let _fonts = with_fonts(&[FONT], (FONT_FAMILY, "ui-monospace"));
-            measure("abc", &[], type_scale::BODY_MEDIUM, None);
-            let before = memory();
-            for word in &SCRIPTS[1..COMMON] {
-                measure(word, &[], type_scale::BODY_MEDIUM, None);
-            }
-            println!("FACT others {before} to {} kB", memory());
-            let begun = Instant::now();
-            let bytes = sung_native::fonts::mapped(Path::new(PINGFANG)).unwrap();
-            println!("FACT mapped {} bytes", bytes.len());
-            let names = text::add_static_font(bytes);
-            println!("FACT added {names:?} {:?} {} kB", begun.elapsed(), memory());
-            for word in SCRIPTS {
-                let mut window = like_window(|| {});
-                window.measure(word, type_scale::BODY_MEDIUM, 1.0);
-                let waits = window.async_fallbacks_unresolved();
-                println!("FACT {word} waits {waits} in {:?}", family(window, word));
-            }
-            println!("FACT end {} kB", memory());
+    #[test]
+    fn a_mac_sets_each_language_in_the_font_it_has_for_it() {
+        let looking = Scripts::look_up_within(Duration::from_secs(60));
+        looking.0.recv().expect("the thread runs");
+        let [chinese, japanese, korean, ..] = SCRIPTS;
+        for (word, font) in [
+            (chinese, "PingFang"),
+            (japanese, "Hiragino"),
+            (korean, "Gothic Neo"),
+        ] {
+            let family = family(like_window(|| {}), word).unwrap_or_default();
+            assert!(family.contains(font), "{word} in {family}");
         }
     }
 }
