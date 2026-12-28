@@ -1,9 +1,10 @@
 //! What Windows itself says about the player, asked as its quick settings do.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use sung_desktop::{Board, Presence};
+use sung_desktop::{Board, Identity, Presence};
 use sung_model::{Command, Repeat, Setting};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
@@ -11,9 +12,10 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Playback,
 };
 use windows::Media::MediaPlaybackAutoRepeatMode;
+use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 
 use crate::others::{at, nobody};
-use crate::player::{WAIT, WHO, inbox};
+use crate::player::{WAIT, WHO, inbox, on_row};
 
 /// One red dot.
 const PICTURE: &[u8] = &[
@@ -49,12 +51,12 @@ fn is(session: &Session, wanted: Playback) -> windows::core::Result<Option<()>> 
     Ok((session.GetPlaybackInfo()?.PlaybackStatus()? == wanted).then_some(()))
 }
 
-fn serve(cover: &Path) -> (Presence, Board, std::sync::mpsc::Receiver<Command>) {
+fn serve(who: Identity, cover: &Path) -> (Presence, Board, std::sync::mpsc::Receiver<Command>) {
     let (board, cover) = (Board::default(), cover.to_owned());
     let (send, commands) = inbox();
     let place = crate::Place::start();
     let presence = Presence::start(
-        WHO,
+        who,
         Some(&place.address),
         board.clone(),
         send,
@@ -71,7 +73,7 @@ fn windows_shows_the_song_and_what_is_pressed_there_arrives() {
     let folder = tempfile::tempdir().unwrap();
     let cover = folder.path().join("a cover");
     std::fs::write(&cover, PICTURE).unwrap();
-    let (presence, board, commands) = serve(&cover);
+    let (presence, board, commands) = serve(WHO, &cover);
     let title_now = format!("Sung test {}", std::process::id());
     let playing = at(true, &title_now);
     board.put(&playing);
@@ -134,6 +136,44 @@ fn windows_shows_the_song_and_what_is_pressed_there_arrives() {
     until("it has gone", || Ok(find()?.is_none().then_some(())));
 }
 
+#[test]
+fn a_song_that_begins_is_announced() {
+    // Nobody else says anything in this name.
+    let who = Identity {
+        desktop_entry: "io.github.yappologistic.sung-test-notices",
+        ..WHO
+    };
+    sung_native::identity::take(who.desktop_entry, who.name).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let cover = folder.path().join("a cover");
+    std::fs::write(&cover, PICTURE).unwrap();
+    let (presence, board, _commands) = serve(who, &cover);
+    let mut wanted = at(true, "");
+    Arc::make_mut(&mut wanted.settings).notifications = true;
+    let history = ToastNotificationManager::History().unwrap();
+    let said = || -> windows::core::Result<Vec<String>> {
+        let kept = history.GetHistoryWithId(&who.desktop_entry.into())?;
+        let words = |one: ToastNotification| one.Content()?.GetXml();
+        kept.into_iter()
+            .map(|one| words(one).map(|xml| xml.to_string()))
+            .collect()
+    };
+    // Each takes the place of the last.
+    for (row, title) in ["One & all", "Two"].into_iter().enumerate() {
+        board.put(&on_row(&wanted, row, title));
+        let title = title.replace('&', "&amp;");
+        let xml = until("a notification", || {
+            Ok(match &said()?[..] {
+                [xml] if xml.contains(&title) => Some(xml.clone()),
+                _ => None,
+            })
+        });
+        assert!(xml.contains("a%20cover"), "{xml}");
+    }
+    drop(presence);
+    until("it is taken away", || Ok(said()?.is_empty().then_some(())));
+}
+
 /// What comes and goes are windows, handles and threads.
 #[test]
 fn soak_joining_and_leaving_the_controls_leaves_nothing_behind() {
@@ -142,7 +182,7 @@ fn soak_joining_and_leaving_the_controls_leaves_nothing_behind() {
     std::fs::write(&cover, PICTURE).unwrap();
     let now = at(true, "again");
     sung_testkit::assert_no_leak(20, 4096, |_| {
-        let (presence, board, _commands) = serve(&cover);
+        let (presence, board, _commands) = serve(WHO, &cover);
         board.put(&now);
         drop(presence);
     });

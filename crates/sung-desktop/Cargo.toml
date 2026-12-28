@@ -28,7 +28,12 @@ sung-testkit.workspace = true
 tempfile.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
-windows = { workspace = true, features = ["Media_Control", "Storage_Streams"] }
+windows = { workspace = true, features = [
+    "Data_Xml_Dom",
+    "Media_Control",
+    "Storage_Streams",
+    "UI_Notifications",
+] }
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2.workspace = true

@@ -11,7 +11,7 @@ use sung_testkit::{State, assert_no_leak, snapshot};
 use zbus::block_on;
 use zbus::{ObjectPath, OwnedVariant};
 
-use crate::player::{COVER, Served, WAIT, WHO, inbox, with_player};
+use crate::player::{COVER, Served, WAIT, WHO, inbox, on_row, with_player};
 use crate::remote::{paused, until as until_it_says};
 
 const NAME: &str = "org.mpris.MediaPlayer2.sung_test";
@@ -363,17 +363,6 @@ impl Shows {
         self.said.lock().send(notice).unwrap();
         7
     }
-}
-
-/// Another song in the player, as the next row of the queue.
-fn on_row(from: &Snapshot, row: usize, title: &str) -> Snapshot {
-    let mut now = with_player(from, |player| {
-        player.status = Status::Playing;
-        let track = Arc::make_mut(player.track.as_mut().unwrap());
-        track.title = title.into();
-    });
-    Arc::make_mut(&mut now.queue).current = Some(row);
-    now
 }
 
 #[test]
