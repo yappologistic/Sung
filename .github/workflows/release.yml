@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
     env:
       # https://github.com/mstorsjo/llvm-mingw
       LLVM_MINGW: llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64
-      LLVM_MINGW_SUM: "0000000000000000000000000000000000000000000000000000000000000000"
+      LLVM_MINGW_SUM: 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
     steps:
       - uses: actions/checkout@v7
         with:
