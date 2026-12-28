@@ -239,7 +239,14 @@ impl Drop for Warming {
 /// The driver keeps what it built on disk, by the text of the shaders. A cold start is one after
 /// an update of the driver or of the glass, not after every new build of the program.
 pub fn warm() -> Warming {
+    #[cfg(not(target_os = "macos"))]
     rune::warm_gpu_with(wgpu::Features::empty(), render::warm);
+    // The other one does nothing there. This one is for the device the window takes.
+    #[cfg(target_os = "macos")]
+    rune::prewarm_gpu_with(|gpu| {
+        // Without a device any more there is nothing to make them for.
+        let _ = gpu.with(|device, _| render::warm(device));
+    });
     Warming(())
 }
 
