@@ -43,6 +43,8 @@ func post(_ code: CGKeyCode, _ flags: CGEventFlags, _ words: String? = nil) {
 guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Sung" })
 else { fail("Sung does not run") }
 let top = AXUIElementCreateApplication(app.processIdentifier)
+// Sung tells what is in its window once somebody asks for that, as VoiceOver does.
+AXUIElementSetAttributeValue(top, "AXManualAccessibility" as CFString, kCFBooleanTrue)
 let words = CommandLine.arguments.dropFirst()
 let what = words.dropFirst().joined(separator: " ")
 switch words.first {
