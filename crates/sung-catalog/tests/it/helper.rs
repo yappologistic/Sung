@@ -23,6 +23,7 @@ fn what_is_missing_is_named() {
         python: "/no/such/python3".into(),
         directory: dir.path().to_owned(),
         modules: None,
+        renewed: None,
         idle: IDLE,
         site: None,
     };
@@ -160,6 +161,7 @@ fn an_idle_program_ends_and_the_next_question_starts_another() {
         python: "python3".into(),
         directory: dir.path().to_owned(),
         modules: Some(modules()),
+        renewed: None,
         idle,
         site: None,
     })

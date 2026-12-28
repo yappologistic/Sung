@@ -58,6 +58,8 @@ enum Message {
     Cancel(u64),
     /// A question is likely soon.
     Warm,
+    /// There are newer libraries in this directory.
+    Renewed(PathBuf),
     /// From the program with this number.
     Answer(u64, String),
     /// The output of the program with this number ended.
@@ -80,6 +82,7 @@ impl fmt::Debug for Message {
             Self::Ask { .. } => "Ask",
             Self::Cancel(_) => "Cancel",
             Self::Warm => "Warm",
+            Self::Renewed(_) => "Renewed",
             Self::Answer(..) => "Answer",
             Self::Gone(_) => "Gone",
             Self::Quit => "Quit",
@@ -106,6 +109,7 @@ impl Helper {
         let (inbox, messages) = channel();
         let keeper = Keeper {
             role,
+            renewed: installed.config.renewed.clone(),
             installed,
             inbox: inbox.clone(),
             program: None,
@@ -126,6 +130,11 @@ impl Helper {
     /// Starts the program ahead of a question.
     pub(crate) fn warm(&self) {
         let _ = self.inbox.send(Message::Warm);
+    }
+
+    /// Has the next question answered with the libraries in this directory.
+    pub(crate) fn renewed(&self, libraries: PathBuf) {
+        let _ = self.inbox.send(Message::Renewed(libraries));
     }
 
     pub(crate) fn ask(
@@ -171,6 +180,7 @@ struct Waiting {
 struct Keeper {
     role: &'static str,
     installed: Arc<Installed>,
+    renewed: Option<PathBuf>,
     inbox: Sender<Message>,
     program: Option<Live>,
     /// Counts programs, so that a line from an old one is recognised.
@@ -184,8 +194,9 @@ struct Live {
     running: Running,
     input: Option<ChildStdin>,
     reader: Option<JoinHandle<()>>,
-    /// It left a question unanswered for too long and is not to be trusted with another. What it
-    /// was asked besides may still be answered, until there is something new to ask.
+    /// It left a question unanswered for too long and is not to be trusted with another, or there are
+    /// newer libraries than its own. What it was asked besides may still be answered, until there is
+    /// something new to ask.
     stuck: bool,
 }
 
@@ -223,6 +234,12 @@ impl Keeper {
                         self.program = self.start().ok();
                     }
                     self.idle_since = Instant::now();
+                }
+                Ok(Message::Renewed(libraries)) => {
+                    self.renewed = Some(libraries);
+                    if let Some(live) = &mut self.program {
+                        live.stuck = true;
+                    }
                 }
                 Ok(Message::Answer(number, text)) if number == self.number => self.answer(&text),
                 Ok(Message::Gone(number)) if number == self.number => self.gone(),
@@ -291,11 +308,10 @@ impl Keeper {
 
     fn start(&mut self) -> Result<Live, Error> {
         self.number += 1;
-        let mut program = Program::new(&self.installed.config.python)
-            // Neither buffer what it writes nor leave compiled files in the cache.
-            .args(["-u", "-B"])
+        let mut program = Program::python(&self.installed.config.python)
             .arg(&self.installed.script)
             .arg(self.role)
+            .args(&self.renewed)
             .with_input();
         if let Some(modules) = &self.installed.config.modules {
             program = program.env("PYTHONPATH", modules);
@@ -432,6 +448,7 @@ mod tests {
             python: "python3".into(),
             directory: directory.path().to_owned(),
             modules: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/modules")),
+            renewed: None,
             idle: Duration::from_mins(1),
             site: None,
         });

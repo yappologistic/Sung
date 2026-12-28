@@ -76,6 +76,7 @@ impl Rig {
             output: self.listener.tape.clone(),
             python: "python3".into(),
             modules: Some(self.home.join("modules")),
+            index: format!("{}/index", self.server),
             site: None,
             pictures: Some(self.server.clone()),
             sound_site: None,

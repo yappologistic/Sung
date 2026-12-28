@@ -17,6 +17,7 @@ use crate::facts::Known;
 use crate::local;
 use crate::pages;
 use crate::queue::{Removed, Renewed};
+use crate::renew;
 use crate::server::Work;
 use crate::undo::Change;
 
@@ -316,6 +317,10 @@ impl Core {
             Command::ExportPlaylist { id, file } => self.export_playlist(&id, file),
             Command::ImportPlaylist(file) => self.errands.read_list(file, self.pages.songs()),
             Command::ImportOld(directory) => self.store.import_old(directory),
+            Command::Renew => {
+                let begun = self.renewal.begin();
+                self.refuse(begun);
+            }
             Command::PlayLink(id) => self.play_link(&id, false),
             Command::PlayFound { words, queue } => self.play_found(&words, queue),
             Command::AddFolder(path) => self.local.add(vec![path]),
@@ -574,6 +579,30 @@ impl Core {
                 self.notices.say(NoticeKind::Done, text);
             }
         }
+    }
+
+    /// Takes what came of looking for newer libraries.
+    pub(super) fn renewed(&mut self, done: Result<renew::Renewed, String>) {
+        let (fetched, kind, text) = match done {
+            Ok(renew::Renewed::Newest(version)) => {
+                let text = format!("yt-dlp {version} is the newest there is");
+                (None, NoticeKind::Done, text)
+            }
+            Ok(renew::Renewed::Fetched { folder, version }) => {
+                let text = format!("yt-dlp {version} is ready");
+                (Some(folder), NoticeKind::Done, text)
+            }
+            Err(why) => {
+                let text = format!("The newest yt-dlp could not be fetched: {why}");
+                (None, NoticeKind::Problem, text)
+            }
+        };
+        self.renewal.done(fetched.as_deref());
+        if let Some(fetched) = fetched {
+            self.facts.renewed(fetched);
+            self.facts_changed(|question| *question == Question::Needs);
+        }
+        self.notices.say(kind, text);
     }
 
     pub(super) fn keep_tags(&self, tags: Vec<(TrackId, Tags)>) {

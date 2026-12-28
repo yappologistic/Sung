@@ -284,8 +284,12 @@ fn step(pixels: u32) -> u32 {
     widths.find(|width| *width >= pixels).unwrap_or(1200)
 }
 
+/// What the address of a file begins with, before a whole path. Where that begins with the letter of
+/// a disk there is one more stroke.
+const FILE: &str = if cfg!(windows) { "file:///" } else { "file://" };
+
 fn local(art: &str) -> Option<&Path> {
-    let path = Path::new(art.strip_prefix("file://").unwrap_or(art));
+    let path = Path::new(art.strip_prefix(FILE).unwrap_or(art));
     path.is_absolute().then_some(path)
 }
 
@@ -431,7 +435,7 @@ mod tests {
         )
         .unwrap();
         for name in [
-            format!("file://{}", path.display()),
+            format!("{FILE}{}", path.display()),
             path.display().to_string(),
         ] {
             let art = Art(name.into());

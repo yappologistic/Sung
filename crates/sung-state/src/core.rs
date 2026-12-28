@@ -38,6 +38,7 @@ use crate::player::{Following, Likely, Manner, Outcome, Player, worth_keeping};
 use crate::queue::{PlayQueue, Removed};
 use crate::radio::{self, Radio};
 use crate::random::Random;
+use crate::renew::{self, Renewal};
 use crate::reporting::Progress;
 use crate::server::{self as music_server, Server};
 use crate::sleep::{Now, Timer};
@@ -103,6 +104,8 @@ pub(crate) enum Message {
     Fact(u64, Box<Result<Fact, Problem>>),
     /// What came of an errand.
     Errand(errands::Done),
+    /// What came of looking for newer libraries.
+    Renewed(Result<renew::Renewed, String>),
     /// By the search for music files.
     Files(local::Event),
     /// Songs like the last one.
@@ -162,6 +165,7 @@ pub(crate) struct Crew {
     pub(crate) radio: Radio,
     pub(crate) facts: Facts,
     pub(crate) errands: Errands,
+    pub(crate) renewal: Renewal,
     pub(crate) local: Local,
     pub(crate) films: Films,
     pub(crate) videos: Videos,
@@ -197,6 +201,7 @@ pub(crate) struct Core {
     radio: Radio,
     facts: Facts,
     errands: Errands,
+    renewal: Renewal,
     local: Local,
     films: Films,
     videos: Videos,
@@ -243,6 +248,7 @@ impl Core {
             radio,
             facts,
             errands,
+            renewal,
             local,
             films,
             videos,
@@ -293,6 +299,7 @@ impl Core {
             radio,
             facts,
             errands,
+            renewal,
             local,
             films,
             videos,
@@ -373,6 +380,7 @@ impl Core {
             Message::Song(number, answer) => self.linked(number, answer),
             Message::Fact(number, answer) => self.fact(number, *answer),
             Message::Errand(done) => self.errand(done),
+            Message::Renewed(done) => self.renewed(done),
             Message::Files(event) => self.files(event),
             Message::Radio(number, answer) => self.radio_arrived(number, answer),
             Message::Words(number, found) => {
@@ -1369,6 +1377,7 @@ impl Core {
         self.view.facts = self.facts.view();
         self.view.desktop_colour = self.palette.colour();
         self.view.own_colours = self.palette.written();
+        self.view.renewing = self.renewal.is_under_way();
         let scan = self.local.scan();
         let sources = &self.view.sources;
         if sources.cider != *self.cider.view()
@@ -1452,6 +1461,7 @@ fn reason(problem: &Problem) -> String {
         Problem::Unavailable => "it is not available".to_owned(),
         // A module of Python is imported by another name than it is installed by.
         Problem::Missing(name) => format!("{} is not installed", name.replace('_', "-")),
+        Problem::Old(name) => format!("{name} does not understand YouTube any more"),
         Problem::Other(text) => text.to_string(),
     }
 }

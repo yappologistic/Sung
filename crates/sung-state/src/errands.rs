@@ -151,7 +151,7 @@ fn read_list(file: &Path, known: &Songs, stop: &Stop) -> std::io::Result<List> {
     let bytes = reading::read(file, m3u::LARGEST)?;
     let bytes = bytes.ok_or_else(|| std::io::Error::other("it is larger than 4 MB"))?;
     let whole = std::path::absolute(file)?;
-    let folder = whole.parent().unwrap_or(Path::new("/"));
+    let folder = whole.parent().unwrap_or(&whole);
     let list = m3u::read(&bytes, folder);
     let name = file.file_stem().map(|name| name.to_string_lossy());
     let title = list.title.as_deref().or(name.as_deref());

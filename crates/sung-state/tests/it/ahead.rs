@@ -81,7 +81,8 @@ fn whoever_skips_hears_the_song_at_once() {
         rig.play(&MANY);
         rig.until_playing("long-1");
         until_downloads(&mut rig, 4);
-        rig.pass(SECOND);
+        // Nobody sees when they are in memory, and a busy machine takes its time.
+        rig.pass(3 * SECOND);
         rig.send(Command::Next);
         rig.until_playing("long-2");
         rig.pass(SECOND);

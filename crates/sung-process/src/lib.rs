@@ -10,6 +10,7 @@
 
 mod again;
 mod group;
+mod place;
 mod whole;
 
 use std::ffi::OsStr;
@@ -25,6 +26,7 @@ use parking_lot::Mutex;
 
 pub use again::begin_again;
 use group::Group;
+pub use place::python;
 pub use whole::{Finished, Stop, StopOnDrop};
 
 /// How much of the error stream is kept, from its end.
@@ -56,13 +58,15 @@ pub enum Error {
 pub struct Program {
     command: Command,
     name: String,
+    is_there: bool,
     wants_input: bool,
     room: Option<usize>,
     most: Option<Duration>,
 }
 
 impl Program {
-    /// A program by its path, or by its name to be looked up on `PATH`.
+    /// A program by its path, or by its name: then it is what Sung brings along, or what is on
+    /// `PATH`.
     pub fn new(program: impl AsRef<OsStr>) -> Self {
         let program = program.as_ref();
         let name = std::path::Path::new(program)
@@ -70,8 +74,11 @@ impl Program {
             .unwrap_or(program)
             .to_string_lossy()
             .into_owned();
+        // Looked for each time, because it may be installed at any moment.
+        let found = place::find(program);
         Self {
-            command: Command::new(program),
+            is_there: found.is_some(),
+            command: Command::new(found.as_deref().map_or(program, AsRef::as_ref)),
             name,
             wants_input: false,
             room: None,
@@ -126,6 +133,9 @@ impl Program {
     /// Starts it.
     pub fn spawn(mut self) -> Result<Running, Error> {
         let name = self.name;
+        if !self.is_there {
+            return Err(Error::Missing(name));
+        }
         let input = if self.wants_input {
             Stdio::piped()
         } else {

@@ -33,6 +33,7 @@ mod parts;
 mod playing;
 mod queueing;
 mod quitting;
+mod renewing;
 mod rig;
 mod server;
 mod soak;

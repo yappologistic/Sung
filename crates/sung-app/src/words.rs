@@ -188,6 +188,10 @@ pub(crate) fn page_problem(problem: &Problem) -> (String, Option<String>) {
         Problem::SignIn => ("This needs an account".to_owned(), None),
         Problem::Unavailable => ("This is not available any more".to_owned(), None),
         Problem::Missing(name) => (missing(name), None),
+        Problem::Old(name) => (
+            "This did not load".to_owned(),
+            Some(format!("{}.", old(name))),
+        ),
         Problem::Other(words) => ("This did not load".to_owned(), Some(sentence(words))),
     }
 }
@@ -199,8 +203,14 @@ pub(crate) fn song_problem(problem: &Problem) -> String {
         Problem::SignIn => "Needs an account".to_owned(),
         Problem::Unavailable => "Not available".to_owned(),
         Problem::Missing(name) => missing(name),
+        Problem::Old(name) => old(name),
         Problem::Other(words) => sentence(words),
     }
+}
+
+/// YouTube has changed, and this reads it.
+fn old(name: &str) -> String {
+    format!("{name} does not understand YouTube any more")
 }
 
 /// A Python module is told by the name it is imported by, `yt_dlp`. What there is to install has

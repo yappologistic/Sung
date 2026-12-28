@@ -42,6 +42,7 @@ fn open(directory: &Path, modules: PathBuf) -> Catalog {
         python: "python3".into(),
         directory: directory.to_owned(),
         modules: Some(modules),
+        renewed: None,
         idle: IDLE,
         site: None,
     })
@@ -62,6 +63,7 @@ fn open_at(site: &Site, directory: &Path, modules: Option<PathBuf>) -> Catalog {
         python: python.into(),
         directory: directory.to_owned(),
         modules,
+        renewed: None,
         idle: IDLE,
         site: Some(site.address.clone()),
     })

@@ -228,6 +228,7 @@ fn open(directory: &Path, site: &Site, has_helper: bool) -> Catalog {
         python: python.into(),
         directory: directory.to_owned(),
         modules: Some(modules()),
+        renewed: None,
         idle: IDLE,
     })
     .unwrap()
@@ -725,6 +726,7 @@ fn real_songs_are_the_ones_that_yt_dlp_finds() {
             python: bundled.clone(),
             directory: dir.path().join(directory),
             modules: None,
+            renewed: None,
             idle: IDLE,
         })
         .unwrap()

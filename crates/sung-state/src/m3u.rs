@@ -4,6 +4,7 @@
 //! files on this computer are taken, because an address on the web in such a file is a radio
 //! station or a stream that ends some day.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
 
@@ -77,7 +78,13 @@ pub(crate) fn read(bytes: &[u8], folder: &Path) -> List {
             Some((scheme, rest)) if scheme.eq_ignore_ascii_case("file") => {
                 // "file:///path", or with this computer's name before the path.
                 let path = rest.strip_prefix("localhost").unwrap_or(rest);
-                path.starts_with('/').then(|| unescaped(path))
+                match path.strip_prefix('/') {
+                    // "/C:/path"
+                    Some(path) if cfg!(windows) => Some(unescaped(path)),
+                    Some(_) => Some(unescaped(path)),
+                    // Another computer, whose files have such names as `\\server\music\a.mp3`.
+                    None => cfg!(windows).then(|| unescaped(&format!("//{path}"))),
+                }
             }
             Some(_) => None,
             None => Some(line.to_owned()),
@@ -94,9 +101,19 @@ pub(crate) fn read(bytes: &[u8], folder: &Path) -> List {
 
 /// A path as an address that has neither blanks nor signs with a meaning in it.
 fn escaped(path: &str) -> String {
-    let mut out = String::from("file://");
+    let (mut out, path, plain) = if cfg!(windows) {
+        let path = path.replace('\\', "/");
+        let start = if path.starts_with("//") {
+            "file:"
+        } else {
+            "file:///"
+        };
+        (String::from(start), Cow::Owned(path), &b"/-._~:"[..])
+    } else {
+        (String::from("file://"), Cow::Borrowed(path), &b"/-._~"[..])
+    };
     for &byte in path.as_bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
+        if byte.is_ascii_alphanumeric() || plain.contains(&byte) {
             out.push(char::from(byte));
         } else {
             // Writing into a text cannot fail.
@@ -166,13 +183,24 @@ mod tests {
         })
     }
 
+    /// A whole path as this system writes it.
+    fn whole(path: &str) -> String {
+        if cfg!(windows) {
+            format!("C:{}", path.replace('/', "\\"))
+        } else {
+            path.to_owned()
+        }
+    }
+
     #[test]
     fn what_is_written_is_read_again() {
         let files = [
             "/music/a.flac",
             "/music/Ünïcode & 100%.mp3",
             "/#odd name.ogg",
-        ];
+            "/blank at its end ",
+        ]
+        .map(whole);
         let mut songs: Vec<_> = files
             .iter()
             .map(|file| song(Source::Local, file, "A\nB"))
@@ -181,7 +209,8 @@ mod tests {
         songs.push(song(Source::Local, "/two\nlines.mp3", "Odd"));
         let (text, left_out) = write("My\nlist", &songs);
         assert_eq!(left_out, 2);
-        assert!(text.contains("\n#EXTINF:61,Ann - A B\n/music/a.flac\n"));
+        let first = format!("\n#EXTINF:61,Ann - A B\n{}\n", files[0]);
+        assert!(text.contains(&first));
         let read = read(text.as_bytes(), Path::new("/elsewhere"));
         assert_eq!(read.title.as_deref(), Some("My list"));
         assert_eq!(read.files, files.map(PathBuf::from));
@@ -196,7 +225,7 @@ mod tests {
             let name: String = (0..dice.below(9))
                 .map(|_| signs[dice.below(signs.len())])
                 .collect();
-            let path = plain(Path::new(&format!("/m/{name}x{name}")));
+            let path = plain(Path::new(&whole(&format!("/m/{name}x{name}"))));
             let one = song(Source::Local, path.to_str().unwrap(), "A");
             let (text, _) = write("List", &[one]);
             let list = read(text.as_bytes(), Path::new("/elsewhere"));
@@ -207,9 +236,10 @@ mod tests {
     #[test]
     fn files_of_other_players_with_everything_they_may_hold() {
         let text = "\u{feff}#EXTM3U\r\n#PLAYLIST: Road \r\n\r\n#EXTINF:-1,x\r\nsub/a.mp3\r\n\
-            ../b.mp3\r\n./c.mp3\nfile:///d%20e.mp3\nFILE://localhost/f%zz.mp3\n\
-            https://radio.example/live\nfile://server/g.mp3\nhttp://h\n";
-        let list = read(text.as_bytes(), Path::new("/lists/mine"));
+            ../b.mp3\r\n./c.mp3\nfile://DISK/d%20e.mp3\nFILE://localhostDISK/f%zz.mp3\n\
+            https://radio.example/live\nhttp://h\n";
+        let text = text.replace("DISK", if cfg!(windows) { "/C:" } else { "" });
+        let list = read(text.as_bytes(), Path::new(&whole("/lists/mine")));
         assert_eq!(list.title.as_deref(), Some("Road"));
         let wanted = [
             "/lists/mine/sub/a.mp3",
@@ -218,11 +248,26 @@ mod tests {
             "/d e.mp3",
             "/f%zz.mp3",
         ];
-        assert_eq!(list.files, wanted.map(PathBuf::from));
-        assert_eq!(list.others, 3);
-        let latin = read(b"caf\xe9.mp3", Path::new("/"));
-        assert_eq!(latin.files, [PathBuf::from("/café.mp3")]);
+        assert_eq!(list.files, wanted.map(|path| PathBuf::from(whole(path))));
+        assert_eq!(list.others, 2);
+        let latin = read(b"caf\xe9.mp3", Path::new(&whole("/")));
+        assert_eq!(latin.files, [PathBuf::from(whole("/café.mp3"))]);
         let long = "a.mp3\n".repeat(MOST + 7);
         assert_eq!(read(long.as_bytes(), Path::new("/")).others, 7);
+    }
+
+    /// Windows reaches files of other computers by their name, and the rest does not.
+    #[test]
+    fn a_file_of_another_computer() {
+        let list = read(b"file://server/music/a%20b.mp3", Path::new("/"));
+        if cfg!(windows) {
+            assert_eq!(list.files, [PathBuf::from(r"\\server\music\a b.mp3")]);
+            assert_eq!(
+                escaped(r"\\server\music\a b.mp3"),
+                "file://server/music/a%20b.mp3"
+            );
+        } else {
+            assert_eq!((list.files.len(), list.others), (0, 1));
+        }
     }
 }

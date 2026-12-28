@@ -76,6 +76,7 @@ fn follows(rows: Vec<Followed>) -> (Follows, tempfile::TempDir) {
         python: "there-is-no-such-program".into(),
         directory: dir.path().into(),
         modules: None,
+        renewed: None,
         idle: IDLE,
         site: None,
         sound_site: None,

@@ -17,5 +17,8 @@ rustix.workspace = true
 [target.'cfg(windows)'.dependencies]
 sung-native.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

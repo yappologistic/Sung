@@ -2298,6 +2298,7 @@ dependencies = [
  "parking_lot",
  "rustix",
  "sung-native",
+ "tempfile",
  "thiserror 2.0.24",
 ]
 
