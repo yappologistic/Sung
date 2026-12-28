@@ -153,6 +153,8 @@ Press 'Done'
 See 05-home 3
 Keys '^3'
 See 06-library
+Press 'This computer'
+Start-Sleep 1
 Press 'Songs'
 Start-Sleep 1
 Press 'First Light'

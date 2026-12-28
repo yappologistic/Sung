@@ -57,6 +57,8 @@ sleep 1
 see 05-home 3
 hand key cmd+3
 see 06-library
+hand press "This computer"
+sleep 1
 hand press Songs
 sleep 1
 hand press "First Light"

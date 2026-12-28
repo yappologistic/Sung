@@ -18,6 +18,9 @@ use crate::line::Line;
 /// The file of a door. Its folder is one that the system makes for each person and lets nobody else
 /// into. Unlike the one for temporary files, it is not tidied up while the player runs. Its path is
 /// short, because that of a socket has no more than 104 bytes.
+///
+/// The name alone is taken: the system makes a folder there for each program, named as the program
+/// is, and puts the shaders into it that it has made for its windows.
 fn path(name: &str) -> io::Result<PathBuf> {
     let mut folder = vec![0_u8; 1024];
     #[expect(unsafe_code, reason = "a call of the system")]
@@ -34,7 +37,7 @@ fn path(name: &str) -> io::Result<PathBuf> {
         return Err(io::Error::last_os_error());
     }
     folder.truncate(length - 1);
-    Ok(Path::new(&OsString::from_vec(folder)).join(name))
+    Ok(Path::new(&OsString::from_vec(folder)).join(format!("{name}~")))
 }
 
 /// By its beginning only programs of the same person can send it:
