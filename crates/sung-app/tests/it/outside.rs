@@ -59,7 +59,8 @@ fn what_needs_no_player_begins_none() {
     assert!(!done && why.contains("--help"), "{why}");
     let (done, said, _) = ask(home, &["--status"]);
     assert!(done && said.contains("\"closed\""), "{said}");
-    let (done, _, why) = ask(home, &["--next"]);
+    // There is no song to go to a place in. Another word would have one begin.
+    let (done, _, why) = ask(home, &["--seek", "10"]);
     assert!(!done && why.contains("not running"), "{why}");
     assert!(ask(home, &["--quit"]).0);
     assert_eq!(home.read_dir().unwrap().count(), 0, "it has left something");
@@ -90,4 +91,14 @@ fn words_go_to_the_player_that_runs_and_no_second_one_begins() {
     let ended = player.0.wait().unwrap();
     assert!(ended.success(), "{ended}");
     assert!(ask(home, &["--status"]).1.contains("\"closed\""));
+}
+
+/// It answers before it has a window.
+#[test]
+fn a_player_that_has_only_just_begun_ends_when_told_to() {
+    let home = tempfile::tempdir().unwrap();
+    let mut player = start(home.path(), &[]);
+    let (done, _, why) = ask(home.path(), &["--quit"]);
+    assert!(done, "{why}");
+    assert!(player.0.wait().unwrap().success());
 }

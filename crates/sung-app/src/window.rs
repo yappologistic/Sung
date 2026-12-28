@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use parking_lot::Mutex;
 use rune::{AppHandle, AppSpec, KeyEvent, PrewarmEffects, Tx, Waker};
 use rusty_glass::GlassCompositor;
 use sung_assets::{FONT, FONT_FAMILY};
@@ -21,8 +22,19 @@ pub const ID: &str = "io.github.yappologistic.sung-next";
 #[derive(Clone, Default)]
 pub struct Bell {
     waker: Arc<OnceLock<Waker>>,
-    /// The window itself, once there is one.
-    window: Arc<OnceLock<AppHandle<App>>>,
+    front: Arc<Mutex<Front>>,
+}
+
+/// The window, or what is asked for before there is one: the player answers a little earlier.
+enum Front {
+    Coming(Vec<Wish>),
+    There(AppHandle<App>),
+}
+
+impl Default for Front {
+    fn default() -> Self {
+        Self::Coming(Vec::new())
+    }
 }
 
 impl std::fmt::Debug for Bell {
@@ -54,13 +66,26 @@ impl Bell {
 
     /// Does what is asked for outside the window, which may be closed.
     pub(crate) fn wish(&self, wish: Wish) {
-        let Some(window) = self.window.get() else {
-            return;
-        };
-        match wish {
-            Wish::Open(token) => window.update(move |app, _| app.come_back(token)),
-            Wish::Quit => window.quit(),
+        match &mut *self.front.lock() {
+            Front::Coming(wishes) => wishes.push(wish),
+            Front::There(window) => fulfil(window, wish),
         }
+    }
+
+    /// What was asked for until now is done as soon as the window runs.
+    fn open(&self, window: AppHandle<App>) {
+        let mut front = self.front.lock();
+        if let Front::Coming(wishes) = &mut *front {
+            wishes.drain(..).for_each(|wish| fulfil(&window, wish));
+        }
+        *front = Front::There(window);
+    }
+}
+
+fn fulfil(window: &AppHandle<App>, wish: Wish) {
+    match wish {
+        Wish::Open(token) => window.update(move |app, _| app.come_back(token)),
+        Wish::Quit => window.quit(),
     }
 }
 
@@ -100,7 +125,7 @@ pub fn window(app: App) -> rune::App<App> {
     let window = as_on_a_mac(window, &keys);
     let window = placing::placed(window, last);
     desk.hang(window.handle());
-    let _ = bell.window.set(window.handle());
+    bell.open(window.handle());
     window
 }
 
