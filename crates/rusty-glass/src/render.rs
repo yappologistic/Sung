@@ -725,7 +725,8 @@ impl Pipelines {
                 bind_group_layouts: &[Some(layout)],
                 immediate_size: 0,
             });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            let begun = std::time::Instant::now();
+            let made = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
@@ -756,7 +757,9 @@ impl Pipelines {
                 multisample: wgpu::MultisampleState::default(),
                 multiview_mask: None,
                 cache: None,
-            })
+            });
+            let _ = writeln!(std::io::stderr(), "TOOK {entry} {:?}", begun.elapsed());
+            made
         };
         Self {
             refused: false,
@@ -791,6 +794,17 @@ pub(crate) mod screens {
             let format = self.pipelines.as_ref().unwrap().format;
             let broken = "this is not a shader".to_owned();
             self.pipelines = Some(Pipelines::from_source(device, format, broken));
+        }
+    }
+
+    #[test]
+    fn how_long_it_takes() {
+        let gpu = Gpu::test_headless().unwrap();
+        let _ = writeln!(std::io::stderr(), "TOOK {:?}", gpu.device.adapter_info());
+        for _ in 0..3 {
+            let begun = std::time::Instant::now();
+            warm(&gpu.device);
+            let _ = writeln!(std::io::stderr(), "TOOK all {:?}", begun.elapsed());
         }
     }
 
