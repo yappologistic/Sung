@@ -18,7 +18,8 @@ import sys
 import threading
 import wave
 import zlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import ThreadingTCPServer
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 KIND, OLD = sys.argv[1], "old" in sys.argv
@@ -590,7 +591,8 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_DELETE = any
 
 
-SERVER = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+# The one of `http.server` asks for the name of this computer first, which takes macOS half a minute.
+SERVER = ThreadingTCPServer(("127.0.0.1", 0), Handler)
 SERVER.daemon_threads = True
 print(SERVER.server_address[1], flush=True)
 SERVER.serve_forever()

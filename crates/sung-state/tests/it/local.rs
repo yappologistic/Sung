@@ -362,7 +362,7 @@ fn every_kind_of_file_is_found_and_heard() {
         ("mp3.mp3", &["-c:a", "libmp3lame"]),
         ("flac.flac", &["-c:a", "flac"]),
         ("flac-24.flac", &["-c:a", "flac", "-sample_fmt", "s32"]),
-        ("vorbis.ogg", &["-c:a", "libvorbis"]),
+        ("vorbis.ogg", &["-c:a", "vorbis", "-strict", "-2"]),
         ("opus-in-ogg.ogg", &["-c:a", "libopus"]),
         ("flac-in-ogg.ogg", &["-c:a", "flac"]),
         ("opus.opus", &["-c:a", "libopus"]),

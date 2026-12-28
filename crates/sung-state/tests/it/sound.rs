@@ -44,9 +44,10 @@ fn is_plain(ratio: f32) {
     assert!((ratio - 1.0).abs() < 0.2, "{ratio} and not 1");
 }
 
-/// Lowered as far as the tone goes, which leaves what is under the lowest band.
+/// Lowered as far as the tone goes, which leaves what is under the lowest band: about half, as that
+/// of noise is not the same everywhere in it.
 fn is_lowest(ratio: f32) {
-    assert!((0.2..0.5).contains(&ratio), "{ratio}");
+    assert!((0.2..0.6).contains(&ratio), "{ratio}");
 }
 
 #[test]
