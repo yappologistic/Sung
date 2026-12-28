@@ -78,7 +78,8 @@ fn windows_shows_the_song_and_what_is_pressed_there_arrives() {
     let playing = at(true, &title_now);
     board.put(&playing);
 
-    let manager = Manager::RequestAsync().unwrap().join().unwrap();
+    // The part of the system that knows them all may only just begin.
+    let manager = until("the manager", || Manager::RequestAsync()?.join().map(Some));
     let find = || -> windows::core::Result<Option<Session>> {
         for session in manager.GetSessions()? {
             if title(&session)? == title_now {

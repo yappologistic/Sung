@@ -305,7 +305,7 @@ fn a_slow_follower_ends_up_with_what_plays() {
 fn soak_players_and_callers_leave_nothing_behind() {
     let place = Place::start();
     let now = paused();
-    assert_no_leak(40, 1024, |_| {
+    assert_no_leak(200, 1024, |_| {
         let (presence, board, _commands) = place.serve();
         board.put(&now);
         until(&place, |now| now["status"] == "paused");

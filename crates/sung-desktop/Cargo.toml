@@ -23,6 +23,11 @@ sung-native.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 rune-notify.workspace = true
 
+[[test]]
+# It needs the main thread, which the usual harness keeps for itself.
+name = "shown"
+harness = false
+
 [dev-dependencies]
 sung-testkit.workspace = true
 tempfile.workspace = true
