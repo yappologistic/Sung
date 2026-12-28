@@ -257,10 +257,6 @@ jobs:
         run: |
           $version = (Select-String Cargo.toml -Pattern '^version = "(.*)"')[0].Matches.Groups[1].Value
           .github/try/windows.ps1 (Resolve-Path dist/*-setup.exe) (Resolve-Path dist/*.zip) $version $env:PICTURES
-      - name: What was seen, to read here
-        if: ${{ always() && env.PICTURES }}
-        shell: bash
-        run: bash .github/screen/print.sh pictures
       - uses: actions/upload-artifact@v7
         if: ${{ always() && env.PICTURES }}
         with:
