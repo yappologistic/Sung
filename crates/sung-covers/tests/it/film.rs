@@ -27,13 +27,14 @@ fn read(path: &Path) -> Result<Film, Unusable> {
     Film::read(path, &Stop::new())
 }
 
-/// Whether the `ffmpeg` here is new enough for them.
+/// Whether the `ffmpeg` that is used is new enough for them. It may be another than the one that
+/// makes the films here.
 fn reads_moving_webp() -> bool {
-    let all = Command::new("ffmpeg")
+    let all = sung_process::Program::new("ffmpeg")
         .args(["-v", "error", "-demuxers"])
-        .output()
+        .finish(1 << 16, &sung_process::Stop::new())
         .unwrap();
-    String::from_utf8(all.stdout)
+    String::from_utf8(all.output)
         .unwrap()
         .contains(" webp_anim ")
 }

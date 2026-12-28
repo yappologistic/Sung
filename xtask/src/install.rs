@@ -158,7 +158,7 @@ pub(crate) fn install(root: &Path, target: &Target) -> anyhow::Result<()> {
     let built = about.get("target_directory").and_then(Value::as_str);
     let built = built.context("cargo does not say where it builds")?;
     let built = Path::new(built).join("release").join(BUILT);
-    let licences = licences::text(root, &about)?;
+    let licences = licences::text(root, &about, [])?;
     write_all(root, target, &built, &licences)
 }
 

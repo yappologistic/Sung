@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use sung_model::{Command, Edit, Repeat, Status};
+use sung_model::{Command, Edit, Repeat, Setting, Status};
 
 use crate::view::{View, file_address};
 
@@ -41,21 +41,6 @@ impl Switch {
             Self::Off => false,
             Self::Turn => !now,
         }
-    }
-
-    /// The word for it on the bus and the command line.
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Self::On => "on",
-            Self::Off => "off",
-            Self::Turn => "turn",
-        }
-    }
-
-    pub(crate) fn read(word: &str) -> Option<Self> {
-        [Self::On, Self::Off, Self::Turn]
-            .into_iter()
-            .find(|one| one.word() == word)
     }
 }
 
@@ -102,18 +87,6 @@ pub(crate) fn repeat_word(repeat: Option<Repeat>) -> &'static str {
         Some(Repeat::All) => "all",
         Some(Repeat::One) => "one",
     }
-}
-
-pub(crate) fn read_repeat(word: &str) -> Option<Order> {
-    [
-        None,
-        Some(Repeat::Off),
-        Some(Repeat::All),
-        Some(Repeat::One),
-    ]
-    .into_iter()
-    .find(|repeat| repeat_word(*repeat) == word)
-    .map(Order::Repeat)
 }
 
 impl Order {
@@ -200,6 +173,21 @@ fn found(words: &str, queue: bool) -> Option<Command> {
         words: words.into(),
         queue,
     })
+}
+
+/// Songs at this speed, where 1 is as they are. None at all is a pause, and beyond the limits is the
+/// limit.
+pub(crate) fn at_rate(rate: f64) -> Command {
+    if rate == 0.0 {
+        return Command::Pause;
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "it is between 50 and 200, and no number at all becomes 0, which is 50 there"
+    )]
+    let percent = (rate.clamp(0.5, 2.0) * 100.0).round() as u16;
+    Command::Set(Setting::Speed(percent))
 }
 
 /// What plays, as one line of JSON. `text`, `tooltip` and `class` are what a bar such as Waybar

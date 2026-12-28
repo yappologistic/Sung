@@ -1,11 +1,15 @@
 //! Windows and macOS.
 
+mod controls;
+mod notices;
 mod presence;
 mod remote;
+#[cfg(target_os = "macos")]
+mod toast;
 
 use std::io;
 
-pub use presence::Presence;
+pub use presence::{Presence, Sign};
 pub use remote::{follow, pass_on, status};
 
 use crate::identity::Identity;

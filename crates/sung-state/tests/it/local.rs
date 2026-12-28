@@ -353,3 +353,49 @@ fn words_beside_the_music_come_before_those_of_others() {
     });
     assert!(asked(&rig));
 }
+
+/// The program that decodes them is one that Sung may have brought along, and that can do only what
+/// it was built for.
+#[test]
+fn every_kind_of_file_is_found_and_heard() {
+    let kinds: [(&str, &[&str]); 17] = [
+        ("mp3.mp3", &["-c:a", "libmp3lame"]),
+        ("flac.flac", &["-c:a", "flac"]),
+        ("flac-24.flac", &["-c:a", "flac", "-sample_fmt", "s32"]),
+        ("vorbis.ogg", &["-c:a", "libvorbis"]),
+        ("opus-in-ogg.ogg", &["-c:a", "libopus"]),
+        ("flac-in-ogg.ogg", &["-c:a", "flac"]),
+        ("opus.opus", &["-c:a", "libopus"]),
+        ("aac.m4a", &["-c:a", "aac"]),
+        ("alac.m4a", &["-c:a", "alac"]),
+        ("adts.aac", &["-c:a", "aac"]),
+        ("wav.wav", &["-c:a", "pcm_s16le"]),
+        ("wav-24.wav", &["-c:a", "pcm_s24le"]),
+        ("wav-float.wav", &["-c:a", "pcm_f32le"]),
+        ("aiff.aiff", &["-c:a", "pcm_s16be"]),
+        ("aif.aif", &["-c:a", "pcm_s24be"]),
+        ("wma-1.wma", &["-c:a", "wmav1"]),
+        ("wma-2.wma", &["-c:a", "wmav2"]),
+    ];
+    let mut rig = Rig::new();
+    let music = rig.home.join("music");
+    fs::create_dir(&music).unwrap();
+    for (name, how) in kinds {
+        let sound = ["-f", "lavfi", "-i", "sine=440:r=44100:d=2", "-ac", "2"];
+        ffmpeg(&[&sound[..], how].concat(), &music.join(name));
+    }
+    rig.send(Command::Open(songs()));
+    rig.send(Command::AddFolder(music));
+    let now =
+        rig.until(|now| now.sources.files.songs == kinds.len() && listed(now).len() == kinds.len());
+    for song in listed(&now) {
+        let length = song.duration.unwrap().as_secs_f32();
+        assert!((1.9..2.3).contains(&length), "{length} s of {}", song.title);
+        rig.listener.clear();
+        rig.play_tracks(vec![Arc::clone(&song)]);
+        rig.until_playing(&song.id.0);
+        rig.until(|now| now.player.status != Status::Playing);
+        let heard = rig.listener.sound().len() as f32 / 48_000.0;
+        assert!((1.8..2.3).contains(&heard), "{heard} s of {}", song.title);
+    }
+}

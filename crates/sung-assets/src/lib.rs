@@ -43,6 +43,20 @@ static FONT_FILE: [u8; include_bytes!("../fonts/GoogleSansFlex.ttf").len()] =
 /// The family name [`FONT`] registers.
 pub const FONT_FAMILY: &str = "Google Sans Flex";
 
+/// The sign of Sung for the tray of Windows and the menu bar of macOS, in every size those want.
+/// Only how dense it is counts, for they paint it. It is `packaging/*-symbolic.svg`, drawn by
+/// resvg.
+#[cfg(not(target_os = "linux"))]
+pub static SIGN: [&[u8]; 7] = [
+    include_bytes!("../tray/16.png"),
+    include_bytes!("../tray/20.png"),
+    include_bytes!("../tray/24.png"),
+    include_bytes!("../tray/28.png"),
+    include_bytes!("../tray/32.png"),
+    include_bytes!("../tray/40.png"),
+    include_bytes!("../tray/48.png"),
+];
+
 macro_rules! glyphs {
     ($($(#[$doc:meta])* $name:ident = $file:literal),+ $(,)?) => {
         $($(#[$doc])* pub static $name: Glyph = Glyph {

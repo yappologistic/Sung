@@ -36,7 +36,14 @@ const NAMES: [&str; 6] = [
 
 /// What Cargo knows about the workspace and all it is built from on this kind of computer.
 pub(crate) fn metadata(root: &Path) -> anyhow::Result<Value> {
-    let platform = format!("{}-unknown-linux-gnu", std::env::consts::ARCH);
+    let system = if cfg!(windows) {
+        "pc-windows-msvc"
+    } else if cfg!(target_os = "macos") {
+        "apple-darwin"
+    } else {
+        "unknown-linux-gnu"
+    };
+    let platform = format!("{}-{system}", std::env::consts::ARCH);
     let program = option_env!("CARGO").unwrap_or("cargo");
     let answer = Command::new(program)
         .current_dir(root)
@@ -130,8 +137,13 @@ fn files(manifest: &Path) -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// All of them in one text. Packages with the same words share them.
-pub(crate) fn text(root: &Path, about: &Value) -> anyhow::Result<String> {
+/// All of them in one text. Packages with the same words share them. What goes along with the
+/// program has each licence in a file with its name, in these directories.
+pub(crate) fn text<'a>(
+    root: &Path,
+    about: &Value,
+    along: impl IntoIterator<Item = &'a Path>,
+) -> anyhow::Result<String> {
     let mut out =
         String::from("Sung is made of the works listed here. Their licences follow, each once.\n");
     let read = |file: &Path| {
@@ -181,6 +193,19 @@ pub(crate) fn text(root: &Path, about: &Value) -> anyhow::Result<String> {
     for (words, titles) in &texts {
         section(&titles.join(", "), words);
     }
+    for folder in along {
+        let entries = std::fs::read_dir(folder)
+            .with_context(|| format!("looking into {}", folder.display()))?;
+        let mut files = Vec::new();
+        for entry in entries {
+            files.push(entry?.path());
+        }
+        files.sort();
+        for file in files {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            section(&format!("{name}, which goes along"), &read(&file)?);
+        }
+    }
     Ok(out)
 }
 
@@ -223,10 +248,20 @@ mod tests {
     fn every_part_of_the_program_brings_its_licence() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let about = metadata(root).unwrap();
-        let text = text(root, &about).unwrap();
+        let along = tempfile::tempdir().unwrap();
+        std::fs::write(along.path().join("ffmpeg"), "Theirs").unwrap();
+        let text = text(root, &about, [along.path()]).unwrap();
+        assert!(text.contains("ffmpeg, which goes along") && text.ends_with("Theirs\n"));
+        let of_system = if cfg!(target_os = "linux") {
+            "zbus "
+        } else if cfg!(windows) {
+            "windows-core "
+        } else {
+            "objc2-core-audio "
+        };
         for part in [
             "rune ",
-            "zbus ",
+            of_system,
             "rusqlite ",
             "aws-lc-sys ",
             "Google Sans Flex",

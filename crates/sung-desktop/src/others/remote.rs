@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
-use sung_model::Command;
 use sung_native::line::{Door, Line, Opening};
 
+use super::presence::Give;
 use crate::identity::Identity;
 use crate::order::{self, CLOSED, Order};
 use crate::view::View;
@@ -39,12 +39,12 @@ enum Ask {
 /// The side of the player.
 pub(super) struct Remote {
     view: Arc<RwLock<View>>,
-    send: Arc<dyn Fn(Command) + Send + Sync>,
+    send: Give,
     followers: Mutex<Vec<Line>>,
 }
 
 impl Remote {
-    pub(super) fn new(view: Arc<RwLock<View>>, send: Arc<dyn Fn(Command) + Send + Sync>) -> Self {
+    pub(super) fn new(view: Arc<RwLock<View>>, send: Give) -> Self {
         Self {
             view,
             send,

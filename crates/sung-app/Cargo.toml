@@ -28,7 +28,7 @@ sung-ui.workspace = true
 [target.'cfg(unix)'.dependencies]
 signal-hook.workspace = true
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(not(target_os = "linux"))'.dependencies]
 sung-native.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -42,6 +42,10 @@ tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 zbus.workspace = true
+
+[build-dependencies]
+# Puts the icon and the version into a program for Windows.
+rune-update.workspace = true
 
 [lints]
 workspace = true

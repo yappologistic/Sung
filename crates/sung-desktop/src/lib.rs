@@ -8,14 +8,6 @@
 //! cannot start. The same thread keeps the computer awake while music plays and hears when it runs
 //! on its battery, where a person wants that.
 
-#![cfg_attr(
-    not(target_os = "linux"),
-    expect(
-        dead_code,
-        reason = "the controls, the tray and the notices of these systems follow"
-    )
-)]
-
 mod board;
 mod identity;
 #[cfg(target_os = "linux")]
@@ -34,5 +26,5 @@ pub use identity::Identity;
 pub use linux::{Error, Presence, follow, pass_on, status, tell};
 pub use order::{Order, Step, Switch, Wish};
 #[cfg(not(target_os = "linux"))]
-pub use others::{Error, Presence, follow, pass_on, status, tell};
+pub use others::{Error, Presence, Sign, follow, pass_on, status, tell};
 pub use sign::{Entry, Hands, LINES, Said};

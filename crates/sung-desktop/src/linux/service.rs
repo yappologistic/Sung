@@ -13,13 +13,14 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use parking_lot::RwLock;
-use sung_model::{Command, Repeat, Setting};
+use sung_model::{Command, Repeat};
 use zbus::interface;
 use zbus::object_server::SignalEmitter;
 use zbus::{ObjectPath, Variant};
 
 use super::metadata::{self, micros};
 use crate::identity::Identity;
+use crate::order;
 use crate::view::View;
 
 /// `org.mpris.MediaPlayer2`: which program this is.
@@ -220,16 +221,7 @@ impl Player {
     /// "If the value would be 0, act like a call to Pause." Beyond the limits is the limit.
     #[zbus(property)]
     fn set_rate(&self, rate: f64) {
-        if rate == 0.0 {
-            return (self.send)(Command::Pause);
-        }
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "it is between 50 and 200, and no number at all becomes 0, which is 50 there"
-        )]
-        let percent = (rate.clamp(0.5, 2.0) * 100.0).round() as u16;
-        (self.send)(Command::Set(Setting::Speed(percent)));
+        (self.send)(order::at_rate(rate));
     }
 
     #[zbus(property(emits_changed_signal = "const"))]
@@ -264,7 +256,7 @@ impl Player {
 
     #[zbus(property)]
     pub(crate) fn can_seek(&self) -> bool {
-        self.view.read().can_seek()
+        self.view.read().length().is_some()
     }
 
     #[zbus(property(emits_changed_signal = "const"))]
