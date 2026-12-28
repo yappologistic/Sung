@@ -430,7 +430,7 @@ fn panel(app: &App, t: &Theme, listening: &Listening, chords: &[Chord]) -> El {
 
 fn refused(why: Refusal) -> &'static str {
     match why {
-        Refusal::Desktop => "The desktop may keep that for itself",
+        Refusal::Desktop => "The system may keep that for itself",
         Refusal::Writing => "That is needed for writing",
         Refusal::Taken => "That does something else already",
     }

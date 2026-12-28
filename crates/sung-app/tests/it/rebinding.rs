@@ -125,9 +125,9 @@ fn what_the_desktop_and_a_text_field_need_is_refused() {
         (
             Key::Command('t'),
             ctrl_alt,
-            "The desktop may keep that for itself",
+            "The system may keep that for itself",
         ),
-        (text("k"), logo, "The desktop may keep that for itself"),
+        (text("k"), logo, "The system may keep that for itself"),
         (Key::Command('v'), CTRL, "That is needed for writing"),
         (
             text("5"),

@@ -65,7 +65,8 @@ install on Windows and macOS.
 | macOS 13 and later | `macos-aarch64.dmg` for Apple silicon, `macos-x86_64.dmg` for Intel |
 | Linux | `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`, see [below](#linux) |
 
-Sung is signed by nobody whom Microsoft or Apple know, so both warn before its first start:
+Windows and macOS are new here and still a beta. Sung is signed by nobody whom Microsoft or Apple
+know, so both warn before its first start:
 
 - **Windows**: choose *More info*, then *Run anyway*. The installer asks for no administrator.
 - **macOS**: drag Sung to Applications and open it once. Then choose *Open Anyway* in System Settings

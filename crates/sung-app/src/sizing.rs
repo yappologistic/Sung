@@ -207,7 +207,7 @@ pub(crate) fn row_of(app: &App) -> Entry {
     let detail = if drawn < asked {
         Some(format!("This window has room for {}", words(drawn)))
     } else if chosen.is_none() && asked.to_bits() != 1.0_f32.to_bits() {
-        Some(format!("The desktop asks for {}", words(asked)))
+        Some(format!("The system asks for {}", words(asked)))
     } else {
         None
     };

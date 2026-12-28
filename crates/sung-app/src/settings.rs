@@ -433,7 +433,7 @@ fn playback(app: &App, room: f32) -> Group {
     rows.push(toggle(
         app,
         "Announce songs",
-        Some("The desktop shows each song as it begins"),
+        Some("The system shows each song as it begins"),
         now.notifications,
         Setting::Notifications,
     ));

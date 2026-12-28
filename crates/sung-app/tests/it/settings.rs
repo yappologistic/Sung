@@ -364,7 +364,7 @@ fn actions_lead_to_settings(state: State) {
 #[test]
 fn what_the_desktop_decides_is_said_and_cannot_be_changed() {
     let mut rig = Rig::named("settings", TALL);
-    let said = "The desktop asks for this";
+    let said = "The system asks for this";
     assert!(!rig.says(said));
     for name in ["set High contrast", "set Reduce motion"] {
         if name == "set High contrast" {
@@ -387,7 +387,7 @@ fn what_the_desktop_decides_is_said_and_cannot_be_changed() {
     rig.wait(0.2);
     assert!(!rig.says(said));
     assert!(rig.find("set Liquid glass").disabled);
-    assert!(rig.says("Solid, as the desktop asks"));
+    assert!(rig.says("Solid, as the system asks"));
     rig.runtime().set_system_reduced_transparency(false);
     settings(&mut rig, |now| now.high_contrast = true);
     assert!(rig.says("Solid while the contrast is high"));

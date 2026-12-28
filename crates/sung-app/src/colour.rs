@@ -74,7 +74,7 @@ fn name(colour: Colour) -> &'static str {
     match colour {
         Colour::Plain => "None",
         Colour::Cover => "From the cover, for play and the seek bar",
-        Colour::Desktop => "From the desktop",
+        Colour::Desktop => "From the system",
         Colour::File => "From your colours.toml",
         Colour::Own(rgb) => ACCENTS
             .iter()
