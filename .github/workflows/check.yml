@@ -105,6 +105,7 @@ jobs:
         shell: bash
     env:
       ONLY: ${{ inputs.only || '--workspace' }}
+      SOUND: ${{ !inputs.only || contains(inputs.only, '--workspace') || contains(inputs.only, 'sung-audio') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -112,7 +113,11 @@ jobs:
       - name: ffmpeg
         run: |
           if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
-          else brew install --quiet ffmpeg; fi
+          else
+            # The usual one cannot make every kind of file the tests play.
+            brew install --quiet ffmpeg-full
+            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+          fi
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
@@ -121,17 +126,12 @@ jobs:
       - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass
         if: ${{ !cancelled() }}
       # Real outputs, into a device that gives back what it is given.
-      - name: Virtual sound card
-        if: ${{ !cancelled() && (contains(env.ONLY, 'workspace') || contains(env.ONLY, 'sung-audio')) }}
-        run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            choco install --no-progress -y vb-cable
-            net start audiosrv || true
-          else
-            brew install --quiet --cask blackhole-2ch
-            sudo killall coreaudiod
-          fi
-          cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device::
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+        if: ${{ !cancelled() && env.SOUND == 'true' && runner.os == 'Windows' }}
+      - run: brew install --quiet --cask blackhole-2ch && sudo killall coreaudiod
+        if: ${{ !cancelled() && env.SOUND == 'true' && runner.os == 'macOS' }}
+      - run: cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device
+        if: ${{ !cancelled() && env.SOUND == 'true' }}
 
   screen:
     if: ${{ inputs.screen }}

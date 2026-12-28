@@ -10,13 +10,14 @@
 
 mod again;
 mod group;
+mod pipe;
 mod place;
 mod whole;
 
 use std::ffi::OsStr;
 use std::fmt;
-use std::io::{self, Read as _};
-use std::process::{ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
+use std::io::{self, PipeReader, Read as _};
+use std::process::{ChildStderr, ChildStdin, Command, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::JoinHandle;
@@ -116,7 +117,7 @@ impl Program {
     }
 
     /// Lets it write this many bytes before somebody has to read them, in place of the 64 KiB there
-    /// are otherwise. The system may give less, and up to 1 MiB to anybody.
+    /// are otherwise. The system may give less. Linux gives up to 1 MiB to anybody.
     #[must_use]
     pub fn with_room(mut self, bytes: usize) -> Self {
         self.room = Some(bytes);
@@ -141,29 +142,26 @@ impl Program {
         } else {
             Stdio::null()
         };
-        let command = self
-            .command
-            .stdin(input)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut group = Group::start(command).map_err(|error| match error.kind() {
+        let refused = |error| match io::Error::kind(&error) {
             io::ErrorKind::NotFound => Error::Missing(name.clone()),
             _ => Error::Refused {
                 name: name.clone(),
                 error,
             },
-        })?;
+        };
+        let room = self.room.unwrap_or(pipe::USUAL);
+        let (output, writer) = pipe::with_room(room).map_err(refused)?;
+        let command = self.command.stdin(input).stdout(writer);
+        let mut group = Group::start(command.stderr(Stdio::piped())).map_err(refused)?;
+        // It holds the other end of the pipe, which has to close when the program ends.
+        drop(self.command);
         let child = group.child();
-        let (input, output, errors) =
-            (child.stdin.take(), child.stdout.take(), child.stderr.take());
-        if let Some((output, room)) = output.as_ref().zip(self.room) {
-            widen(output, room);
-        }
+        let (input, errors) = (child.stdin.take(), child.stderr.take());
         // From here on dropping `running` cleans up.
         let mut running = Running {
             group: Arc::new(Mutex::new(group)),
             input,
-            output,
+            output: Some(output),
             said: Arc::default(),
             closed: None,
             reader: None,
@@ -179,7 +177,7 @@ impl Program {
                     let _close: std::sync::mpsc::Sender<()> = close;
                     keep_tail(errors, &said);
                 })
-                .map_err(|error| Error::Refused { name, error })?;
+                .map_err(refused)?;
             running.reader = Some(reader);
             running.closed = Some(closed);
         }
@@ -201,22 +199,11 @@ fn keep_tail(mut errors: ChildStderr, said: &Mutex<Vec<u8>>) {
     }
 }
 
-/// Makes room in a pipe. Refused where a person has very many pipes open. Then the program waits
-/// more often.
-#[cfg(target_os = "linux")]
-fn widen(output: &ChildStdout, room: usize) {
-    let _ = rustix::pipe::fcntl_setpipe_size(output, room);
-}
-
-/// Only Linux lets anybody choose.
-#[cfg(not(target_os = "linux"))]
-fn widen(_: &ChildStdout, _: usize) {}
-
 /// A program that was started. Dropping it ends the program.
 pub struct Running {
     group: Arc<Mutex<Group>>,
     input: Option<ChildStdin>,
-    output: Option<ChildStdout>,
+    output: Option<PipeReader>,
     said: Arc<Mutex<Vec<u8>>>,
     closed: Option<Receiver<()>>,
     reader: Option<JoinHandle<()>>,
@@ -236,7 +223,7 @@ impl Running {
     }
 
     /// The pipe from its output, once.
-    pub fn take_output(&mut self) -> Option<ChildStdout> {
+    pub fn take_output(&mut self) -> Option<PipeReader> {
         self.output.take()
     }
 

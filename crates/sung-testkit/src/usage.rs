@@ -66,6 +66,19 @@ pub fn children<'a>(process: u32, name: impl Into<Option<&'a str>>) -> io::Resul
         .collect())
 }
 
+/// All that a process started, and what those started, by their numbers. The program that does the
+/// work may be started by another of the same name: what Chocolatey puts in `PATH` is no more than
+/// that.
+pub fn family(process: u32) -> io::Result<Vec<u32>> {
+    let mut all = children(process, None)?;
+    let mut next = 0;
+    while let Some(one) = all.get(next) {
+        all.extend(children(*one, None)?);
+        next += 1;
+    }
+    Ok(all)
+}
+
 /// Whether a process runs. On Unix one that ended and was not waited for does not.
 pub fn runs(process: u32) -> bool {
     system::threads(process).is_ok_and(|threads| !threads.is_empty())

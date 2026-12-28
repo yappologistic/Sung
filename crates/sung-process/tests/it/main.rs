@@ -13,7 +13,7 @@ use std::io::{Read as _, Write as _};
 use std::time::{Duration, Instant};
 
 use sung_process::{Error, Program, Running, Stop};
-use sung_testkit::{alone, runs};
+use sung_testkit::{alone, family, runs, stop};
 
 const SOON: Duration = Duration::from_secs(5);
 
@@ -76,18 +76,6 @@ fn the_end_of_what_it_complains_about_is_kept() {
     assert!(words.len() <= 2048);
 }
 
-/// The program itself and all that it started, by their numbers.
-fn family() -> Vec<u32> {
-    let of = |parent| sung_testkit::children(parent, None).unwrap();
-    let mut all = of(std::process::id());
-    let mut next = 0;
-    while let Some(one) = all.get(next) {
-        all.extend(of(*one));
-        next += 1;
-    }
-    all
-}
-
 #[test]
 fn dropping_it_ends_it() {
     if !alone() {
@@ -95,7 +83,7 @@ fn dropping_it_ends_it() {
     }
     let mut running = sh("echo here; exec sleep 100").spawn().unwrap();
     assert_eq!(first_line(&mut running), "here");
-    let programs = family();
+    let programs = family(std::process::id()).unwrap();
     assert_ne!(programs, Vec::<u32>::new());
     assert_eq!(running.wait(Duration::from_millis(30)), None);
     let begin = Instant::now();
@@ -125,7 +113,7 @@ fn what_it_started_ends_with_it() {
     let script = "trap '' TERM HUP INT; sleep 100 & echo here; wait";
     let mut running = sh(script).spawn().unwrap();
     assert_eq!(first_line(&mut running), "here");
-    let programs = family();
+    let programs = family(std::process::id()).unwrap();
     assert!(programs.len() >= 2, "{programs:?}");
     let begin = Instant::now();
     drop(running);
@@ -136,23 +124,29 @@ fn what_it_started_ends_with_it() {
     let script = "sleep 100 & echo here; read line; exit 0";
     let mut running = sh(script).with_input().spawn().unwrap();
     assert_eq!(first_line(&mut running), "here");
-    let programs = family();
+    let programs = family(std::process::id()).unwrap();
     assert!(programs.len() >= 2, "{programs:?}");
     drop(running.take_input());
     assert_eq!(running.wait(SOON), Some(true));
     assert!(programs.into_iter().all(gone));
 }
 
-/// Windows has nothing like it.
-#[cfg(unix)]
 #[test]
-fn a_stopped_program_can_be_ended() {
-    let mut running = sh("echo $$; kill -STOP $$").spawn().unwrap();
-    let program = first_line(&mut running).parse().unwrap();
+fn a_program_that_stands_still_can_be_ended() {
+    if !alone() {
+        return;
+    }
+    let mut running = sh("echo here; exec sleep 100").spawn().unwrap();
+    assert_eq!(first_line(&mut running), "here");
+    let programs = family(std::process::id()).unwrap();
+    assert_ne!(programs, Vec::<u32>::new());
+    for program in &programs {
+        stop(*program).unwrap();
+    }
     assert_eq!(running.wait(Duration::from_millis(100)), None);
     let begin = Instant::now();
     drop(running);
-    assert!(gone(program));
+    assert!(programs.into_iter().all(gone));
     assert!(begin.elapsed() < Duration::from_secs(1));
 }
 

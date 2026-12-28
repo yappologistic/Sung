@@ -117,6 +117,16 @@ fn wait(inbox: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
     }
 }
 
+/// Whether this process sleeps while nothing plays and nothing changes.
+fn assert_quiet() {
+    // To count takes some wakes as well.
+    let (before, begin) = (wakes(), wakes());
+    std::thread::sleep(Duration::from_secs(3));
+    let woken = (wakes() - begin).saturating_sub(begin - before);
+    println!("{woken} wakes in three quiet seconds");
+    assert!(woken < 10);
+}
+
 /// The device's id. It shows up a moment after it was made.
 fn listed(audio: &Audio, inbox: &Receiver<Event>) -> Arc<str> {
     let begin = Instant::now();
@@ -221,9 +231,7 @@ fn a_real_device_gets_every_sample_and_may_go_away() {
     drop(recorder);
     assert_whole(&heard_in(&recording));
     // Nothing plays, so nothing wakes.
-    let before = wakes();
-    std::thread::sleep(Duration::from_secs(2));
-    println!("{} wakes in two silent seconds", wakes() - before);
+    assert_quiet();
     // The device goes away in the middle of a song, and nothing else may be opened.
     audio.load(song(3, &one, Duration::ZERO));
     audio.play();
@@ -295,6 +303,7 @@ fn real_devices_are_noticed() {
         Event::Devices(devices) => devices.iter().any(is_silent) == wanted,
         _ => false,
     };
+    audio.list_devices();
     wait(&inbox, |event| listed(event, false));
     let begin = Instant::now();
     let sink = Sink::new();
@@ -305,9 +314,7 @@ fn real_devices_are_noticed() {
     wait(&inbox, |event| listed(event, false));
     println!("noticed {:?} after it went", begin.elapsed());
     std::thread::sleep(Duration::from_secs(1));
-    let before = wakes();
-    std::thread::sleep(Duration::from_secs(3));
-    println!("{} wakes in three quiet seconds", wakes() - before);
+    assert_quiet();
     let begin = Instant::now();
     drop(audio);
     assert!(begin.elapsed() < Duration::from_millis(200));

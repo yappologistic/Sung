@@ -50,7 +50,7 @@ fn only_what_is_new_or_changed_is_read() {
     assert_eq!((shelf.read(), again.unread, again.bad.len()), (0, 0, 1));
 
     let id = shelf.named("A").track.id.clone();
-    assert_eq!(id, track_id(&home.join("one/01.flac")));
+    assert_eq!(id, track_id(&home.join("one").join("01.flac")));
     song(&home.join("one/01.flac"), &["title=A2", "album=One"]);
     shelf.look(&[&home]);
     assert_eq!((shelf.read(), &shelf.named("A2").track.id), (1, &id));

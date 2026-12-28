@@ -3,9 +3,9 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
-use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{self, BufRead as _, BufReader, PipeReader, Read as _, Write as _};
 use std::path::PathBuf;
-use std::process::{ChildStdin, ChildStdout};
+use std::process::ChildStdin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -403,7 +403,7 @@ impl Drop for Live {
     }
 }
 
-fn read_lines(output: ChildStdout, mut line: impl FnMut(String) -> bool) {
+fn read_lines(output: PipeReader, mut line: impl FnMut(String) -> bool) {
     let mut output = BufReader::new(output);
     loop {
         let mut text = String::new();

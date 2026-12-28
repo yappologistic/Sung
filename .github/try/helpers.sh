@@ -29,7 +29,23 @@ runtime = QuickJsRuntime(os.environ["QJS"]).info
 print("Python", sys.version)
 print("yt-dlp", yt_dlp.version.__version__, runtime)
 assert runtime.supported
-# That it can speak to servers in secret and knows whom to believe.
-requests.get("https://pypi.org/pypi/yt-dlp-ejs/json", timeout=30).raise_for_status()
+END
+
+# And as Sung does it for whoever wants a newer yt-dlp than the one that came with it.
+alone "$python" -I - << 'END'
+import hashlib, importlib.metadata, sys, zipfile
+import requests
+about = requests.get("https://pypi.org/pypi/yt-dlp/json", timeout=30).json()
+wheel = next(file for file in about["urls"] if file["packagetype"] == "bdist_wheel")
+packed = requests.get(wheel["url"], timeout=60).content
+assert hashlib.sha256(packed).hexdigest() == wheel["digests"]["sha256"]
+with open("yt_dlp.whl", "wb") as file:
+    file.write(packed)
+with zipfile.ZipFile("yt_dlp.whl") as package:
+    package.extractall("newer")
+sys.path.insert(0, "newer")
+import yt_dlp.extractor.youtube
+assert "newer" in yt_dlp.__file__
+print("fetched", [one.version for one in importlib.metadata.distributions(name="yt-dlp", path=["newer"])])
 END
 du -sk "$helpers" "$(dirname "$python")"

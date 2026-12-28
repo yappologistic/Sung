@@ -12,5 +12,6 @@ mod person;
 pub(crate) mod pipe;
 pub mod power;
 pub mod process;
+pub mod room;
 pub mod toast;
 mod window;

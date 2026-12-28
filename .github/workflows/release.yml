@@ -151,6 +151,46 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  music:
+    name: Music with the helpers for ${{ matrix.system }}
+    needs: helpers
+    runs-on: ${{ matrix.system }}-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos, machine: aarch64, beside: target/debug/Helpers }
+          - { system: windows, machine: x86_64, beside: target/debug/deps/helpers }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Another ffmpeg, to make the files with
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
+          else brew install --quiet ffmpeg; fi
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - uses: actions/download-artifact@v8
+        with:
+          name: helpers-${{ matrix.system }}-${{ matrix.machine }}
+      # Tests look for the helpers where Sung does: beside the program that runs.
+      - run: |
+          tar -xf helpers.tar
+          mkdir -p "$BESIDE"
+          cp helpers/ffmpeg* helpers/ffprobe* "$BESIDE"
+        env:
+          BESIDE: ${{ matrix.beside }}
+      - run: >-
+          cargo nextest run --locked --profile ci --no-fail-fast
+          -p sung-audio -p sung-covers -p sung-files -p sung-state
+
   try:
     name: Try it on ${{ matrix.runner }}
     needs: [linux, others]
@@ -198,7 +238,7 @@ jobs:
   publish:
     name: Put it on the release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: try
+    needs: [try, music]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
