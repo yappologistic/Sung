@@ -4,6 +4,7 @@
 mod linux;
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::process::{Command, ExitStatus};
 use std::time::{Duration, Instant};
 use std::{env, fmt, io, process, thread};
@@ -19,6 +20,9 @@ use self::linux as system;
 const POOLS: &str = "MALLOC_ARENA_MAX";
 /// The one that keeps it from raising the size from which on memory is given back at once.
 const LARGE: &str = "MALLOC_MMAP_THRESHOLD_";
+
+/// How many times more the rounds are run while memory grows.
+const MORE: usize = 6;
 
 /// How long threads that are ending may take.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -156,8 +160,9 @@ impl fmt::Display for Usage {
 ///
 /// Memory is judged by the second half: an allocator keeps some of what it was given, so the
 /// first rounds always grow, while a leak grows by as much in the second half as in the first.
-/// So are handles on Windows. `slack` is the growth in kilobytes to accept there. `round` is given
-/// its number, counting from 0.
+/// So are handles on Windows. While it does, the rounds go on for a while: an allocator that takes
+/// longer comes to an end, and a leak does not. `slack` is the growth in kilobytes to accept
+/// between one time and the next. `round` is given its number, counting from 0.
 ///
 /// The numbers belong to the process, and other tests running in it disturb them. So the test that
 /// calls this is run once more by itself, and that run is the one that counts.
@@ -174,6 +179,15 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
     let (threads_when_warm, ours_when_warm) = (threads(), ours());
     let first = run(rounds);
     let mut second = run(rounds);
+    let mut memory = vec![first.memory, second.memory];
+    let grows = |memory: &[usize]| matches!(memory, [.., a, b] if *b > a + slack);
+    while grows(&memory) && memory.len() < 2 + MORE {
+        second = run(rounds);
+        memory.push(second.memory);
+    }
+    if memory.len() > 2 {
+        let _ = writeln!(io::stderr(), "memory took long to settle: {memory:?} kB");
+    }
     // The threads that Windows has in every program open and keep a few things of their own, now and
     // then. One that stays for each round is far more.
     let files = if cfg!(windows) {
@@ -188,9 +202,8 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
     let begin = Instant::now();
     while more(&second) && begin.elapsed() < SETTLE {
         thread::park_timeout(Duration::from_millis(5));
-        let memory = second.memory;
         second = Usage {
-            memory,
+            memory: second.memory,
             ..Usage::now()
         };
     }
@@ -199,10 +212,11 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
         second.threads = second.threads.min(warm.threads);
     }
     let left_behind = more(&second);
-    let grew = second.memory > first.memory + slack;
+    let grew = grows(&memory);
     assert!(
         !left_behind && !grew,
         "leak over {rounds} rounds.\nwarm:   {warm}\nfirst:  {first}\nsecond: {second}\n\
+         memory, each time: {memory:?} kB\n\
          threads when warm: {threads_when_warm}\nthreads now:       {}",
         threads()
     );
