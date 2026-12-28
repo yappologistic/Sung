@@ -56,12 +56,12 @@ Type: filesandordirs; Name: "{userappdata}\Sung\modules"
 { Has a player that runs save everything and end. }
 procedure EndSung();
 var
-  Code: Integer;
-  Program: String;
+  Player: String;
+  Ended: Integer;
 begin
-  Program := ExpandConstant('{app}\Sung.exe');
-  if FileExists(Program) then
-    Exec(Program, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Player := ExpandConstant('{app}\Sung.exe');
+  if FileExists(Player) then
+    Exec(Player, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Ended);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
