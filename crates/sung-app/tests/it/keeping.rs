@@ -47,7 +47,10 @@ fn it_goes_on_only_when_that_was_chosen_and_music_plays() {
 #[test]
 fn it_asks_first_only_while_closing_would_stop_the_music() {
     let mut rig = Rig::new(State::Playing, NARROW);
-    choose(&mut rig, &[DeskChoice::AskClosing(true)]);
+    choose(
+        &mut rig,
+        &[DeskChoice::Background(false), DeskChoice::AskClosing(true)],
+    );
     assert!(!closes(&mut rig));
     assert!(rig.has("dialog") && rig.says("Close Sung?"));
     // The button that changes nothing has the keyboard.

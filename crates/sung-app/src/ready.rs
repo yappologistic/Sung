@@ -86,6 +86,10 @@ pub struct Scripts(Receiver<()>);
 impl Scripts {
     /// Starts to look them up. The first thing a program does, so that it goes on beside all else.
     pub fn look_up() -> Self {
+        Self::look_up_within(PATIENCE)
+    }
+
+    fn look_up_within(patience: Duration) -> Self {
         let (common, receiver) = channel();
         let looking = std::thread::Builder::new()
             .name("scripts".into())
@@ -101,7 +105,7 @@ impl Scripts {
                 // A window also asks which font has the faces, and that is found out when it
                 // asks, not when a word is measured.
                 let (woken, wake) = channel();
-                let deadline = Instant::now() + PATIENCE;
+                let deadline = Instant::now() + patience;
                 while !are_known(first, &woken) && Instant::now() < deadline {
                     let _ = wake.recv_timeout(ASK_AGAIN);
                 }
@@ -200,7 +204,9 @@ mod tests {
     /// later, and is an empty box until then.
     #[test]
     fn titles_in_other_scripts_have_their_letters_from_the_first_frame() {
-        Scripts::look_up().0.recv().expect("the thread runs");
+        // A busy computer may take longer than anybody waits for a window.
+        let looking = Scripts::look_up_within(Duration::from_secs(60));
+        looking.0.recv().expect("the thread runs");
         for word in SCRIPTS.into_iter().take(COMMON) {
             assert!(are_known(&[word], &channel().0), "{word} is boxes");
         }

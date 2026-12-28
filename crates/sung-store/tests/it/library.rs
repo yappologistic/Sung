@@ -321,6 +321,7 @@ fn words_of_the_persons_own_have_an_end() {
 }
 
 /// Bytes this thread has asked the system for, and how many times.
+#[cfg(target_os = "linux")]
 fn asked_for() -> (u64, u64) {
     let told = fs::read_to_string("/proc/thread-self/io").unwrap();
     let count = |name: &str| {
@@ -332,7 +333,8 @@ fn asked_for() -> (u64, u64) {
 
 /// A disk that is busy lets every page wait that is asked for by itself. So all of the library is
 /// asked for in a few large pieces, also what opening it has no use for, but of a very large one
-/// only the beginning.
+/// only the beginning. Only Linux counts what was asked for.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_library_is_read_in_one_go_before_it_is_opened() {
     let home = tempfile::tempdir().unwrap();

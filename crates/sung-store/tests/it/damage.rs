@@ -243,6 +243,13 @@ fn a_library_that_is_locked_is_left_where_it_is() {
     assert_eq!(saved.library.liked.len(), 40);
 }
 
+/// Has a shell run a program that cannot make a file larger than this many bytes. A write beyond
+/// fails like one to a full disk. POSIX counts in 512 bytes, the shell of a Mac in 1024.
+fn limit(bytes: usize) -> String {
+    let blocks = bytes / if cfg!(target_os = "macos") { 1024 } else { 512 };
+    format!("trap '' XFSZ; ulimit -f {blocks}; exec \"$0\" \"$@\"")
+}
+
 /// A value has to be taken out, and there is no room for the copy that is made before. What cannot
 /// be written now can be another time, and until then nothing is lost.
 #[test]
@@ -263,9 +270,8 @@ fn a_full_disk_costs_nothing() {
         .execute("UPDATE track SET body = '{' WHERE id = 'liked7'", [])
         .unwrap();
     let before = fs::read(&path).unwrap();
-    // 64 KB, in the 512 bytes that POSIX counts in. A write beyond fails like one to a full disk.
     let ended = Command::new("sh")
-        .args(["-c", "trap '' XFSZ; ulimit -f 128; exec \"$0\" \"$@\""])
+        .args(["-c", &limit(64 << 10)])
         .arg(std::env::current_exe().unwrap())
         .args(["--exact", NAME])
         .arg(home.path())
@@ -308,19 +314,16 @@ fn a_damaged_library_stays_where_it_is_while_the_disk_is_full() {
     bytes[begin..][..4096].fill(0xa5);
     fs::write(&path, &bytes).unwrap();
     // Too little for any library, and nearly enough for this one.
-    for blocks in [128, bytes.len() / 512 - 40] {
+    for most in [64 << 10, bytes.len() - (20 << 10)] {
         let ended = Command::new("sh")
-            .arg("-c")
-            .arg(format!(
-                "trap '' XFSZ; ulimit -f {blocks}; exec \"$0\" \"$@\""
-            ))
+            .args(["-c", &limit(most)])
             .arg(std::env::current_exe().unwrap())
             .args(["--exact", NAME])
             .arg(home.path())
             .output()
             .unwrap();
-        assert!(ended.status.success(), "{blocks}: {ended:?}");
-        assert!(fs::read(&path).unwrap() == bytes, "{blocks}");
+        assert!(ended.status.success(), "{most}: {ended:?}");
+        assert!(fs::read(&path).unwrap() == bytes, "{most}");
         for other in ["library.db.broken", "library.db.new"] {
             assert!(!home.path().join("data").join(other).exists(), "{other}");
         }
