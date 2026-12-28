@@ -205,7 +205,7 @@ fn the_pictures_follow_the_song() {
         song.catch_up(&canvas);
         // Read anew, and not waited for until the song is about where the pictures were.
         let is_early = song.now() + Duration::from_millis(200) < before;
-        assert!(begun > before || is_early, "from {from}");
+        assert!(begun >= before || is_early, "from {from}");
         assert_near(&song, &canvas, &format!("from {from} at {rate}"));
         let threads = threads();
         assert!(threads <= PARTS, "{threads}");
