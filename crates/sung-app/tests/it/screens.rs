@@ -838,3 +838,112 @@ fn the_sign_on_play_has_its_ink_again_after_a_wait() {
     let far = apart(&before, &drawn.picture(), sign);
     assert!(far < 10, "{far} apart");
 }
+
+#[cfg(target_os = "macos")]
+mod facts {
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    use std::path::Path;
+
+    use sung_testkit::Usage;
+
+    use super::*;
+    use crate::scenes::Step;
+
+    const PINGFANG: &str = "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc";
+    const WORDS: &str =
+        "\u{6f22}\u{5b57} \u{304b}\u{306a}\u{30ab}\u{30ca} \u{d55c}\u{ae00} \u{6b4c}\u{66f2}";
+
+    fn say(what: &str, words: &'static str) {
+        let mut drawn = Drawn::new("songs-many", false);
+        for step in [Step::Ctrl('k'), Step::Type("abc")] {
+            let seconds = act(drawn.stepper.runtime_mut(), step).unwrap();
+            drawn.wait(seconds);
+        }
+        drawn.wait(3.0);
+        for _ in 0..40 {
+            std::thread::park_timeout(Duration::from_millis(50));
+            drawn.wait(0.2);
+        }
+        let seconds = act(drawn.stepper.runtime_mut(), Step::Type(words)).unwrap();
+        let mut slowest = Duration::ZERO;
+        let mut frames = Vec::new();
+        for _ in 0..30 {
+            let begun = Instant::now();
+            drawn.stepper.step_by(FRAME).unwrap();
+            slowest = slowest.max(begun.elapsed());
+            frames.push(begun.elapsed().as_millis());
+        }
+        drawn.wait(seconds);
+        for _ in 0..40 {
+            std::thread::park_timeout(Duration::from_millis(50));
+            drawn.wait(0.2);
+        }
+        let picture = drawn.picture();
+        let mut hash = DefaultHasher::new();
+        picture.bytes.hash(&mut hash);
+        say_it(&format!(
+            "{what} {:x} {} slowest {slowest:?} {frames:?}",
+            hash.finish(),
+            Usage::now()
+        ));
+    }
+
+    #[expect(clippy::print_stdout, reason = "for the log of the run")]
+    fn say_it(what: &str) {
+        println!("FACT {what}");
+    }
+
+    fn map() {
+        let bytes = sung_native::fonts::mapped(Path::new(PINGFANG)).unwrap();
+        rune::text::add_static_font(bytes);
+    }
+
+    #[test]
+    fn facts_picture_a_plain() {
+        say("plain", WORDS);
+    }
+
+    #[test]
+    fn facts_picture_b_mapped() {
+        map();
+        say("mapped", WORDS);
+    }
+
+    #[test]
+    fn facts_picture_c_plain_again() {
+        say("plain again", WORDS);
+    }
+
+    #[test]
+    fn facts_picture_d_mapped_again() {
+        map();
+        say("mapped again", WORDS);
+    }
+
+    #[test]
+    fn facts_picture_e_other_words() {
+        say("other words", "\u{6f22} \u{304b}\u{ab}\u{30ca} \u{d55c}");
+    }
+
+    #[test]
+    fn facts_scrolling() {
+        fill_the_pool();
+        let mut drawn = Drawn::new("songs-many", false);
+        let mut way = 1.0;
+        let mut memory = Vec::new();
+        for _ in 0..24 {
+            way = -way;
+            for step in 0..100 {
+                drawn.stepper.runtime_mut().wheel(600.0, 400.0, way * 672.0);
+                drawn.wait(0.1);
+                std::thread::park_timeout(Duration::from_millis(8));
+                drawn.wait(0.05);
+                if step % 4 == 0 {
+                    drawn.picture();
+                }
+            }
+            memory.push(Usage::now().memory);
+        }
+        say_it(&format!("scrolling {memory:?}"));
+    }
+}
