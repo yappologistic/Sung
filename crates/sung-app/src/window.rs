@@ -96,12 +96,29 @@ pub fn window(app: App) -> rune::App<App> {
         .prewarm_shaders([sung_ui::cut_shader()])
         .compositor(GlassCompositor::new(App::glass));
     #[cfg(target_os = "macos")]
-    let window = window.standard_menus();
+    let window = as_on_a_mac(window, &keys);
     desk.hang(window.handle());
-    #[cfg(target_os = "macos")]
-    desk.name_keys(&keys);
     let _ = bell.window.set(window.handle());
     window
+}
+
+/// A title bar over the window's content, and not over a part of it.
+#[cfg(target_os = "macos")]
+pub(crate) const TITLED: rune::Chrome = rune::Chrome {
+    full_size_content: false,
+    ..rune::Chrome::DEFAULT
+};
+
+/// With a menu bar, and under a title bar in the window's own colour, which macOS moves the window
+/// by.
+#[cfg(target_os = "macos")]
+fn as_on_a_mac(window: rune::App<App>, keys: &sung_model::Keys) -> rune::App<App> {
+    let window = window
+        .standard_menus()
+        .chrome(TITLED)
+        .on_window(|_| sung_native::title::blend());
+    let items = crate::bar::items(keys).into_iter();
+    items.fold(window, rune::App::menu_item)
 }
 
 /// The mini player over a state, for drawing it without a screen.

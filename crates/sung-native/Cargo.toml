@@ -36,7 +36,12 @@ block2.workspace = true
 dispatch2.workspace = true
 libc.workspace = true
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSImage"] }
+objc2-app-kit = { workspace = true, features = [
+    "NSApplication",
+    "NSImage",
+    "NSResponder",
+    "NSWindow",
+] }
 objc2-core-foundation = { workspace = true, features = [
     "CFCGTypes",
     "CFDate",
@@ -48,6 +53,7 @@ objc2-foundation = { workspace = true, features = [
     "NSArray",
     "NSData",
     "NSDictionary",
+    "NSEnumerator",
     "NSString",
     "NSValue",
 ] }

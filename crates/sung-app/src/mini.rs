@@ -223,7 +223,10 @@ fn window_of(shape: MiniShape, size: f32) -> (f32, f32) {
 
 /// The window's description, `size` large.
 fn spec(size: (f32, f32)) -> SharedWindowSpec<App> {
-    SharedWindowSpec::new("mini", TITLE, size, view)
+    let spec = SharedWindowSpec::new("mini", TITLE, size, view);
+    #[cfg(target_os = "macos")]
+    let spec = spec.chrome(crate::window::TITLED);
+    spec
         // What cannot change its size floats on a tiling desktop. The limits alone say that: Rune
         // holds a window that is not `resizable` at its first size, and another shape needs another.
         .options(WindowOptions::default().min_size(size).max_size(size))
@@ -300,6 +303,8 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
     cx.zoom(app.mini.size);
     app.scale.set(cx.env().scale);
     crate::view::dress(app, cx);
+    #[cfg(target_os = "macos")]
+    sung_native::title::blend();
     app.mini.stage.set_env(app.glass.env());
     let t = &app.theme();
     let size = shapes::size_of(app.mini.shape);
