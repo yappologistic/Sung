@@ -217,7 +217,7 @@ Expect 'the queue is kept' '"Headlights"'
 Keys '^{ESC}'
 Start-Sleep 2
 Keys 'Sung'
-See 16-start-menu 4
+See 16-start-menu 15
 Keys '{ESC}'
 Start-Sleep 1
 Get-Process Sung | ForEach-Object { [void]$_.CloseMainWindow() }
