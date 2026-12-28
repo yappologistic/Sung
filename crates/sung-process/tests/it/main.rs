@@ -9,6 +9,8 @@
 mod again;
 mod soak;
 
+#[cfg(windows)]
+use std::io::BufRead as _;
 use std::io::{Read as _, Write as _};
 use std::time::{Duration, Instant};
 
@@ -164,6 +166,34 @@ fn nothing_runs_any_more_once_it_is_dropped() {
         }
         drop(two);
         assert_eq!(children(me, None).unwrap(), Vec::<u32>::new());
+    }
+}
+
+/// Elsewhere one that is left ends by itself, because nobody reads what it says any more.
+#[cfg(windows)]
+#[test]
+fn nothing_is_left_of_a_program_that_is_killed_while_it_starts_others() {
+    const WORD: &str = "starts-others";
+    if std::env::args().any(|word| word == WORD) {
+        println!("begun");
+        loop {
+            drop(Program::new("sleep").args(["100"]).spawn().unwrap());
+        }
+    }
+    for time in 0..40 {
+        let name = "nothing_is_left_of_a_program_that_is_killed_while_it_starts_others";
+        let mut starts = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture", WORD])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = std::io::BufReader::new(starts.stdout.take().unwrap()).lines();
+        assert!(said.any(|line| line.unwrap().contains("begun")));
+        std::thread::park_timeout(Duration::from_millis(time));
+        starts.kill().unwrap();
+        starts.wait().unwrap();
+        let left = children(starts.id(), None).unwrap();
+        assert!(left.iter().copied().all(gone), "{time}: {left:?}");
     }
 }
 
