@@ -1,4 +1,5 @@
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -232,6 +233,7 @@ fn settings_of_earlier_can_be_gone_back_to() {
 }
 
 /// They may hold the password of a proxy.
+#[cfg(unix)]
 #[test]
 fn nobody_else_can_read_the_settings() {
     let home = tempfile::tempdir().unwrap();

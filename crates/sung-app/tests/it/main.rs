@@ -20,9 +20,11 @@ mod columns;
 mod covers;
 mod cut;
 mod density;
+#[cfg(target_os = "linux")]
 mod desktop;
 mod discover;
 mod discs;
+#[cfg(target_os = "linux")]
 mod ending;
 mod fake;
 mod filing;
@@ -79,6 +81,7 @@ mod verses;
 mod verses_move;
 mod video;
 mod viewer;
+#[cfg(target_os = "linux")]
 mod waking;
 mod welcome;
 mod widening;

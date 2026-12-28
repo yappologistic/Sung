@@ -92,6 +92,8 @@ pub fn window(app: App) -> rune::App<App> {
         .prewarm_effects(PrewarmEffects::ISOLATION | PrewarmEffects::AFFINE)
         .prewarm_shaders([sung_ui::cut_shader()])
         .compositor(GlassCompositor::new(App::glass));
+    #[cfg(target_os = "macos")]
+    let window = window.standard_menus();
     desk.hang(window.handle());
     #[cfg(target_os = "macos")]
     desk.name_keys(&keys);

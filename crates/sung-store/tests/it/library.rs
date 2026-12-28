@@ -1,4 +1,5 @@
-use std::fs::{self, Permissions};
+use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -391,7 +392,10 @@ fn covers_are_kept_when_the_directory_goes_by_another_path() {
     fs::create_dir(covers.join("0")).unwrap();
 
     let link = home.path().join("link");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&first, &link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(&first, &link).unwrap();
     drop(open(&link));
     assert!(
         cover.exists(),
@@ -400,7 +404,10 @@ fn covers_are_kept_when_the_directory_goes_by_another_path() {
     // They are removed by the thread that writes, which has ended.
     assert!(!covers.join("b.jpg").exists());
 
+    #[cfg(unix)]
     fs::remove_file(link).unwrap();
+    #[cfg(windows)]
+    fs::remove_dir(link).unwrap();
     let second = home.path().join("second");
     fs::rename(&first, &second).unwrap();
     let (_store, saved, _inbox) = open(&second);
@@ -411,6 +418,7 @@ fn covers_are_kept_when_the_directory_goes_by_another_path() {
 }
 
 /// What somebody listens to is nobody else's business.
+#[cfg(unix)]
 #[test]
 fn nobody_else_can_look_into_a_new_library() {
     let home = tempfile::tempdir().unwrap();
@@ -419,7 +427,11 @@ fn nobody_else_can_look_into_a_new_library() {
         about.permissions().mode() & 0o777
     };
     fs::create_dir(home.path().join("config")).unwrap();
-    fs::set_permissions(home.path().join("config"), Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(
+        home.path().join("config"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
     let (_store, ..) = open(home.path());
     assert_eq!(rights("data"), 0o700);
     // Somebody may have opened this one on purpose.

@@ -27,7 +27,7 @@ const FROM: &str = "FROM file JOIN track ON track.id = track_id WHERE NOT hidden
 /// A folder is refused if it is in another one, takes the place of those in it, and there is an
 /// end to them.
 pub(crate) fn add_folder(connection: &Connection, path: &Path) -> Result<(), StoreError> {
-    let Some(name) = path.to_str().filter(|_| path.is_absolute()) else {
+    let Some(name) = path.to_str().filter(|_| path.has_root()) else {
         return Err(StoreError::Import("That folder's name cannot be kept."));
     };
     let folders = folders(connection)?;
@@ -88,10 +88,15 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// What every path in a folder is between: `/` comes just before `0`.
+/// What every path in a folder is between: `/` comes just before `0`, and on Windows `\` before `]`.
 fn between(folder: &str) -> [String; 2] {
-    let folder = folder.trim_end_matches('/');
-    [format!("{folder}/"), format!("{folder}0")]
+    let (sign, next) = if cfg!(windows) && folder.contains('\\') {
+        ('\\', ']')
+    } else {
+        ('/', '0')
+    };
+    let folder = folder.trim_end_matches(sign);
+    [format!("{folder}{sign}"), format!("{folder}{next}")]
 }
 
 /// Every file, for [`crate::Store::files`].
@@ -569,5 +574,7 @@ mod tests {
             assert!(!within(path), "{path}");
         }
         assert_eq!(between("/"), ["/", "0"], "the whole disk");
+        #[cfg(windows)]
+        assert_eq!(between(r"C:\"), [r"C:\", "C:]"], "the whole disk");
     }
 }
