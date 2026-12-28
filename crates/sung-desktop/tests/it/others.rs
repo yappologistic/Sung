@@ -35,35 +35,25 @@ impl Place {
     }
 
     pub(crate) fn serve_window(&self) -> Served {
-        let (presence, board, commands, wishes, _) = self.serve_sign();
-        (presence, board, commands, wishes)
+        Self::serve_at(&self.address)
     }
 
-    /// The same with the signs that are put in the tray.
-    fn serve_sign(
-        &self,
-    ) -> (
-        Presence,
-        Board,
-        Receiver<Command>,
-        Receiver<Wish>,
-        Receiver<Seen>,
-    ) {
-        let board = Board::default();
-        let ((send, commands), (wish, wishes)) = (inbox(), inbox());
-        let (tell, seen) = channel();
-        let sign = move |hands| -> Box<dyn Sign> {
-            let _ = tell.send(Seen::Put(hands));
-            Box::new(Paper(tell.clone()))
-        };
-        let (place, cover) = (Some(&*self.address), |_: &_| Some(COVER.into()));
-        let presence = Presence::start(WHO, place, board.clone(), send, wish, sign, cover);
-        (presence.unwrap(), board, commands, wishes, seen)
+    /// The same in a process that did not make the place.
+    pub(crate) fn serve_at(address: &str) -> Served {
+        serve_sign(address, nobody)
     }
 
     /// Nobody else can say anything on a connection.
     #[expect(clippy::unused_self, reason = "on a bus somebody can")]
     pub(crate) fn is_spoken_for(&self) {}
+}
+
+fn serve_sign(address: &str, sign: impl Fn(Hands) -> Box<dyn Sign> + Send + 'static) -> Served {
+    let board = Board::default();
+    let ((send, commands), (wish, wishes)) = (inbox(), inbox());
+    let (place, cover) = (Some(address), |_: &_| Some(COVER.into()));
+    let presence = Presence::start(WHO, place, board.clone(), send, wish, sign, cover);
+    (presence.unwrap(), board, commands, wishes)
 }
 
 /// What happened to the sign in the tray.
@@ -115,7 +105,12 @@ impl Drop for Paper {
 #[test]
 fn the_sign_is_there_while_it_is_wanted_and_does_what_its_menu_says() {
     let place = Place::start();
-    let (_presence, board, commands, wishes, seen) = place.serve_sign();
+    let (tell, seen) = channel();
+    let sign = move |hands| -> Box<dyn Sign> {
+        let _ = tell.send(Seen::Put(hands));
+        Box::new(Paper(tell.clone()))
+    };
+    let (_presence, board, commands, wishes) = serve_sign(&place.address, sign);
     let paused = with_player(&paused(), |player| {
         let track = Arc::make_mut(player.track.as_mut().unwrap());
         track.title = "One".into();

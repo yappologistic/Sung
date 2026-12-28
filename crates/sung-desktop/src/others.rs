@@ -10,7 +10,7 @@ mod toast;
 use std::io;
 
 pub use presence::{Presence, Sign};
-pub use remote::{follow, pass_on, status};
+pub use remote::{follow, pass_on, quit, status};
 
 use crate::identity::Identity;
 

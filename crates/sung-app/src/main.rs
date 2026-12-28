@@ -62,6 +62,7 @@ fn main() -> std::process::ExitCode {
         }
         Ok(Launch::Status) => return say(&format!("{}\n", sung_app::status(there))),
         Ok(Launch::Follow) => return follow(there),
+        Ok(Launch::Quit) => return quit(there),
         Ok(launch) => launch,
         Err(why) => return fail(&why),
     };
@@ -219,6 +220,14 @@ fn follow(there: Option<&str>) -> std::process::ExitCode {
     match sung_app::follow(there, &mut std::io::stdout()) {
         Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => fail(&error.to_string()),
         _ => std::process::ExitCode::SUCCESS,
+    }
+}
+
+/// Ends the player that runs, for whoever is about to replace the program or its files.
+fn quit(there: Option<&str>) -> std::process::ExitCode {
+    match sung_app::quit(there) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => fail(&format!("Sung did not end: {error}.")),
     }
 }
 

@@ -19,6 +19,6 @@ pub mod usage;
 mod windows;
 
 #[cfg(target_os = "macos")]
-pub use macos::{alert, power, queue};
+pub use macos::{alert, power, process, queue};
 #[cfg(windows)]
-pub use windows::{alert, console, environment, identity, job, power, toast};
+pub use windows::{alert, console, environment, identity, job, power, process, toast};

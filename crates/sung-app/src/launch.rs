@@ -22,6 +22,8 @@ pub enum Launch {
     Status,
     /// To read it again whenever it changes.
     Follow,
+    /// To have the player end, and to begin none.
+    Quit,
     /// To read what can be asked.
     Help,
     /// To read which version this is.
@@ -29,7 +31,7 @@ pub enum Launch {
 }
 
 /// The words, what may follow them, and what they do, as the help has them.
-const WORDS: [(&str, &str, &str); 16] = [
+const WORDS: [(&str, &str, &str); 17] = [
     ("--play-pause", "", "Play, or pause"),
     ("--next", "", "Go to the next song"),
     ("--previous", "", "Go to the previous song"),
@@ -55,6 +57,7 @@ const WORDS: [(&str, &str, &str); 16] = [
     ("--status", "", "Say what plays, as a line of JSON"),
     ("--follow", "", "Say it again whenever it changes"),
     ("--show", "", "Bring the window to the front"),
+    ("--quit", "", "End the one that is open, and wait for that"),
     ("--version", "", "Say which version this is"),
     ("--help", "", "Say this"),
     // The addresses that a desktop hands over stand by themselves.
@@ -114,6 +117,7 @@ impl Launch {
                 "--status" => Self::Status,
                 "--follow" => Self::Follow,
                 "--show" => Self::Open,
+                "--quit" => Self::Quit,
                 "--version" | "-V" => Self::Version,
                 "--help" | "-h" => Self::Help,
                 link if link.contains("://") => continue,

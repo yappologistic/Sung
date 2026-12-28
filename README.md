@@ -198,6 +198,7 @@ These words steer the Sung that is open, for keys of the desktop, bars and scrip
 | `--like`, `--shuffle` | The other way round, or `on` or `off` |
 | `--repeat` | The next way, or `off`, `all` or `one` |
 | `--show` | Bring the window to the front |
+| `--quit` | End Sung, and wait until it has ended |
 | `--status` | Say what plays, as a line of JSON |
 | `--follow` | Say it again whenever it changes, until it is stopped |
 

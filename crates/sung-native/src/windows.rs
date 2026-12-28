@@ -11,5 +11,6 @@ pub(crate) mod media;
 mod person;
 pub(crate) mod pipe;
 pub mod power;
+pub mod process;
 pub mod toast;
 mod window;

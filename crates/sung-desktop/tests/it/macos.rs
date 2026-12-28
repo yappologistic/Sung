@@ -5,6 +5,8 @@ use std::process::{Command as Program, Stdio};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use objc2_foundation::{NSDate, NSRunLoop};
 use sung_desktop::{Board, Presence};
 use sung_model::{Command, DeskChoice};
@@ -85,8 +87,9 @@ fn ask(script: &str) -> String {
         ObjC.bindFunction('MRMediaRemoteSendCommand', ['bool', ['int', 'id']]);\
         ObjC.bindFunction('MRMediaRemoteSetElapsedTime', ['void', ['double']]);\
         const request = $.NSClassFromString('MRNowPlayingRequest');\
-        const now = () => request.localNowPlayingItem.nowPlayingInfo;\
-        const word = name => ObjC.deepUnwrap(now().valueForKey(name));";
+        const item = request.localNowPlayingItem;\
+        const info = item.js ? item.nowPlayingInfo : $.NSDictionary.dictionary;\
+        const word = name => ObjC.deepUnwrap(info.valueForKey(name));";
     let script = format!("{begin}{script}");
     said("osascript", &["-l", "JavaScript", "-e", &script])
         .trim()
@@ -113,6 +116,10 @@ fn macos_shows_the_song_and_what_is_pressed_there_arrives() {
     if !is_inside("macos::macos_shows_the_song_and_what_is_pressed_there_arrives") {
         return;
     }
+    // Only what counts as an application is shown.
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().unwrap());
+    app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    app.finishLaunching();
     let (presence, board, commands) = serve();
     let playing = at(true, TITLE);
     board.put(&playing);
@@ -128,7 +135,10 @@ fn macos_shows_the_song_and_what_is_pressed_there_arrives() {
     ]);
     until("the song", || {
         let now = ask(words);
-        println!("{now}");
+        println!(
+            "{now} {}",
+            ask("ObjC.unwrap($(request.localNowPlayingPlayerPath).description)")
+        );
         (serde_json::from_str::<serde_json::Value>(&now).ok()? == wanted).then_some(())
     });
     let next = || until("a command", || commands.try_recv().ok());

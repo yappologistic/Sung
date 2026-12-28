@@ -1,11 +1,13 @@
 //! Steering and following the player from outside the window.
 
-use std::io::Write;
+use std::io::{ErrorKind, Write};
+use std::process::{Command as Program, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use sung_desktop::{Order, Step, Switch, follow, pass_on, status};
+use sung_desktop::Wish;
+use sung_desktop::{Order, Step, Switch, follow, pass_on, quit, status};
 use sung_model::{Command, Edit, Repeat, Snapshot, Status};
 use sung_testkit::{State, snapshot};
 
@@ -109,6 +111,50 @@ fn a_player_that_is_there_does_what_another_start_asks() {
     assert_eq!(json(&status(WHO, Some(&place.address)))["status"], "closed");
 }
 
+/// Where the player of the next test is to be found, and the file it writes last.
+const PLAYER: [&str; 2] = ["SUNG_TEST_PLAYER", "SUNG_TEST_LAST"];
+
+#[test]
+fn a_player_that_is_told_to_end_has_ended_by_then() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "this is how the run knows itself"
+    )]
+    if let [Some(address), Some(last)] = PLAYER.map(std::env::var_os) {
+        let (presence, _board, _commands, wishes) = Place::serve_at(address.to_str().unwrap());
+        assert_eq!(wishes.recv().unwrap(), Wish::Quit);
+        drop(presence);
+        // There is a library to close.
+        std::thread::park_timeout(Duration::from_millis(300));
+        std::fs::write(last, "").unwrap();
+        return;
+    }
+    let place = Place::start();
+    let end = |within| quit(WHO, Some(&place.address), within);
+    end(WAIT).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let last = folder.path().join("last");
+    let name = "remote::a_player_that_is_told_to_end_has_ended_by_then";
+    let mut player = Program::new(std::env::current_exe().unwrap());
+    player.args(["--exact", name]).stdout(Stdio::null());
+    let mut player = player
+        .env(PLAYER[0], &place.address)
+        .env(PLAYER[1], &last)
+        .spawn()
+        .unwrap();
+    until(&place, |now| now["status"] != "closed");
+    end(WAIT).unwrap();
+    assert!(last.exists(), "it still runs");
+    assert!(player.wait().unwrap().success());
+    end(WAIT).unwrap();
+
+    // One that does not listen is given up.
+    let (_presence, _board, _commands, wishes) = place.serve_window();
+    let given_up = end(Duration::from_millis(50)).unwrap_err();
+    assert_eq!(given_up.kind(), ErrorKind::TimedOut);
+    assert_eq!(wishes.try_recv(), Ok(Wish::Quit));
+}
+
 #[test]
 fn the_line_says_what_plays() {
     let place = Place::start();
@@ -159,7 +205,7 @@ impl Write for Lines {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let text = String::from_utf8(bytes.to_vec()).unwrap();
         let sent = self.0.send(text);
-        sent.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+        sent.map_err(|_| ErrorKind::BrokenPipe)?;
         Ok(bytes.len())
     }
 
@@ -217,5 +263,5 @@ fn whoever_follows_gets_a_line_for_each_change_and_when_it_comes_and_goes() {
     drop(lines);
     board.put(&now);
     let ended = follower.join().unwrap().unwrap_err();
-    assert_eq!(ended.kind(), std::io::ErrorKind::BrokenPipe);
+    assert_eq!(ended.kind(), ErrorKind::BrokenPipe);
 }

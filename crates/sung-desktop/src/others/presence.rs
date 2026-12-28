@@ -64,7 +64,11 @@ impl Presence {
         let send: Give = Arc::new(send);
         let wish: Ask = Arc::new(wish);
         let (mut door, closer) = Door::open(super::name(identity, address))?;
-        let remote = Arc::new(Remote::new(Arc::clone(&view), Arc::clone(&send)));
+        let remote = Arc::new(Remote::new(
+            Arc::clone(&view),
+            Arc::clone(&send),
+            Arc::clone(&wish),
+        ));
         let mut teller = Teller {
             remote: Arc::clone(&remote),
             player: Player::join(&send),

@@ -5,9 +5,9 @@ use std::io;
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "macos")]
-use crate::macos::socket as system;
+use crate::macos::{process::Process, socket as system};
 #[cfg(windows)]
-use crate::windows::pipe as system;
+use crate::windows::{pipe as system, process::Process};
 
 pub use system::{Closer, Door, Opening};
 
@@ -78,6 +78,11 @@ impl Line {
                 return Ok(None);
             }
         }
+    }
+
+    /// The program that has opened the door. For whoever has called.
+    pub fn answerer(&self) -> io::Result<Process> {
+        self.stream.answerer()
     }
 
     /// Whether the other side is still there.

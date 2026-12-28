@@ -9,9 +9,9 @@ use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use sung_native::line::{Door, Line, Opening};
 
-use super::presence::Give;
+use super::presence::{Ask, Give};
 use crate::identity::Identity;
-use crate::order::{self, CLOSED, Order};
+use crate::order::{self, CLOSED, Order, Wish};
 use crate::view::View;
 
 /// How long either side waits for the other.
@@ -27,27 +27,31 @@ const AGAIN: Duration = Duration::from_secs(30);
 
 /// What a caller wants.
 #[derive(Debug, Deserialize, Serialize)]
-enum Ask {
+enum Asked {
     /// To know what plays.
     Status,
     /// To know it now and at every change.
     Follow,
     /// To have something done.
     Do(Order),
+    /// To have the program end.
+    Quit,
 }
 
 /// The side of the player.
 pub(super) struct Remote {
     view: Arc<RwLock<View>>,
     send: Give,
+    wish: Ask,
     followers: Mutex<Vec<Line>>,
 }
 
 impl Remote {
-    pub(super) fn new(view: Arc<RwLock<View>>, send: Give) -> Self {
+    pub(super) fn new(view: Arc<RwLock<View>>, send: Give, wish: Ask) -> Self {
         Self {
             view,
             send,
+            wish,
             followers: Mutex::default(),
         }
     }
@@ -65,9 +69,10 @@ impl Remote {
             return Ok(());
         };
         match serde_json::from_str(&asked)? {
-            Ask::Status => {}
-            Ask::Do(order) => order.give(&self.view, &*self.send),
-            Ask::Follow => {
+            Asked::Status => {}
+            Asked::Quit => (self.wish)(Wish::Quit),
+            Asked::Do(order) => order.give(&self.view, &*self.send),
+            Asked::Follow => {
                 // Whoever comes while something changes gets it here, from [`Remote::look`], or
                 // twice, but never not at all.
                 let mut followers = self.followers.lock();
@@ -94,14 +99,14 @@ impl Remote {
 }
 
 /// Calls the player and says what is wanted.
-fn call(name: &str, ask: &Ask) -> io::Result<Line> {
+fn call(name: &str, ask: &Asked) -> io::Result<Line> {
     let mut line = Line::call(name, ANSWER)?;
     line.send(&serde_json::to_string(ask)?, ANSWER)?;
     Ok(line)
 }
 
 /// What it answers. `None` if there is none that does.
-fn ask(name: &str, ask: &Ask) -> Option<String> {
+fn ask(name: &str, ask: &Asked) -> Option<String> {
     let answer = call(name, ask).and_then(|mut line| line.receive(LONGEST, Some(ANSWER)));
     answer.ok().flatten()
 }
@@ -109,12 +114,36 @@ fn ask(name: &str, ask: &Ask) -> Option<String> {
 /// Has the player that runs, or the one with the name at `address`, do something. Returns whether
 /// there was one that answered.
 pub fn pass_on(identity: Identity, address: Option<&str>, order: &Order) -> bool {
-    ask(super::name(identity, address), &Ask::Do(order.clone())).is_some()
+    ask(super::name(identity, address), &Asked::Do(order.clone())).is_some()
+}
+
+/// Has the player end that runs, or the one with the name at `address`, and waits until it has.
+/// Fails if it still runs after `within`. Without one there is nothing to do.
+pub fn quit(identity: Identity, address: Option<&str>, within: Duration) -> io::Result<()> {
+    let mut line = match Line::call(super::name(identity, address), ANSWER) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            return Ok(());
+        }
+        line => line?,
+    };
+    // Looked for first, because it may be gone before it has answered.
+    let player = line.answerer()?;
+    line.send(&serde_json::to_string(&Asked::Quit)?, ANSWER)?;
+    if player.ends(within) {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::TimedOut.into())
+    }
 }
 
 /// One line of JSON about what plays there.
 pub fn status(identity: Identity, address: Option<&str>) -> String {
-    ask(super::name(identity, address), &Ask::Status).unwrap_or_else(|| CLOSED.to_owned())
+    ask(super::name(identity, address), &Asked::Status).unwrap_or_else(|| CLOSED.to_owned())
 }
 
 /// Writes such a line to `out` now and at every change, and goes on when the player ends and
@@ -136,7 +165,7 @@ pub fn follow(identity: Identity, address: Option<&str>, out: &mut impl Write) -
 /// Passes on what the player says until it ends. Returns whether it said anything, and fails only
 /// if `say` does.
 fn hear(name: &str, say: &mut impl FnMut(&str) -> io::Result<()>) -> io::Result<bool> {
-    let Ok(mut line) = call(name, &Ask::Follow) else {
+    let Ok(mut line) = call(name, &Asked::Follow) else {
         return Ok(false);
     };
     let mut has_said = false;

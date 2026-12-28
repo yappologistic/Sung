@@ -2,12 +2,16 @@
 //! interface of its own beside it, on the bus of the person who is logged in, which nobody else
 //! can reach.
 
-use std::io::Write;
+use std::io::{self, Write};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use parking_lot::RwLock;
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
+use rustix::io::Errno;
+use rustix::process::{Pid, PidfdFlags, pidfd_open};
 use sung_model::{Command, Repeat};
 use zbus::export::futures_core::Stream;
 use zbus::names::MemberName;
@@ -16,17 +20,21 @@ use zbus::{MessageStream, block_on, interface};
 
 use super::mpris::{ANSWER, join, name_of};
 use crate::identity::Identity;
-use crate::order::{self, CLOSED, Order, Step, Switch};
+use crate::order::{self, CLOSED, Order, Step, Switch, Wish};
 use crate::view::View;
 
 /// Where it is, and what it is called.
 pub(crate) const PATH: &str = "/io/github/yappologistic/SungNext";
 const NAME: &str = "io.github.yappologistic.SungNext";
+/// The bus itself.
+const DAEMON: &str = "org.freedesktop.DBus";
+const DAEMON_PATH: &str = "/org/freedesktop/DBus";
 
 /// The object on the bus.
 pub(crate) struct Remote {
     pub(crate) view: Arc<RwLock<View>>,
     pub(crate) send: Arc<dyn Fn(Command) + Send + Sync>,
+    pub(crate) wish: Arc<dyn Fn(Wish) + Send + Sync>,
     /// Whether anybody has asked to be told of changes. Until then nothing is written for them.
     pub(crate) followed: AtomicBool,
 }
@@ -126,6 +134,11 @@ impl Remote {
         self.give(Order::Queue(words.to_owned()));
     }
 
+    /// Ends the program.
+    fn quit(&self) {
+        (self.wish)(Wish::Quit);
+    }
+
     #[zbus(signal)]
     pub(crate) async fn changed(emitter: &SignalEmitter<'_>, line: &str) -> zbus::Result<()>;
 }
@@ -166,6 +179,44 @@ pub fn pass_on(identity: Identity, address: Option<&str>, order: &Order) -> bool
     done.is_ok()
 }
 
+/// Has the player of this name on the session bus, or on the bus at `address`, end, and waits until
+/// it has. Fails if it still runs after `within`. Without one there is nothing to do.
+pub fn quit(identity: Identity, address: Option<&str>, within: Duration) -> io::Result<()> {
+    let name = name_of(identity);
+    let failed = |error: zbus::Error| io::Error::other(error.to_string());
+    let player = block_on(async {
+        let bus = join(address).method_timeout(ANSWER).build().await?;
+        let method = "GetConnectionUnixProcessID";
+        let body = (&*name,);
+        let asked = bus.call_method(Some(DAEMON), DAEMON_PATH, Some(DAEMON), method, &body);
+        let number = match asked.await {
+            Err(zbus::Error::FDO(error))
+                if matches!(*error, zbus::fdo::Error::NameHasNoOwner(_)) =>
+            {
+                return Ok(None);
+            }
+            answer => answer?.body().deserialize::<u32>()?,
+        };
+        // Held on to first, because it may be gone before it has answered.
+        let pid = number.try_into().ok().and_then(Pid::from_raw);
+        let player = pid.map(|pid| pidfd_open(pid, PidfdFlags::empty()));
+        let _ = bus
+            .call_method(Some(&*name), PATH, Some(NAME), "Quit", &())
+            .await;
+        Ok(player)
+    });
+    let player = match player.map_err(failed)? {
+        None | Some(Err(Errno::SRCH)) => return Ok(()),
+        Some(player) => player?,
+    };
+    let within = Timespec::try_from(within).map_err(io::Error::other)?;
+    // <https://man7.org/linux/man-pages/man2/pidfd_open.2.html>
+    match poll(&mut [PollFd::new(&player, PollFlags::IN)], Some(&within))? {
+        0 => Err(io::ErrorKind::TimedOut.into()),
+        _ => Ok(()),
+    }
+}
+
 /// One line of JSON about what plays there.
 pub fn status(identity: Identity, address: Option<&str>) -> String {
     let told: zbus::Result<String> = block_on(async {
@@ -181,12 +232,8 @@ pub fn status(identity: Identity, address: Option<&str>) -> String {
 
 /// Writes such a line to `out` now and at every change, and goes on when the player ends and
 /// begins again. Returns when nobody reads `out` any more or the bus is gone.
-pub fn follow(
-    identity: Identity,
-    address: Option<&str>,
-    out: &mut impl Write,
-) -> std::io::Result<()> {
-    let gone = |error: zbus::Error| std::io::Error::other(error.to_string());
+pub fn follow(identity: Identity, address: Option<&str>, out: &mut impl Write) -> io::Result<()> {
+    let gone = |error: zbus::Error| io::Error::other(error.to_string());
     let name = name_of(identity);
     let mut say = order::each_once(out);
     block_on(async {
@@ -202,13 +249,12 @@ pub fn follow(
         let owners = format!(
             "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{name}'"
         );
-        let daemon = "org.freedesktop.DBus";
         // Listened for before it is asked, so that no change falls between the two.
         for rule in [&lines, &owners] {
             bus.call_method(
-                Some(daemon),
-                "/org/freedesktop/DBus",
-                Some(daemon),
+                Some(DAEMON),
+                DAEMON_PATH,
+                Some(DAEMON),
                 "AddMatch",
                 &(rule,),
             )
