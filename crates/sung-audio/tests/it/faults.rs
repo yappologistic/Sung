@@ -4,7 +4,7 @@ use std::fs;
 use std::time::Duration;
 
 use sung_audio::{Error, Event, Feed, Input, Song};
-use sung_testkit::{alone, children, kill};
+use sung_testkit::{alone, family, kill};
 
 use crate::rig::{Rig, decoded, frame_of, mark, noise, over, ruler, song, sounding};
 
@@ -152,8 +152,11 @@ fn a_decoder_that_is_killed_breaks_the_song_after_what_it_made() {
     rig.audio.load(song(1, &path, Duration::ZERO));
     rig.audio.play();
     rig.until_heard(96_000);
-    for child in children(std::process::id(), "ffmpeg").unwrap() {
-        kill(child).unwrap();
+    let decoders = family(std::process::id()).unwrap();
+    assert_ne!(decoders, Vec::<u32>::new());
+    for decoder in decoders {
+        // One ends by itself when the one it started has.
+        kill(decoder).ok();
     }
     let Event::Broken { at, error, .. } = rig.until(|event| matches!(event, Event::Broken { .. }))
     else {

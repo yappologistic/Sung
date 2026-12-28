@@ -19,6 +19,7 @@ mod joins;
 mod loudness;
 mod overlap;
 mod pace;
+#[cfg(target_os = "linux")]
 mod plugs;
 mod realtime;
 mod rig;

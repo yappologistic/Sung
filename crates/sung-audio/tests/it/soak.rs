@@ -120,14 +120,16 @@ fn compare(mut turns: impl FnMut(&mut Rig)) {
         round(&mut rig);
     }
     let after = (settled(), Usage::now().memory);
-    assert_eq!(after.0, before.0);
+    assert!(is_no_more(after.0, before.0), "{before:?} {after:?}");
     // Two rings of 3 MB may be freed or not yet returned to the system at either moment.
     assert!(after.1 <= before.1 + 8192, "{before:?} {after:?}");
     drop(rig);
-    let left = settled();
-    assert_eq!(
-        (left.0, left.2),
-        (before.0.0 - 1, 0),
-        "one thread fewer, no decoders"
-    );
+    let (threads, _, decoders) = settled();
+    assert!(threads < before.0.0, "{threads} threads, {before:?}");
+    assert_eq!(decoders, 0);
+}
+
+/// Threads of the system may have ended meanwhile: Windows begins a program with some of its own.
+fn is_no_more(now: (usize, usize, usize), before: (usize, usize, usize)) -> bool {
+    now.0 <= before.0 && now.1 <= before.1 && now.2 <= before.2
 }
