@@ -8,7 +8,7 @@ use rune::{Color, El, IntoPressHandler, Live, TextStyle, Tx, TxHandler};
 use crate::colour;
 use crate::material::Glass;
 use crate::piece::{Spec, Travel};
-use crate::render::{BLEED, MAX_PIECES};
+use crate::render::BLEED;
 use crate::stage::{Stage, flat};
 
 /// Tags of this crate's slots. An app with slots of its own must not use them.
@@ -24,7 +24,7 @@ const INVERSE: f32 = 1.0;
 /// A group under construction. See [`Stage::group`].
 ///
 /// Pieces are written back to front. A piece that comes out from behind another lies behind it
-/// wherever it is written. At most [`MAX_PIECES`] are glass. Any further ones are opaque.
+/// wherever it is written. At most [`MAX_PIECES`](crate::MAX_PIECES) are glass. Any further ones are opaque.
 #[derive(Debug)]
 pub struct Group {
     stage: Stage,
@@ -300,7 +300,7 @@ impl Piece<'_> {
         };
         let env = self.group.stage.env();
         let (stage, group) = (self.group.stage.clone(), self.group.id);
-        let extra = self.group.seen.len() >= MAX_PIECES;
+        let extra = self.group.seen.len() >= stage.glassy();
         self.group.seen.push(id);
         let present = self.spec.shown;
         let content = rune::row()

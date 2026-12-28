@@ -35,6 +35,8 @@ struct Inner {
     groups: Vec<GroupState>,
     markers: Vec<Marker>,
     moving: bool,
+    /// Whether the card draws no glass, so that every piece is a plain surface.
+    plain: bool,
     /// How long the last frames took, in seconds: the pace of the display.
     pace: Option<[f32; 2]>,
 }
@@ -113,6 +115,17 @@ impl Stage {
         };
         drop(inner);
         Group::new(self.clone(), id, alive)
+    }
+
+    /// Has every piece of the next view be a plain surface, or glass again. Returns whether that is
+    /// a change.
+    pub(crate) fn make_plain(&self, plain: bool) -> bool {
+        std::mem::replace(&mut self.0.borrow_mut().plain, plain) != plain
+    }
+
+    /// How many pieces of a group are glass. The rest are opaque.
+    pub(crate) fn glassy(&self) -> usize {
+        if self.0.borrow().plain { 0 } else { MAX_PIECES }
     }
 
     /// Whether anything still moves.
