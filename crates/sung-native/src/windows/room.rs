@@ -16,5 +16,5 @@ pub fn pipe(bytes: usize) -> io::Result<(PipeReader, PipeWriter)> {
     #[expect(unsafe_code, reason = "a call of the system")]
     // SAFETY: both places outlive the call.
     unsafe { CreatePipe(&raw mut reader, &raw mut writer, None, bytes) }?;
-    Ok((own(Ok(reader))?.into(), own(Ok(writer))?.into()))
+    Ok((own(reader).into(), own(writer).into()))
 }

@@ -15,7 +15,7 @@ use super::handle::{own, raw};
 fn all(kind: CREATE_TOOLHELP_SNAPSHOT_FLAGS) -> Result<OwnedHandle> {
     #[expect(unsafe_code, reason = "a call of the system without pointers")]
     // SAFETY: it has no conditions.
-    own(unsafe { CreateToolhelp32Snapshot(kind, 0) })
+    Ok(own(unsafe { CreateToolhelp32Snapshot(kind, 0) }?))
 }
 
 /// The size of a structure as the system wants to be told.

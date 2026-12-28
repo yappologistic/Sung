@@ -2,7 +2,7 @@
 
 use std::ffi::c_void;
 use std::io;
-use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
+use std::os::windows::io::OwnedHandle;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -21,6 +21,8 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::DEVICE_NOTIFY_CALLBACK;
 use windows::core::{HSTRING, PWSTR};
+
+use super::handle::{own, raw};
 
 /// Keeps the computer from going to sleep by itself until it is dropped. The screen may still go
 /// dark. <https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-powersetrequest>
@@ -44,13 +46,10 @@ impl Awake {
         #[expect(unsafe_code, reason = "a call of the system")]
         // SAFETY: the flags say which part of the union is there. The text ends with a zero and
         // outlives the call, which copies it and does not write to it.
-        let request = unsafe { PowerCreateRequest(&raw const context) }?;
-        #[expect(unsafe_code, reason = "the handle gets an owner")]
-        // SAFETY: the handle was just made and nobody else has it.
-        let request = unsafe { OwnedHandle::from_raw_handle(request.0) };
+        let request = own(unsafe { PowerCreateRequest(&raw const context) }?);
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: the handle is open.
-        unsafe { PowerSetRequest(HANDLE(request.as_raw_handle()), PowerRequestSystemRequired) }?;
+        unsafe { PowerSetRequest(raw(&request), PowerRequestSystemRequired) }?;
         Ok(Self { _request: request })
     }
 }

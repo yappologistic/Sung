@@ -146,9 +146,8 @@ impl Bell {
     fn new() -> io::Result<Self> {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: an event without a name and with the usual rights.
-        Ok(Self(own(unsafe {
-            CreateEventW(None, false, false, None)
-        })?))
+        let event = unsafe { CreateEventW(None, false, false, None) }?;
+        Ok(Self(own(event)))
     }
 
     fn ring(&self) {

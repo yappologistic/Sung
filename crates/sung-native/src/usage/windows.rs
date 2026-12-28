@@ -20,7 +20,9 @@ use crate::windows::list::{self, size};
 fn open(process: u32) -> Result<OwnedHandle> {
     #[expect(unsafe_code, reason = "a call of the system without pointers")]
     // SAFETY: it has no conditions.
-    own(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process) })
+    Ok(own(unsafe {
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process)
+    }?))
 }
 
 /// The names of the threads that run now.
@@ -35,7 +37,7 @@ fn name(thread: u32) -> Result<String> {
     #[expect(unsafe_code, reason = "calls of the system")]
     // SAFETY: the text ends with a zero, is read once and is then given back as it has to be.
     unsafe {
-        let thread = own(OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, thread))?;
+        let thread = own(OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, thread)?);
         let text = GetThreadDescription(raw(&thread))?;
         let name = text.to_string();
         LocalFree(Some(HLOCAL(text.as_ptr().cast())));
@@ -77,9 +79,9 @@ pub fn stop(process: u32) -> io::Result<()> {
     for thread in list::threads(process)? {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: it has no conditions.
-        let thread = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread) });
+        let thread = unsafe { OpenThread(THREAD_SUSPEND_RESUME, false, thread) };
         // One that has ended since they were listed stands still anyway.
-        let Ok(thread) = thread else { continue };
+        let Ok(thread) = thread.map(own) else { continue };
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: the handle is open. Nobody here waits for a thread of another process.
         if unsafe { SuspendThread(raw(&thread)) } == u32::MAX {

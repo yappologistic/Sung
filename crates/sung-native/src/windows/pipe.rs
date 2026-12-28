@@ -2,13 +2,13 @@
 //! <https://learn.microsoft.com/windows/win32/ipc/named-pipes>
 
 use std::io;
-use std::os::windows::io::{AsRawHandle as _, FromRawHandle as _, OwnedHandle};
+use std::os::windows::io::OwnedHandle;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_IO_PENDING, ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED,
-    GENERIC_READ, GENERIC_WRITE, HANDLE, WAIT_OBJECT_0, WIN32_ERROR,
+    GENERIC_READ, GENERIC_WRITE, WAIT_OBJECT_0, WIN32_ERROR,
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES,
@@ -28,6 +28,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{HSTRING, PCWSTR};
 
+use super::handle::{own, raw};
 use super::person::{self, Only};
 use super::process::Process;
 use crate::line::Line;
@@ -39,19 +40,6 @@ const BUFFER: u32 = 1 << 16;
 /// The name of the pipe. Everybody's pipes are in one place, so it says whose it is.
 fn path(name: &str) -> io::Result<HSTRING> {
     Ok(format!(r"\\.\pipe\{name}.{}", person::number()?).into())
-}
-
-fn handle(owned: &OwnedHandle) -> HANDLE {
-    HANDLE(owned.as_raw_handle())
-}
-
-/// Gives a handle that was just made its owner.
-fn own(handle: HANDLE) -> OwnedHandle {
-    #[expect(unsafe_code, reason = "the handle gets an owner")]
-    // SAFETY: this is only called with what a call of the system has just made and returned.
-    unsafe {
-        OwnedHandle::from_raw_handle(handle.0)
-    }
 }
 
 /// An event that stays set until it is reset. One with a name is the same for all who ask for it.
@@ -66,7 +54,7 @@ fn event(name: Option<&HSTRING>) -> io::Result<OwnedHandle> {
 fn set(event: &OwnedHandle) {
     #[expect(unsafe_code, reason = "a call of the system without pointers")]
     // SAFETY: the handle is open.
-    let _ = unsafe { SetEvent(handle(event)) };
+    let _ = unsafe { SetEvent(raw(event)) };
 }
 
 /// The error as the standard library knows it, which has a kind for a pipe that is broken.
@@ -140,7 +128,7 @@ impl Stream {
         #[expect(unsafe_code, reason = "a call of the system")]
         // SAFETY: `into` and `state` stay where they are until `finish` says that the system is done
         // with them. The handle was opened for this way of reading.
-        let begun = unsafe { ReadFile(handle(&self.pipe), Some(into), None, Some(&raw mut state)) };
+        let begun = unsafe { ReadFile(raw(&self.pipe), Some(into), None, Some(&raw mut state)) };
         match self.finish(begun, &state, until) {
             Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(0),
             read => read,
@@ -151,28 +139,27 @@ impl Stream {
         let mut state = self.state();
         #[expect(unsafe_code, reason = "a call of the system")]
         // SAFETY: as for reading.
-        let begun =
-            unsafe { WriteFile(handle(&self.pipe), Some(bytes), None, Some(&raw mut state)) };
+        let begun = unsafe { WriteFile(raw(&self.pipe), Some(bytes), None, Some(&raw mut state)) };
         self.finish(begun, &state, Some(until))
     }
 
     pub(crate) fn is_open(&self) -> bool {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: the handle is open, and what is not given may be left out.
-        unsafe { PeekNamedPipe(handle(&self.pipe), None, 0, None, None, None) }.is_ok()
+        unsafe { PeekNamedPipe(raw(&self.pipe), None, 0, None, None, None) }.is_ok()
     }
 
     pub(crate) fn answerer(&self) -> io::Result<Process> {
         let mut number = 0;
         #[expect(unsafe_code, reason = "a call of the system")]
         // SAFETY: the handle is open, and `number` outlives the call.
-        unsafe { GetNamedPipeServerProcessId(handle(&self.pipe), &raw mut number) }?;
+        unsafe { GetNamedPipeServerProcessId(raw(&self.pipe), &raw mut number) }?;
         Process::open(number)
     }
 
     fn state(&self) -> OVERLAPPED {
         OVERLAPPED {
-            hEvent: handle(&self.over),
+            hEvent: raw(&self.over),
             ..OVERLAPPED::default()
         }
     }
@@ -189,7 +176,7 @@ impl Stream {
         {
             return Err(known(&error));
         }
-        let (pipe, mut count) = (handle(&self.pipe), 0);
+        let (pipe, mut count) = (raw(&self.pipe), 0);
         #[expect(unsafe_code, reason = "calls of the system")]
         // SAFETY: `state` is that of the read or write that was begun on this handle, and it and
         // `count` outlive the calls. What did not end in time is called off, and the last call
@@ -257,7 +244,7 @@ impl Door {
 
     /// `Some(false)` if somebody has called and gone again.
     fn is_called(&self) -> Option<bool> {
-        let pipe = handle(&self.next.pipe);
+        let pipe = raw(&self.next.pipe);
         let mut state = self.next.state();
         #[expect(unsafe_code, reason = "a call of the system")]
         // SAFETY: `state` stays where it is until the call is over: either it did not begin, or it
@@ -278,7 +265,7 @@ impl Door {
         if error.code() != ERROR_IO_PENDING.to_hresult() {
             return None;
         }
-        let both = [handle(&self.closing), handle(&self.next.over)];
+        let both = [raw(&self.closing), raw(&self.next.over)];
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: both handles are open.
         let first = unsafe { WaitForMultipleObjects(&both, false, INFINITE) };
@@ -337,7 +324,7 @@ impl Opening {
     pub fn forget(&mut self) {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: the handle is open.
-        let _ = unsafe { ResetEvent(handle(&self.0)) };
+        let _ = unsafe { ResetEvent(raw(&self.0)) };
     }
 
     /// Waits until one is opened, or was since [`Opening::forget`], for at most this long.
@@ -346,7 +333,7 @@ impl Opening {
         #[expect(unsafe_code, reason = "a call of the system without pointers")]
         // SAFETY: the handle is open.
         unsafe {
-            WaitForSingleObject(handle(&self.0), left(Some(until)))
+            WaitForSingleObject(raw(&self.0), left(Some(until)))
         };
     }
 }
