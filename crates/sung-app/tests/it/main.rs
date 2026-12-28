@@ -57,6 +57,7 @@ mod pulling;
 mod queue;
 mod ready;
 mod rebinding;
+mod renewing;
 mod rig;
 mod ring;
 mod scenes;

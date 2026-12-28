@@ -437,6 +437,7 @@ fn playback(app: &App, room: f32) -> Group {
         now.notifications,
         Setting::Notifications,
     ));
+    rows.push(crate::renewing::row_of(app));
     rows.push(private(app));
     Group {
         title: "Playback",

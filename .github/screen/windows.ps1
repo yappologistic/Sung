@@ -66,8 +66,11 @@ function Keys($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys) }
 # Runs it for an answer on the command line.
 function Sung {
   $answer = [System.IO.Path]::GetTempFileName()
-  $asked = Start-Process $Program -ArgumentList $args -RedirectStandardOutput $answer -PassThru -Wait
-  if ($asked.ExitCode -ne 0) { Fail "$args ended with $($asked.ExitCode)" }
+  $asked = Start-Process $Program -ArgumentList $args -RedirectStandardOutput $answer -PassThru
+  # Without this it forgets how it ended.
+  [void]$asked.Handle
+  if (-not $asked.WaitForExit(15000)) { $asked.Kill(); Fail "$args does not end" }
+  elseif ($asked.ExitCode -ne 0) { Fail "$args ended with $($asked.ExitCode)" }
   [System.IO.File]::ReadAllText($answer)
 }
 
@@ -94,7 +97,7 @@ $film = Start-Process ffmpeg -PassThru -WindowStyle Hidden -ArgumentList `
 
 Start-Process $Program -RedirectStandardError "$Out\stderr.txt"
 See 01-first-start 6
-Press 'Add a folder'
+Press 'Add'
 Start-Sleep 3
 Keys ($Songs -replace '([+^%~(){}\[\]])', '{$1}')
 See 02-folder-dialog

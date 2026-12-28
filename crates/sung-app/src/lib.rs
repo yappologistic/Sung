@@ -73,6 +73,7 @@ mod pulling;
 mod queue;
 mod ready;
 mod rebinding;
+mod renewing;
 mod resting;
 mod ring;
 mod rising;

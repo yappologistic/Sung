@@ -169,10 +169,10 @@ jobs:
           Copy-Item target/release/sung-rs.exe Sung.exe
           .github/screen/windows.ps1 ./Sung.exe pictures
       - name: What was seen, to read here
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         run: bash .github/screen/print.sh pictures
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: pictures-${{ matrix.system }}
           path: pictures

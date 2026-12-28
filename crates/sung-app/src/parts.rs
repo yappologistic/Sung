@@ -22,7 +22,7 @@ use crate::app::{At, Flight, Home, Overlay, Tab};
 use crate::moving::Again;
 use crate::nav::{Destination, Origin, Page, Visit, Way};
 use crate::sinking::{fades, sinks, watched};
-use crate::{notice, tops, words};
+use crate::{notice, renewing, tops, words};
 
 /// A cover, loading it if it is not there yet.
 pub(crate) fn cover(app: &App, art: Option<&Art>, size: f32) -> El {
@@ -452,7 +452,9 @@ pub(crate) fn failed(app: &App, problem: &Problem, request: &PageRequest) -> El 
     let again = Button::new(t, "try again", "Try again", Look::Tonal)
         .build()
         .on_press(move |app: &mut App| app.send(Command::Retry(request.clone())));
-    message(t, &title, detail.as_deref(), Some(again))
+    let renew = renewing::helps(problem).then(|| renewing::button(app, "renew", "Update"));
+    let buttons = row().gap(space::S).children(renew).child(again);
+    message(t, &title, detail.as_deref(), Some(buttons))
         .key("failed")
         .py(space::HUGE)
 }

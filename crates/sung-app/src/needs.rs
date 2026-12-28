@@ -6,6 +6,7 @@ use sung_model::{Command, Fact, Loadable, Need, Question};
 use sung_ui::{Button, Look, segments, setting};
 
 use crate::App;
+use crate::renewing;
 
 /// Remembers the answer while it is being asked for again, so that nothing jumps.
 pub(crate) fn keep(app: &mut App) {
@@ -32,6 +33,12 @@ fn words(missing: &[Need]) -> (String, &'static str) {
     (format!("Install {names}"), lost)
 }
 
+/// Whether Sung can fetch these itself: libraries for a Python that is there.
+fn can_be_fetched(missing: &[Need]) -> bool {
+    let library = |need: &Need| matches!(need, Need::Catalogue | Need::Addresses);
+    missing.iter().all(library)
+}
+
 /// The row that says so, if something is missing.
 pub(crate) fn told(app: &App) -> Option<El> {
     if app.missing.is_empty() {
@@ -39,6 +46,13 @@ pub(crate) fn told(app: &App) -> Option<El> {
     }
     let t = &app.theme();
     let (install, lost) = words(&app.missing);
+    let row = |button| {
+        let row = setting(t, &install, Some(lost), Some(button));
+        Some(segments(t, vec![row]))
+    };
+    if can_be_fetched(&app.missing) {
+        return row(renewing::button(app, "fetch missing", "Install"));
+    }
     let looks = matches!(app.now.fact(&Question::Needs), Some(Loadable::Loading));
     let label = if looks { "Looking" } else { "Look again" };
     let again = Button::new(t, "look again", label, Look::Tonal)
@@ -47,8 +61,7 @@ pub(crate) fn told(app: &App) -> Option<El> {
             app.send(Command::Unask(Question::Needs));
             app.send(Command::Ask(Question::Needs));
         });
-    let row = setting(t, &install, Some(lost), Some(again));
-    Some(segments(t, vec![row]))
+    row(again)
 }
 
 #[cfg(test)]
@@ -70,6 +83,7 @@ mod tests {
             said(&all[2..]),
             "Install ytmusicapi and yt-dlp. Songs on the web need them."
         );
+        assert!(can_be_fetched(&all[2..]) && !can_be_fetched(&all[1..]));
         assert_eq!(said(&all[..1]), "Install ffmpeg. No song plays without it.");
         assert_eq!(said(&all[3..]), "Install yt-dlp. Songs on the web need it.");
     }

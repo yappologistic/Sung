@@ -34,7 +34,7 @@ open -a "$app" --stderr "$out/stderr.txt"
 see 01-first-start 6
 "$work/hand" tree >"$out/tree.txt"
 
-hand press "Add a folder"
+hand press Add
 sleep 2
 hand key cmd+shift+g
 sleep 1
