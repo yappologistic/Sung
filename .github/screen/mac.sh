@@ -116,5 +116,12 @@ expect "the queue is kept" '"Headlights"'
 osascript -e 'quit app "Sung"'
 sleep 2
 wait
+# Who asked for the largest pieces of its memory. Keeping note of that takes memory, too, so this
+# comes after it was weighed.
+open -a "$app" --env MallocStackLogging=1
+sleep 15
+sudo malloc_history "$(pgrep -x Sung)" -allBySize 2>&1 | grep bytes | head -12 | cut -c1-3000 >"$out/pieces.txt"
+osascript -e 'quit app "Sung"'
+sleep 2
 ls -la ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i sung && failed=1
 exit $failed
