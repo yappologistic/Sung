@@ -15,15 +15,24 @@ pub(crate) fn power(sound: &[f32]) -> f32 {
     (sum / f32::from(u16::try_from(sound.len()).unwrap())).sqrt()
 }
 
-/// How loud what is heard next is.
+/// How loud the next half second is.
 pub(crate) fn heard(rig: &Rig) -> f32 {
+    heard_for(rig, 2)
+}
+
+/// How loud so many quarters of a second are. One of the same noise may be a third louder than
+/// another.
+fn heard_for(rig: &Rig, quarters: u8) -> f32 {
+    const QUARTER: usize = 24_000;
     // What was on its way passes first, however busy the machine is.
     rig.listener.clear();
     loop {
         rig.pass(Duration::from_millis(20));
         let sound = rig.listener.sound();
-        if let Some(sound) = sound.get(24_000..48_000) {
-            return power(sound);
+        if let Some(sound) = sound.get(QUARTER..QUARTER * (usize::from(quarters) + 1)) {
+            let parts = sound.as_chunks::<QUARTER>().0.iter();
+            let all: f32 = parts.map(|part| power(part).powi(2)).sum();
+            return (all / f32::from(quarters)).sqrt();
         }
     }
 }
@@ -63,7 +72,7 @@ fn a_trim_is_heard_at_once_kept_and_only_for_its_song() {
     let mut rig = Rig::new();
     rig.play(&["long-1", "long-2"]);
     rig.until_playing("long-1");
-    let before = heard(&rig);
+    let before = heard_for(&rig, 8);
     rig.send(Command::Trim(track("long-1").id.clone(), -6.2));
     let now = rig.until(|now| now.player.trim < 0.0);
     assert!(
@@ -71,19 +80,19 @@ fn a_trim_is_heard_at_once_kept_and_only_for_its_song() {
         "in halves: {}",
         now.player.trim
     );
-    let ratio = heard(&rig) / before;
+    let ratio = heard_for(&rig, 8) / before;
     assert!((ratio - 0.501).abs() < 0.05, "{ratio}");
     rig.send(Command::Next);
     let now = rig.until_playing("long-2");
     assert!(now.player.trim.abs() < 1e-6);
-    let ratio = heard(&rig) / before;
+    let ratio = heard_for(&rig, 8) / before;
     assert!((ratio - 1.0).abs() < 0.1, "{ratio}");
     rig.close();
     rig.open();
     rig.play(&["long-1"]);
     let now = rig.until_playing("long-1");
     assert!((now.player.trim + 6.0).abs() < 1e-6);
-    let ratio = heard(&rig) / before;
+    let ratio = heard_for(&rig, 8) / before;
     assert!((ratio - 0.501).abs() < 0.05, "{ratio}");
     rig.send(Command::Trim(track("long-1").id.clone(), f32::NAN));
     rig.send(Command::Trim(track("long-1").id.clone(), 0.0));
