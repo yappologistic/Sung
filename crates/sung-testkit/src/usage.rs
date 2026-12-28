@@ -156,7 +156,8 @@ impl fmt::Display for Usage {
 ///
 /// Memory is judged by the second half: an allocator keeps some of what it was given, so the
 /// first rounds always grow, while a leak grows by as much in the second half as in the first.
-/// So are handles on Windows. `round` is given its number, counting from 0. `slack` is the growth in kilobytes to accept there.
+/// So are handles on Windows. `slack` is the growth in kilobytes to accept there. `round` is given
+/// its number, counting from 0.
 ///
 /// The numbers belong to the process, and other tests running in it disturb them. So the test that
 /// calls this is run once more by itself, and that run is the one that counts.
