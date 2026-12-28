@@ -17,7 +17,7 @@ use Press::{Down, Function, Left, Right, Sign, Space, Up};
 
 /// Whether this is a Mac, which has other keys.
 const IS_MAC: bool = cfg!(target_os = "macos");
-/// What people call the key of [`Chord::ctrl`].
+/// What people call the key of [`Chord::ctrl`](field@Chord::ctrl).
 pub const CTRL: &str = if IS_MAC { "Cmd" } else { "Ctrl" };
 /// What people call the key of [`Chord::alt`].
 pub const ALT: &str = if IS_MAC { "Option" } else { "Alt" };
