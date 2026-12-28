@@ -131,7 +131,7 @@ fn a_song_that_was_moved_is_the_same_song_when_it_is_found() {
     rig.until_playing(&id.0);
     rig.send(Command::Pause);
 
-    let to = rig.home.join("elsewhere/z.flac");
+    let to = rig.home.join("elsewhere").join("z.flac");
     fs::create_dir_all(to.parent().unwrap()).unwrap();
     once_let_go(|| fs::rename(music.join("a.flac"), &to));
     rig.until(|now| now.sources.files.gone.contains_key(&id));

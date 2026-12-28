@@ -111,8 +111,11 @@ fn ending_while_others_hold_the_engine_saves_the_place_and_the_play() {
     rig.play(&["long-1", "tone-2"]);
     rig.until_playing("long-1");
     rig.send(Command::Seek(Duration::from_secs(20)));
-    // Longer than a song has to be heard to count, and between two times the place is saved.
-    rig.until(|now| position(now) >= FROM);
+    // Longer than a song has to be heard to count, and between two times the place is saved. On a
+    // busy machine less is heard than the clock says.
+    let heard = rig.listener.heard();
+    let before = heard.lock().len();
+    rig.until(|now| position(now) >= FROM && heard.lock().len() - before > 6 * 48_000);
     let held = rig.engine().clone();
     held.end();
     // Again, and without anybody to answer.
@@ -222,6 +225,6 @@ fn a_program_that_is_killed_goes_on_with_the_same_queue_and_nearly_the_same_plac
 
 /// Takes away what a program that was killed could not.
 fn remove(home: &Path) {
-    assert!(home.starts_with(std::env::temp_dir()));
+    assert!(home.starts_with(sung_files::plain_name(&std::env::temp_dir())));
     std::fs::remove_dir_all(home).unwrap();
 }

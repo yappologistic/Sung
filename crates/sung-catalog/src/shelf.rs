@@ -76,6 +76,7 @@ enum State {
 
 #[derive(Default)]
 struct Table {
+    is_closed: bool,
     last_number: u64,
     /// The latest used last.
     entries: VecDeque<Entry>,
@@ -157,15 +158,20 @@ impl Shelf {
         table.entries.iter().any(|entry| entry.want == *want)
     }
 
-    /// Forgets the answers, the questions and who asked them.
-    pub(crate) fn clear(&self) {
-        let entries = std::mem::take(&mut self.table.lock().entries);
+    /// Forgets the answers, the questions and who asked them, and takes no more of them. Whoever
+    /// waits may hold this, so one that came later would keep all of it for good.
+    pub(crate) fn close(&self) {
+        let entries = {
+            let mut table = self.table.lock();
+            table.is_closed = true;
+            std::mem::take(&mut table.entries)
+        };
         // Outside of the lock: somebody may let go of the last handle to this.
         drop(entries);
     }
 
     /// Has `tell` called with the answer, at once if it is there. It is dropped without that once
-    /// `cancel` is on.
+    /// `cancel` is on or this is closed.
     pub(crate) fn want(
         self: &Arc<Self>,
         want: Want,
@@ -177,6 +183,9 @@ impl Shelf {
             tell: Box::new(tell),
         };
         let mut table = self.table.lock();
+        if table.is_closed {
+            return drop(table);
+        }
         table.tidy();
         let there = table.entries.iter().position(|entry| entry.want == want);
         if let Some(mut entry) = there.and_then(|at| table.entries.remove(at)) {
