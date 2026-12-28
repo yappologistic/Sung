@@ -241,7 +241,8 @@ fn a_program_is_run_for_what_it_says() {
 fn a_program_that_is_never_done_is_ended() {
     let stop = Stop::new();
     let begin = Instant::now();
-    let limit = Duration::from_millis(200);
+    // A shell of Windows needs its time to begin.
+    let limit = Duration::from_secs(2);
     let done = sh("echo out; sleep 100").at_most(limit).finish(100, &stop);
     let done = done.unwrap();
     assert!(!done.well);

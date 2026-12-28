@@ -54,6 +54,12 @@ mod macos {
         }
     }
 
+    /// Presses something, by what the system calls that. It is only sent off, and what a program had
+    /// not sent when it ended may be lost.
+    fn press(what: &str) {
+        ask(&format!("$.{what}; $.NSThread.sleepForTimeInterval(0.5)"));
+    }
+
     /// Asks the part of the system that the keys and the menu bar ask. Only its own programs may,
     /// and the one for scripts is one of them.
     fn ask(script: &str) -> String {
@@ -153,10 +159,10 @@ mod macos {
             (4, Command::Next),
             (5, Command::Previous),
         ] {
-            ask(&format!("$.MRMediaRemoteSendCommand({number}, $())"));
+            press(&format!("MRMediaRemoteSendCommand({number}, $())"));
             assert_eq!(next(), command);
         }
-        ask("$.MRMediaRemoteSetElapsedTime(90)");
+        press("MRMediaRemoteSetElapsedTime(90)");
         assert_eq!(next(), Command::Seek(Duration::from_secs(90)));
 
         board.put(&at(false));
@@ -164,7 +170,7 @@ mod macos {
             let rate = ask("word('kMRMediaRemoteNowPlayingInfoPlaybackRate')");
             (rate == "0").then_some(())
         });
-        ask("$.MRMediaRemoteSendCommand(0, $())");
+        press("MRMediaRemoteSendCommand(0, $())");
         assert_eq!(next(), Command::Resume);
         drop(presence);
         until("it has gone", || {
