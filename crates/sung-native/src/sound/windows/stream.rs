@@ -2,7 +2,7 @@
 //! <https://learn.microsoft.com/windows/win32/coreaudio/rendering-a-stream>
 //!
 //! Windows takes ten milliseconds of sound at a time and would wake whoever makes it as often. This
-//! writes [`FRAMES`] in one go into a buffer that holds half as many again, and sleeps meanwhile.
+//! writes [`FRAMES`] in one go into a buffer that holds twice as many, and sleeps meanwhile.
 
 use std::io;
 use std::os::windows::io::OwnedHandle;
@@ -34,8 +34,9 @@ use crate::windows::handle::{own, raw};
 use crate::windows::list::size;
 
 /// How much is left when more is written. The clock that ends a wait goes in steps of 16 ms, so a
-/// wait may be that much longer than it was asked to be.
-const LEFT: u32 = FRAMES / 2;
+/// wait may be that much longer than it was asked to be, and Windows takes its ten milliseconds
+/// ahead. What remains is for a computer that is busy.
+const LEFT: u32 = FRAMES;
 /// How long the system may take to choose another output when the one it had goes away, and how
 /// often to look.
 const CHOICE: Duration = Duration::from_millis(500);
