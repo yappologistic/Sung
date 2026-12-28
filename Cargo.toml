@@ -69,6 +69,12 @@ md-5 = "0.11"
 memchr = "2.8"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std"] }
+# Without what they have on by default, which is an object for each of a hundred things.
+objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
+    "AUComponent", "AudioComponent", "AudioOutputUnit", "AudioUnitProperties", "objc2-core-audio-types",
+] }
+objc2-core-audio = { version = "0.3", default-features = false, features = ["AudioHardware", "HostTime"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["CoreAudioBaseTypes", "bitflags"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std"] }
 objc2-media-player = { version = "0.3", default-features = false, features = ["std"] }
@@ -85,8 +91,10 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 tempfile = "3"
 thiserror = "2"
 ureq = { version = "3.6", features = ["socks-proxy"] }
-# The copy that cpal and Rune bring along anyway.
+# The copy that Rune brings along anyway.
 windows = "0.62"
+# What its macro for interfaces names.
+windows-core = "0.62"
 zbus = "6.8"
 toml = "1.2"
 toml_edit = { version = "0.25", features = ["serde"] }

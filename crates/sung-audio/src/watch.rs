@@ -2,9 +2,18 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(not(target_os = "linux"))]
+mod others;
+#[cfg(any(not(target_os = "linux"), test))]
+mod sight;
 
 use std::fmt;
 use std::sync::Arc;
+
+#[cfg(target_os = "linux")]
+use self::linux as system;
+#[cfg(not(target_os = "linux"))]
+use self::others as system;
 
 /// What happened to the outputs.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,15 +61,8 @@ impl Watch {
 
     /// Calls `changed`, on any thread, when something happened to an output. `None` where nothing
     /// tells.
-    #[cfg(target_os = "linux")]
     pub(crate) fn system(changed: impl Fn(Change) + Send + 'static) -> Option<Self> {
-        linux::start(changed)
-    }
-
-    /// The same.
-    #[cfg(not(target_os = "linux"))]
-    pub(crate) fn system(_: impl Fn(Change) + Send + 'static) -> Option<Self> {
-        None
+        system::start(changed)
     }
 }
 

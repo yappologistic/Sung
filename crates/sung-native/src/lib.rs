@@ -4,11 +4,17 @@
 //! On Linux there is nothing: the desktop is reached over D-Bus and the kernel through `rustix`.
 
 #[cfg(any(windows, target_os = "macos"))]
+pub mod folders;
+#[cfg(any(windows, target_os = "macos"))]
 pub mod line;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod media;
+#[cfg(any(windows, target_os = "macos"))]
+pub mod sound;
+#[cfg(any(windows, target_os = "macos"))]
+pub mod usage;
 #[cfg(windows)]
 mod windows;
 

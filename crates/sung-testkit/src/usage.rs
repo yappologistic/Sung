@@ -1,79 +1,109 @@
-//! What this process holds, read from `/proc/self`, and a check that it does not grow.
+//! What a process holds, and a check that it does not grow.
+
+#[cfg(target_os = "linux")]
+mod linux;
 
 use std::collections::BTreeMap;
 use std::process::{Command, ExitStatus};
 use std::time::{Duration, Instant};
-use std::{env, fmt, fs, thread};
+use std::{env, fmt, io, process, thread};
 
-/// The variable by which glibc is told how many pools of memory to have at most.
+#[cfg(not(target_os = "linux"))]
+use sung_native::usage as system;
+
+#[cfg(target_os = "linux")]
+use self::linux as system;
+
+/// The variable by which glibc is told how many pools of memory to have at most. Elsewhere it only
+/// says that a test runs by itself.
 const POOLS: &str = "MALLOC_ARENA_MAX";
+/// The one that keeps it from raising the size from which on memory is given back at once.
+const LARGE: &str = "MALLOC_MMAP_THRESHOLD_";
 
 /// How long threads that are ending may take.
 const SETTLE: Duration = Duration::from_secs(2);
 
-/// Threads, open files, child processes and memory of this process at one moment.
+/// Threads, open files, child processes and memory of a process at one moment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Usage {
     /// Running threads.
     pub threads: usize,
-    /// Open files, sockets and pipes.
+    /// Open files, sockets and pipes. On Windows everything else it has a handle to as well.
     pub files: usize,
-    /// Children that were not waited for yet, running or not.
+    /// Children that run. On Unix also those that ended and were not waited for.
     pub children: usize,
     /// Memory in kilobytes that is not backed by files, in the machine or swapped out.
     pub memory: usize,
 }
 
 impl Usage {
-    /// Reads the numbers now. What cannot be read counts as 0.
+    /// Reads the numbers of this process now.
     pub fn now() -> Self {
-        let tasks = || {
-            fs::read_dir("/proc/self/task")
-                .into_iter()
-                .flatten()
-                .flatten()
-        };
-        let children = tasks()
-            .filter_map(|task| fs::read_to_string(task.path().join("children")).ok())
-            .map(|children| children.split_whitespace().count())
-            .sum();
-        Self {
-            threads: tasks().count(),
-            // Listing them opens one.
-            files: fs::read_dir("/proc/self/fd").map_or(0, |files| files.count().saturating_sub(1)),
-            children,
-            memory: held(&fs::read_to_string("/proc/self/status").unwrap_or_default()),
-        }
+        let usage = Self::of(process::id());
+        #[expect(clippy::panic, reason = "a test that cannot measure proves nothing")]
+        usage.unwrap_or_else(|error| panic!("nothing says what this process holds: {error}"))
+    }
+
+    /// Those of another process of this user.
+    pub fn of(process: u32) -> io::Result<Self> {
+        Ok(Self {
+            threads: system::threads(process)?.len(),
+            files: system::files(process)?,
+            children: system::children(process)?.len(),
+            memory: usize::try_from(system::memory(process)? / 1024).unwrap_or(usize::MAX),
+        })
     }
 }
 
-/// The memory in kilobytes that is not backed by files, from the text of `/proc/self/status`.
-///
-/// A machine that is short of memory swaps out what was not touched lately. That is still held, so
-/// it is counted: without it a leak could shrink and plain work could grow.
-pub fn held(status: &str) -> usize {
-    ["RssAnon:", "VmSwap:"]
-        .iter()
-        .filter_map(|part| {
-            let line = status.lines().find_map(|line| line.strip_prefix(part))?;
-            line.split_whitespace().next()?.parse::<usize>().ok()
-        })
-        .sum()
+/// The programs that a process has started and that still run, by their numbers: those with this
+/// name, or all. The name has no `.exe` at its end on Windows either.
+pub fn children<'a>(process: u32, name: impl Into<Option<&'a str>>) -> io::Result<Vec<u32>> {
+    let name = name.into();
+    let children = system::children(process)?.into_iter();
+    Ok(children
+        .filter(|(_, own)| name.is_none_or(|name| own == name))
+        .map(|(id, _)| id)
+        .collect())
+}
+
+/// Whether a process runs. On Unix one that ended and was not waited for does not.
+pub fn runs(process: u32) -> bool {
+    system::threads(process).is_ok_and(|threads| !threads.is_empty())
+}
+
+/// Ends a process at once, without asking it.
+pub fn kill(process: u32) -> io::Result<()> {
+    let id = process.to_string();
+    if cfg!(windows) {
+        carry_out(Command::new("taskkill").args(["/F", "/PID", &id]))
+    } else {
+        carry_out(Command::new("kill").args(["-KILL", &id]))
+    }
+}
+
+/// Makes a process stand still, as one that hangs.
+pub fn stop(process: u32) -> io::Result<()> {
+    #[cfg(windows)]
+    return system::stop(process);
+    #[cfg(not(windows))]
+    carry_out(Command::new("kill").args(["-STOP", &process.to_string()]))
+}
+
+fn carry_out(command: &mut Command) -> io::Result<()> {
+    let output = command.output()?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("{output:?}")))
+    }
 }
 
 /// The names of the threads that run now, in order. A pool names its threads alike but for a
 /// number, and those are one name with their count.
 fn threads() -> String {
     let mut names = BTreeMap::<String, usize>::new();
-    for task in fs::read_dir("/proc/self/task")
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let name = fs::read_to_string(task.path().join("comm")).unwrap_or_default();
-        let name = name
-            .trim_end()
-            .trim_end_matches(|c: char| c.is_ascii_digit());
+    for name in system::threads(process::id()).unwrap_or_default() {
+        let name = name.trim_end_matches(|c: char| c.is_ascii_digit());
         *names.entry(name.to_owned()).or_default() += 1;
     }
     let names: Vec<_> = names
@@ -148,7 +178,8 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
 ///
 /// glibc gives threads pools of their own, up to eight for each processor, and keeps what was
 /// freed in them. Several threads that decode covers fill them one after another, which looks like
-/// a leak for minutes and is none.
+/// a leak for minutes and is none. It also keeps large pieces, once it has seen them come and go,
+/// instead of giving them back.
 ///
 /// [`assert_no_leak`] asks this itself. A test that does more than that asks first and returns
 /// when it is `false`.
@@ -170,6 +201,7 @@ pub fn alone() -> bool {
         Command::new(test)
             .args(["--exact", name, "--nocapture", "--include-ignored"])
             .env(POOLS, "1")
+            .env(LARGE, "131072")
             .status()
     });
     let passed = run.as_ref().is_ok_and(ExitStatus::success);

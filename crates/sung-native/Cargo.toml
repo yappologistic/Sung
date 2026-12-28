@@ -15,21 +15,33 @@ windows = { workspace = true, features = [
     "Media",
     "Storage_Streams",
     "UI_Notifications",
+    "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
+    "Win32_System_Com_StructuredStorage",
     "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_IO",
     "Win32_System_JobObjects",
+    "Win32_System_Performance",
     "Win32_System_Pipes",
     "Win32_System_Power",
+    "Win32_System_ProcessStatus",
     "Win32_System_Registry",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_System_Variant",
     "Win32_System_WinRT",
+    "Win32_System_WindowsProgramming",
     "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_WindowsAndMessaging",
 ] }
+windows-core.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
@@ -42,9 +54,14 @@ objc2-app-kit = { workspace = true, features = [
     "NSResponder",
     "NSWindow",
 ] }
+objc2-audio-toolbox.workspace = true
+objc2-core-audio.workspace = true
+objc2-core-audio-types.workspace = true
 objc2-core-foundation = { workspace = true, features = [
     "CFCGTypes",
     "CFDate",
+    "CFError",
+    "CFNumber",
     "CFString",
     "CFURL",
     "CFUserNotification",
@@ -69,6 +86,7 @@ objc2-media-player = { workspace = true, features = [
     "MPRemoteCommandEvent",
     "MPRemoteControlTypes",
 ] }
+parking_lot.workspace = true
 rustix.workspace = true
 
 [lints]

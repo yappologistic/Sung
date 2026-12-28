@@ -139,7 +139,10 @@ mod tests {
         program(&shop, "python3");
         program(&shop, "ffmpeg");
         if cfg!(windows) {
-            assert_eq!(find_in(&[shop.clone()], Path::new("python3")), None);
+            assert_eq!(
+                find_in(std::slice::from_ref(&shop), Path::new("python3")),
+                None
+            );
             assert!(find_in(&[shop], Path::new("ffmpeg")).is_some());
         }
         assert!(cfg!(windows) || is_shop(Path::new("/usr/bin")));

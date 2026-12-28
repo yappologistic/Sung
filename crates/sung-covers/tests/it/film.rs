@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use sung_covers::{Film, Picture, Projector, Unusable, beside};
 use sung_process::Stop;
 
+use crate::{PARTS, programs, threads};
+
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// A film of eight steps from black to white, ten a second.
@@ -32,7 +34,7 @@ fn read(path: &Path) -> Result<Film, Unusable> {
 fn reads_moving_webp() -> bool {
     let all = sung_process::Program::new("ffmpeg")
         .args(["-v", "error", "-demuxers"])
-        .finish(1 << 16, &sung_process::Stop::new())
+        .finish(1 << 16, &Stop::new())
         .unwrap();
     String::from_utf8(all.output)
         .unwrap()
@@ -66,15 +68,6 @@ fn step(picture: &Picture) -> usize {
     // The nearest one. Every step is 28 of the 219 that a picture has from black to white.
     let middles = (0_u8..8).map(|step| f32::from(step) * 32.6 + 16.3);
     middles.take_while(|end| light > *end).count()
-}
-
-fn children() -> usize {
-    let own = std::process::id().to_string();
-    let found = Command::new("pgrep")
-        .args(["-x", "-P", &own, "ffmpeg"])
-        .output()
-        .unwrap();
-    String::from_utf8(found.stdout).unwrap().lines().count()
 }
 
 #[test]
@@ -125,7 +118,7 @@ fn a_film_runs_at_its_own_speed_only_while_somebody_looks() {
     let mut projector = Projector::new();
     projector.show(Some(read(&path).unwrap()));
     std::thread::sleep(Duration::from_millis(200));
-    assert_eq!(children(), 0, "nobody has looked yet");
+    assert_eq!(programs(), Vec::<u32>::new(), "nobody has looked yet");
     let seen = watch(&projector, 1);
     assert_eq!((seen[0].width, seen[0].height), (512, 256));
     let begin = Instant::now();
@@ -137,12 +130,12 @@ fn a_film_runs_at_its_own_speed_only_while_somebody_looks() {
         "{:?}",
         begin.elapsed()
     );
-    assert_eq!(children(), 1);
-    let threads = crate::threads();
-    assert!(threads <= crate::PARTS, "{threads}");
+    assert_eq!(programs().len(), 1);
+    let threads = threads();
+    assert!(threads <= PARTS, "{threads}");
     let last = seen.last().unwrap();
     let begin = Instant::now();
-    while children() > 0 {
+    while !programs().is_empty() {
         assert!(begin.elapsed() < PATIENCE);
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -156,7 +149,7 @@ fn a_film_runs_at_its_own_speed_only_while_somebody_looks() {
     projector.show(None);
     assert!(projector.screen().look().is_none());
     drop(projector);
-    assert_eq!(children(), 0);
+    assert_eq!(programs(), Vec::<u32>::new());
 }
 
 #[test]
@@ -237,11 +230,11 @@ fn a_film_that_goes_away_leaves_no_program_starting_again_and_again() {
     let mut started = 0;
     while begin.elapsed() < Duration::from_secs(2) {
         assert!(screen.look().is_none());
-        started += children();
+        started += programs().len();
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(started < 100, "{started}");
-    assert_eq!(children(), 0);
+    assert_eq!(programs(), Vec::<u32>::new());
 }
 
 #[test]

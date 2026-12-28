@@ -1,5 +1,7 @@
 //! Going through folders.
 
+mod closed;
+
 use std::collections::HashMap;
 use std::fs::{self, Metadata};
 use std::io;
@@ -7,6 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use sung_process::Stop;
+
+use self::closed::is_closed;
 
 /// What music files end with.
 const MUSIC: [&str; 10] = [
@@ -80,7 +84,29 @@ fn has_ending(path: &Path, endings: &[&str]) -> bool {
 /// The one name of a file or a folder, however it was reached. One that is not there keeps the
 /// name it was given.
 pub fn plain_name(path: &Path) -> PathBuf {
-    dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned())
+    canonical(path).unwrap_or_else(|_| path.to_owned())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn canonical(path: &Path) -> io::Result<PathBuf> {
+    path.canonicalize()
+}
+
+/// Windows gives long names, and `dunce` makes them short where that is the same file, but for those
+/// in the network: `\\?\UNC\server\share` is `\\server\share` to people and to other programs.
+#[cfg(windows)]
+pub(crate) fn canonical(path: &Path) -> io::Result<PathBuf> {
+    let path = dunce::canonicalize(path)?;
+    let rest = path
+        .to_str()
+        .and_then(|path| path.strip_prefix(r"\\?\UNC\"));
+    let short = rest.and_then(|rest| {
+        // Some names only the long form can say. `dunce` knows them on a disk.
+        let on_disk = format!(r"\\?\C:\{rest}");
+        let is_safe = dunce::simplified(Path::new(&on_disk)) != Path::new(&on_disk);
+        is_safe.then(|| format!(r"\\{rest}").into())
+    });
+    Ok(short.unwrap_or(path))
 }
 
 impl Walk {
@@ -135,8 +161,10 @@ impl Walk {
             let path = entry.path();
             match entry.file_type() {
                 // Links to folders are not followed: they lead round in circles.
-                Ok(kind) if kind.is_dir() => folders.push(path),
-                Ok(_) if is_music(&path) => music.push(path),
+                Ok(kind) if kind.is_dir() && !is_closed(&entry) => folders.push(path),
+                Ok(kind) if kind.is_dir() => {}
+                Ok(_) if is_music(&path) && !is_closed(&entry) => music.push(path),
+                // Also a hidden one: Windows' own player hides the covers it saves.
                 Ok(_) if is_picture(&path) => pictures.push(path),
                 Ok(_) => {}
                 Err(_) => whole = Whole::No,
@@ -147,7 +175,7 @@ impl Walk {
         music.sort();
         for path in music {
             // A link stands for what it leads to.
-            match dunce::canonicalize(&path).and_then(|path| file(path, &beside)) {
+            match canonical(&path).and_then(|path| file(path, &beside)) {
                 Ok(Some(file)) => self.files.push(file),
                 Ok(None) => {}
                 // It went away in this moment, or leads nowhere.
@@ -206,7 +234,7 @@ impl Beside {
 
 /// A single file, if it is music.
 pub(crate) fn single(path: &Path) -> io::Result<Option<File>> {
-    let path = dunce::canonicalize(path)?;
+    let path = canonical(path)?;
     if !is_music(&path) || path.to_str().is_none() {
         return Ok(None);
     }

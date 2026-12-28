@@ -1,4 +1,5 @@
-//! `sung-process` with real programs.
+//! `sung-process` with real programs: a shell and what comes with one. On Windows that is the one
+//! that comes with Git.
 
 #![expect(
     clippy::unwrap_used,
@@ -9,10 +10,10 @@ mod again;
 mod soak;
 
 use std::io::{Read as _, Write as _};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use sung_process::{Error, Program, Running, Stop};
+use sung_testkit::{alone, runs};
 
 const SOON: Duration = Duration::from_secs(5);
 
@@ -20,16 +21,10 @@ fn sh(script: &str) -> Program {
     Program::new("sh").args(["-c", script])
 }
 
-fn alive(pid: &str) -> bool {
-    // A zombie still has a directory, so its state is read.
-    std::fs::read_to_string(Path::new("/proc").join(pid.trim()).join("stat"))
-        .is_ok_and(|stat| !stat.contains(") Z "))
-}
-
 /// Whether it ends within a moment. One that is not our child is not ours to wait for.
-fn gone(pid: &str) -> bool {
+fn gone(program: u32) -> bool {
     let until = Instant::now() + Duration::from_millis(500);
-    while alive(pid) {
+    while runs(program) {
         if Instant::now() > until {
             return false;
         }
@@ -81,15 +76,31 @@ fn the_end_of_what_it_complains_about_is_kept() {
     assert!(words.len() <= 2048);
 }
 
+/// The program itself and all that it started, by their numbers.
+fn family() -> Vec<u32> {
+    let of = |parent| sung_testkit::children(parent, None).unwrap();
+    let mut all = of(std::process::id());
+    let mut next = 0;
+    while let Some(one) = all.get(next) {
+        all.extend(of(*one));
+        next += 1;
+    }
+    all
+}
+
 #[test]
 fn dropping_it_ends_it() {
-    let mut running = sh("echo $$; exec sleep 100").spawn().unwrap();
-    let pid = first_line(&mut running);
-    assert!(alive(&pid));
+    if !alone() {
+        return;
+    }
+    let mut running = sh("echo here; exec sleep 100").spawn().unwrap();
+    assert_eq!(first_line(&mut running), "here");
+    let programs = family();
+    assert_ne!(programs, Vec::<u32>::new());
     assert_eq!(running.wait(Duration::from_millis(30)), None);
     let begin = Instant::now();
     drop(running);
-    assert!(!alive(&pid));
+    assert!(programs.into_iter().all(gone));
     assert!(begin.elapsed() < Duration::from_secs(1));
 }
 
@@ -105,47 +116,53 @@ fn another_thread_can_end_a_read() {
     killer.kill();
 }
 
-/// Reads the numbers of two programs, the second started by the first.
-fn two(running: &mut Running) -> [String; 2] {
-    let line = first_line(running);
-    let (first, second) = line.split_once(' ').unwrap();
-    [first.to_owned(), second.to_owned()]
-}
-
 #[test]
 fn what_it_started_ends_with_it() {
+    if !alone() {
+        return;
+    }
     // Deaf to polite signals, both of them.
-    let script = "trap '' TERM HUP INT; sleep 100 & echo $$ $!; wait";
+    let script = "trap '' TERM HUP INT; sleep 100 & echo here; wait";
     let mut running = sh(script).spawn().unwrap();
-    let pids = two(&mut running);
-    assert!(pids.iter().all(|pid| alive(pid)));
+    assert_eq!(first_line(&mut running), "here");
+    let programs = family();
+    assert!(programs.len() >= 2, "{programs:?}");
     let begin = Instant::now();
     drop(running);
-    assert!(gone(&pids[0]) && gone(&pids[1]));
+    assert!(programs.into_iter().all(gone));
     assert!(begin.elapsed() < Duration::from_secs(1));
 
     // One that ends by itself leaves nothing either.
-    let mut running = sh("sleep 100 & echo $$ $!; exit 0").spawn().unwrap();
-    let pids = two(&mut running);
+    let script = "sleep 100 & echo here; read line; exit 0";
+    let mut running = sh(script).with_input().spawn().unwrap();
+    assert_eq!(first_line(&mut running), "here");
+    let programs = family();
+    assert!(programs.len() >= 2, "{programs:?}");
+    drop(running.take_input());
     assert_eq!(running.wait(SOON), Some(true));
-    assert!(gone(&pids[1]));
+    assert!(programs.into_iter().all(gone));
 }
 
+/// Windows has nothing like it.
+#[cfg(unix)]
 #[test]
 fn a_stopped_program_can_be_ended() {
     let mut running = sh("echo $$; kill -STOP $$").spawn().unwrap();
-    let pid = first_line(&mut running);
+    let program = first_line(&mut running).parse().unwrap();
     assert_eq!(running.wait(Duration::from_millis(100)), None);
     let begin = Instant::now();
     drop(running);
-    assert!(gone(&pid));
+    assert!(gone(program));
     assert!(begin.elapsed() < Duration::from_secs(1));
 }
 
+/// On Windows none can.
+#[cfg(unix)]
 #[test]
 fn one_that_left_the_group_does_not_hold_us_up() {
-    let mut running = sh("setsid sleep 3 & echo $!; exit 0").spawn().unwrap();
-    first_line(&mut running);
+    let script = "perl -MPOSIX -e 'setsid; print qq(out\\n); close STDOUT; sleep 3' & wait";
+    let mut running = sh(script).spawn().unwrap();
+    assert_eq!(first_line(&mut running), "out");
     let begin = Instant::now();
     drop(running);
     assert!(begin.elapsed() < Duration::from_secs(1));

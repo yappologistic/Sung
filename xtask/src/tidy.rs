@@ -39,7 +39,10 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("sung-lyrics", &["sung-model", "sung-net"]),
     ("sung-cider", &["sung-model", "sung-net"]),
     ("sung-server", &["sung-model", "sung-net"]),
-    ("sung-files", &["sung-model", "sung-process", "sung-audio"]),
+    (
+        "sung-files",
+        &["sung-model", "sung-native", "sung-process", "sung-audio"],
+    ),
     ("sung-covers", &["sung-model", "sung-net", "sung-process"]),
     (
         "sung-state",
@@ -74,7 +77,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "rusty-glass",
         ],
     ),
-    ("sung-testkit", &["sung-model"]),
+    ("sung-testkit", &["sung-model", "sung-native"]),
     ("xtask", &[]),
 ];
 
