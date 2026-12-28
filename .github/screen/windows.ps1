@@ -183,6 +183,12 @@ if ($sign) {
 } else { See 13-tray; Fail 'there is no sign in the tray' }
 Start-Process $Program
 See 14-back 3
+Keys '%{F4}'
+Start-Sleep 2
+[void](Sung --quit)
+if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not end without a window' }
+Start-Process $Program
+Start-Sleep 5
 Keys '^q'
 Start-Sleep 3
 if (Get-Process Sung -ErrorAction SilentlyContinue) { Fail 'it does not quit' }

@@ -86,6 +86,12 @@ ps -o rss,%cpu,command -p "$(pgrep -x Sung)" | tee "$out/closed.txt"
 open -a "$app"
 see 13-back 3
 ps -o rss,%cpu,command -p "$(pgrep -x Sung)" | tee "$out/open.txt"
+hand key cmd+w
+sleep 2
+sung --quit
+if pgrep -x Sung; then echo "FAILED: it does not end without a window"; failed=1; fi
+open -a "$app"
+sleep 5
 hand key cmd+q
 sleep 3
 if pgrep -x Sung; then echo "FAILED: it does not quit"; failed=1; fi
