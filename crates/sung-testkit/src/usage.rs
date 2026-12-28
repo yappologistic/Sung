@@ -156,7 +156,7 @@ impl fmt::Display for Usage {
 ///
 /// Memory is judged by the second half: an allocator keeps some of what it was given, so the
 /// first rounds always grow, while a leak grows by as much in the second half as in the first.
-/// `round` is given its number, counting from 0. `slack` is the growth in kilobytes to accept there.
+/// So are handles on Windows. `round` is given its number, counting from 0. `slack` is the growth in kilobytes to accept there.
 ///
 /// The numbers belong to the process, and other tests running in it disturb them. So the test that
 /// calls this is run once more by itself, and that run is the one that counts.
@@ -173,8 +173,15 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
     let (threads_when_warm, ours_when_warm) = (threads(), ours());
     let first = run(rounds);
     let mut second = run(rounds);
+    // The threads that Windows has in every program open and keep a few things of their own, now and
+    // then. One that stays for each round is far more.
+    let files = if cfg!(windows) {
+        first.files + (rounds / 4).min(8)
+    } else {
+        warm.files
+    };
     let more = |now: &Usage| {
-        now.threads > warm.threads || now.files > warm.files || now.children > warm.children
+        now.threads > warm.threads || now.files > files || now.children > warm.children
     };
     // A library may end a thread of its own a moment after it was dropped. A leak stays.
     let begin = Instant::now();

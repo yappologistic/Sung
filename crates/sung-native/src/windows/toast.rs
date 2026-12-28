@@ -18,8 +18,8 @@ const TAG: &str = "song";
 /// Shows one at a time, without a sound. Dropping it takes away what is shown.
 pub struct Toasts {
     notifier: ToastNotifier,
-    /// The system tells of a press as long as this is there.
-    shown: Option<ToastNotification>,
+    /// The system tells of a press as long as this is there, by the number beside it.
+    shown: Option<(ToastNotification, i64)>,
     pressed: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -60,22 +60,26 @@ impl Toasts {
         })?;
         toast.SetExpirationTime(&until.cast::<IReference<DateTime>>()?)?;
         let pressed = Arc::clone(&self.pressed);
-        toast.Activated(&TypedEventHandler::new(
+        let listens = toast.Activated(&TypedEventHandler::new(
             move |_: Ref<'_, ToastNotification>, _: Ref<'_, IInspectable>| {
                 pressed();
                 Ok(())
             },
         ))?;
         self.notifier.Show(&toast)?;
-        self.shown = Some(toast);
+        // Each keeps the other as long as it listens.
+        if let Some((last, listened)) = self.shown.replace((toast, listens)) {
+            last.RemoveActivated(listened)?;
+        }
         Ok(())
     }
 }
 
 impl Drop for Toasts {
     fn drop(&mut self) {
-        if let Some(shown) = &self.shown {
+        if let Some((shown, listens)) = &self.shown {
             let _ = self.notifier.Hide(shown);
+            let _ = shown.RemoveActivated(*listens);
         }
     }
 }
