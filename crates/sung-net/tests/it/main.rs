@@ -9,4 +9,6 @@
 mod client;
 mod lying;
 mod server;
+// It reads what the process holds from `/proc`.
+#[cfg(target_os = "linux")]
 mod soak;

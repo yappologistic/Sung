@@ -9,9 +9,11 @@ use sung_model::{Keys, Shortcut};
 use crate::{App, keys};
 
 type Item = MenuItem<App>;
+/// A name and what it does, or a line between two groups.
+type Line = Option<(&'static str, Shortcut)>;
 
-/// What stands in the menus, from the left and from the top, with a line where there is no name.
-const MENUS: [(&str, &[Option<(&str, Shortcut)>]); 3] = [
+/// What stands in the menus, from the left and from the top.
+const MENUS: [(&str, &[Line]); 3] = [
     (
         "Controls",
         &[
@@ -71,7 +73,7 @@ pub(crate) fn items(keys: &Keys) -> Vec<Item> {
 
 fn item(name: &str, does: Shortcut, keys: &Keys) -> Item {
     let made = MenuItem::with_action(name, move |app: &mut App, tx: &mut Tx| {
-        chosen(app, does, tx)
+        chosen(app, does, tx);
     });
     // A key by itself is for the window alone: the bar has it before whoever writes.
     let mut chords = keys.of(does).iter().filter(|chord| chord.ctrl);

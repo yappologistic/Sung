@@ -558,6 +558,8 @@ pub struct App {
     pub(crate) sizing: Sizing,
     /// What the desktop asked for when the window was last drawn.
     pub(crate) wishes: Cell<Wishes>,
+    /// The colour chosen in the settings of the system, see [`App::desktop_colour`].
+    pub(crate) accent: Cell<Option<u32>>,
     /// What is typed as a volume, while that field is open.
     pub(crate) volume_words: Option<TextEdit>,
     /// What is typed to find a setting, while that field is open.
@@ -698,6 +700,7 @@ impl App {
             scale: Cell::new(1.0),
             sizing: Sizing::default(),
             wishes: Cell::default(),
+            accent: Cell::default(),
             volume_words: None,
             seeking: None,
             drop_at: None,

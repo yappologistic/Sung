@@ -20,6 +20,7 @@ Dependencies point one way. `cargo xtask tidy` holds the allowed graph and check
 | Crate | What it does |
 |---|---|
 | `sung-model` | The words the others share: songs, `Command`, `Snapshot`, `Settings`. No I/O. |
+| `sung-native` | The few calls to Windows and macOS that no other crate offers. The only place where `unsafe` may stand |
 | `sung-process` | Child processes, ended together with their owner |
 | `sung-net` | HTTP: small answers, ranged downloads, cancelling |
 | `sung-catalog` | The online catalogue: asked directly for pages and sound, with two helper programs for what is not understood |
@@ -27,7 +28,7 @@ Dependencies point one way. `cargo xtask tidy` holds the allowed graph and check
 | `sung-lyrics` | LRC files, lrclib.net, and other alphabets in Latin letters |
 | `sung-store` | `settings.toml`, `library.db` and the import from the C++ version |
 | `sung-state` | The engine: the queue, and all of the above wired together |
-| `sung-desktop` | MPRIS for media keys and the shell's player controls, an interface of its own for bars and scripts, the sign in the tray, and the computer's sleep and battery |
+| `sung-desktop` | What the system shows and asks of a player: media keys and controls, notifications, words on the command line, the tray, sleep and battery |
 | `rusty-glass` | A glass material for Rune. Independent of Sung |
 | `sung-assets` | Icons and the font |
 | `sung-theme` | Colour, type, spacing, shape, motion. The only place for such numbers |
@@ -44,6 +45,15 @@ any other to the engine, open for as long as it is looked at.
 
 Only `rusty-glass`, `sung-theme`, `sung-ui`, `sung-assets` and `sung-app` use Rune. Everything
 else can be tested without a window.
+
+## Linux, macOS and Windows
+
+The systems differ in few places, and each of those is one module with a file for each system, such
+as `sung-audio`'s `watch`, `sung-process`'s `group` and all of `sung-desktop`. What is outside sees
+the same types everywhere, so a `cfg` in the middle of other code is an exception.
+
+`.github/screen` uses the finished program on a real screen of macOS and Windows and keeps pictures
+of it. The input `screen` of the check workflow starts that.
 
 ## Rules that hold everywhere
 

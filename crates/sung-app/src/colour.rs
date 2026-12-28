@@ -19,12 +19,32 @@ pub(crate) fn source(app: &App, cover: Option<Rgb>, dark: bool) -> Option<(Rgb, 
         Colour::Plain => None,
         Colour::Cover => cover.map(|cover| (cover, false)),
         Colour::Own(rgb) => Some((Rgb::from_u32(rgb), true)),
-        Colour::Desktop => app.now.desktop_colour.map(|rgb| (Rgb::from_u32(rgb), true)),
+        Colour::Desktop => app.desktop_colour().map(|rgb| (Rgb::from_u32(rgb), true)),
         Colour::File => {
             let own = app.now.own_colours.as_ref()?;
             own.shades(dark)
                 .accent
                 .map(|rgb| (Rgb::from_u32(rgb), true))
+        }
+    }
+}
+
+impl App {
+    /// The colour of the desktop, if it has one. Windows and macOS always do.
+    pub(crate) fn desktop_colour(&self) -> Option<u32> {
+        self.now.desktop_colour.or(self.accent.get())
+    }
+
+    /// Looks at the one that was chosen in the settings of the system. A Linux desktop writes a
+    /// palette down for programs instead, which the engine reads.
+    pub(crate) fn see_accent(&self, accent: Color) {
+        if cfg!(not(target_os = "linux")) {
+            // "#rrggbbaa"
+            let hex = accent.hex();
+            let rgb = hex
+                .get(1..7)
+                .and_then(|rgb| u32::from_str_radix(rgb, 16).ok());
+            self.accent.set(rgb);
         }
     }
 }
@@ -69,7 +89,7 @@ fn name(colour: Colour) -> &'static str {
 fn choices(app: &App) -> Vec<Colour> {
     let now = app.now.settings.colour;
     let mut all = vec![Colour::Plain, Colour::Cover];
-    if app.now.desktop_colour.is_some() || now == Colour::Desktop {
+    if app.desktop_colour().is_some() || now == Colour::Desktop {
         all.push(Colour::Desktop);
     }
     if app.now.own_colours.is_some() || now == Colour::File {
@@ -113,7 +133,7 @@ fn swatches(app: &App) -> El {
                 ("cover".to_owned(), quiet, Some(on))
             }
             Colour::Desktop => {
-                let ink = app.now.desktop_colour.map_or(quiet, of);
+                let ink = app.desktop_colour().map_or(quiet, of);
                 ("desktop".to_owned(), ink, Some(glyph(&MINI, ink.1)))
             }
             Colour::File => {

@@ -147,6 +147,10 @@ jobs:
           else brew install --quiet ffmpeg; fi
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --release --bin sung-rs
+        env:
+          # As fast as the real one, and done in half the time.
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
       - name: macOS
         if: ${{ runner.os == 'macOS' }}
         run: |
