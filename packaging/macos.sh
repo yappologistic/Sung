@@ -31,6 +31,13 @@ codesign --force --sign - "$work/image/Sung.app"
 codesign --verify --deep --strict "$work/image/Sung.app"
 
 ln -s /Applications "$work/image/Applications"
-hdiutil create -quiet -volname Sung -srcfolder "$work/image" -fs HFS+ -format ULMO \
-  "$to/sung-next-$version-macos-$machine.dmg"
+# The system may be looking at the new files itself. Then this fails with "Resource busy", and works
+# a moment later.
+tries=0
+until hdiutil create -ov -volname Sung -srcfolder "$work/image" -fs HFS+ -format ULMO \
+  "$to/sung-next-$version-macos-$machine.dmg"; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 5 ] || exit 1
+  sleep 10
+done
 ls -l "$to"
