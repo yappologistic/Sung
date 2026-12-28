@@ -3,6 +3,7 @@
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command as Program, Stdio};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 
 use sung_model::{Art, Command, PageRequest, SearchFilter};
@@ -178,8 +179,23 @@ fn a_program_that_is_killed_goes_on_with_the_same_queue_and_nearly_the_same_plac
             .unwrap();
         let mut told = Vec::new();
         let mut end = None;
-        for line in BufReader::new(program.stdout.take().unwrap()).lines() {
-            let line = line.unwrap();
+        let (line, lines) = channel();
+        let out = BufReader::new(program.stdout.take().unwrap());
+        std::thread::spawn(move || {
+            for said in out.lines() {
+                let _ = line.send(said.unwrap());
+            }
+        });
+        // It ends with the last program that could write there.
+        loop {
+            let line = match lines.recv_timeout(PATIENCE) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    let left = children(program.id(), None);
+                    panic!("{:?}, and there is {left:?}: {told:?}", program.try_wait());
+                }
+            };
             if let Some(what) = line.strip_prefix("told ") {
                 let mut parts = what.splitn(3, ' ');
                 let mut number = || parts.next().unwrap().parse::<u64>().unwrap();
