@@ -11,7 +11,8 @@ use sung_testkit::{State, snapshot};
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, OwnedFd, OwnedObjectPath, OwnedVariant, Variant, block_on};
 
-use crate::mpris::{Bus, WAIT};
+use crate::mpris::Bus;
+use crate::player::WAIT;
 
 /// What the system was asked, and the other ends of what it gave out.
 struct Login(Mutex<Sender<(String, std::io::PipeReader)>>);

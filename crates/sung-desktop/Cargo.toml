@@ -16,6 +16,9 @@ sung-model.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus.workspace = true
 
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+sung-native.workspace = true
+
 [dev-dependencies]
 sung-testkit.workspace = true
 tempfile.workspace = true

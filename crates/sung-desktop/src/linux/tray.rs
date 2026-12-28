@@ -14,67 +14,20 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-use parking_lot::RwLock;
-use sung_model::Command;
 use zbus::object_server::{InterfaceRef, SignalEmitter};
 use zbus::{Connection, MessageStream, ObjectPath, Str, Structure, Variant, block_on, interface};
 
 use super::mpris::{ANSWER, join};
 use super::remote::next;
 use crate::identity::Identity;
-use crate::order::{Order, Step, Wish};
-use crate::view::View;
+use crate::order::{Order, Step};
+use crate::sign::{Entry, Hands, LINES, Said};
 
 const ITEM: &str = "/StatusNotifierItem";
 const MENU: &str = "/MenuBar";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 /// How far a notch of the wheel moves the volume, in percent. A notch is 120.
 const NOTCH: f64 = 5.0;
-/// The longest line in it, in letters.
-const LETTERS: usize = 60;
-
-/// What the sign and its menu do.
-pub(crate) struct Hands {
-    pub(crate) view: Arc<RwLock<View>>,
-    pub(crate) send: Arc<dyn Fn(Command) + Send + Sync>,
-    pub(crate) wish: Arc<dyn Fn(Wish) + Send + Sync>,
-}
-
-impl Hands {
-    fn give(&self, order: Order) {
-        let command = order.command(&self.view.read());
-        if let Some(command) = command {
-            (self.send)(command);
-        }
-    }
-
-    /// The song, in one line.
-    fn song(&self) -> Option<String> {
-        let view = self.view.read();
-        let track = view.snapshot.player.track.as_ref()?;
-        let artist = track.artist_line();
-        let line = if artist.is_empty() {
-            track.title.to_string()
-        } else {
-            format!("{} · {artist}", track.title)
-        };
-        Some(if line.chars().count() > LETTERS {
-            line.chars().take(LETTERS - 1).chain(['…']).collect()
-        } else {
-            line
-        })
-    }
-
-    fn plays(&self) -> bool {
-        self.view.read().status() == "Playing"
-    }
-
-    /// What its menu goes by: the song, whether it plays, and whether there is anything to play.
-    fn said(&self) -> (Option<String>, bool, bool) {
-        let playable = self.view.read().snapshot.playable;
-        (self.song(), self.plays(), playable)
-    }
-}
 
 /// The sign itself.
 struct Item {
@@ -135,7 +88,7 @@ impl Item {
 
     #[zbus(property)]
     fn tool_tip(&self) -> (String, Pixmap, String, String) {
-        let song = self.hands.song().unwrap_or_default();
+        let song = self.hands.said().song.unwrap_or_default();
         (String::new(), Vec::new(), self.who.name.to_owned(), song)
     }
 
@@ -155,7 +108,7 @@ impl Item {
     }
 
     fn activate(&mut self, _x: i32, _y: i32) {
-        (self.hands.wish)(Wish::Open(self.token.take()));
+        self.hands.open(self.token.take());
     }
 
     /// The middle button.
@@ -176,15 +129,6 @@ impl Item {
     async fn new_tool_tip(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
-/// The lines of the menu, by the number each has on the bus. 0 is the menu itself.
-const SONG: i32 = 1;
-const PLAY: i32 = 3;
-const NEXT: i32 = 4;
-const PREVIOUS: i32 = 5;
-const OPEN: i32 = 7;
-const QUIT: i32 = 8;
-const LAST: i32 = QUIT;
-
 /// Its menu.
 struct Menu {
     who: Identity,
@@ -196,25 +140,15 @@ struct Menu {
 type Properties = HashMap<&'static str, Variant<'static>>;
 
 impl Menu {
+    /// The line with this number: 0 is the menu itself, and the others are numbered as they stand
+    /// in it.
     fn line(&self, id: i32) -> Option<Properties> {
-        let (song, plays, playable) = self.hands.said();
-        let there = song.is_some();
-        let (label, enabled) = match id {
-            0 => return Some(HashMap::from([("children-display", "submenu".into())])),
-            SONG => (
-                song.unwrap_or_else(|| "Nothing is playing".to_owned()),
-                there,
-            ),
-            PLAY if plays => ("Pause".to_owned(), there),
-            PLAY => ("Play".to_owned(), playable),
-            NEXT => ("Next song".to_owned(), there),
-            PREVIOUS => ("Previous song".to_owned(), there),
-            OPEN => (format!("Open {}", self.who.name), true),
-            QUIT => ("Quit".to_owned(), true),
-            _ if (1..=LAST).contains(&id) => {
-                return Some(HashMap::from([("type", "separator".into())]));
-            }
-            _ => return None,
+        if id == 0 {
+            return Some(HashMap::from([("children-display", "submenu".into())]));
+        }
+        let line = self.hands.said().line(entry(id)?, self.who.name);
+        let Some((label, enabled)) = line else {
+            return Some(HashMap::from([("type", "separator".into())]));
         };
         // A line under a letter is drawn for one of these.
         let label = label.replace('_', "__");
@@ -225,15 +159,21 @@ impl Menu {
     }
 
     fn press(&self, id: i32) {
-        match id {
-            SONG | OPEN => (self.hands.wish)(Wish::Open(None)),
-            PLAY => self.hands.give(Order::Toggle),
-            NEXT => self.hands.give(Order::Next),
-            PREVIOUS => self.hands.give(Order::Previous),
-            QUIT => (self.hands.wish)(Wish::Quit),
-            _ => {}
+        if let Some(entry) = entry(id) {
+            self.hands.press(entry);
         }
     }
+}
+
+/// What a number stands for.
+fn entry(id: i32) -> Option<Entry> {
+    let at = usize::try_from(id).ok()?.checked_sub(1)?;
+    LINES.get(at).copied()
+}
+
+/// The numbers of all lines, without that of the menu.
+fn numbers() -> impl Iterator<Item = i32> {
+    (1..).take(LINES.len())
 }
 
 type Layout = (i32, Properties, Vec<Variant<'static>>);
@@ -271,7 +211,7 @@ impl Menu {
         let line = line.ok_or_else(|| zbus::fdo::Error::InvalidArgs("no such line".into()))?;
         let mut children = Vec::new();
         if parent == 0 && depth != 0 {
-            for id in 1..=LAST {
+            for id in numbers() {
                 let none: Vec<Variant<'static>> = Vec::new();
                 let line = Structure::from((id, self.line(id).unwrap_or_default(), none));
                 children.push(Variant::from(line));
@@ -282,7 +222,7 @@ impl Menu {
 
     fn get_group_properties(&self, ids: Vec<i32>, _names: Vec<String>) -> Vec<(i32, Properties)> {
         let all = if ids.is_empty() {
-            (0..=LAST).collect()
+            std::iter::once(0).chain(numbers()).collect()
         } else {
             ids
         };
@@ -335,7 +275,7 @@ pub(crate) struct Tray {
     menu: InterfaceRef<Menu>,
     hands: Arc<Hands>,
     /// What it said last.
-    said: (Option<String>, bool, bool),
+    said: Said,
     thread: Option<JoinHandle<()>>,
 }
 

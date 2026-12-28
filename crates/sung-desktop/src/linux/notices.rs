@@ -4,26 +4,22 @@
 use std::collections::HashMap;
 use std::sync::mpsc::channel;
 
-use sung_model::Status;
 use zbus::{Connection, Variant, block_on};
 
-use super::metadata::track_id;
 use super::mpris::{ANSWER, join};
 use crate::identity::Identity;
+use crate::saying::{Begun, short};
 use crate::view::{View, file_address};
 
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 /// How long it stays, in milliseconds.
 const STAYS: i32 = 5_000;
-/// The longest line, in letters. Nobody reads more of a title in five seconds.
-const LETTERS: usize = 200;
 
 /// Remembers what was said.
 #[derive(Debug, Default)]
 pub(crate) struct Notices {
-    /// The row of the queue it was about, and also one that nobody was told of.
-    last: Option<String>,
+    begun: Begun,
     /// The notification, which the next one takes the place of. 0 is none.
     id: u32,
 }
@@ -31,23 +27,9 @@ pub(crate) struct Notices {
 impl Notices {
     /// Says what plays if another song has begun and that is wanted.
     pub(crate) async fn look(&mut self, bus: &Connection, who: Identity, now: &View) {
-        let shown = &now.snapshot;
-        if shown.player.status != Status::Playing {
-            return;
-        }
-        let Some(track) = &shown.player.track else {
+        let Some(track) = self.begun.song(now) else {
             return;
         };
-        let row = track_id(now);
-        if self.last.as_ref() == Some(&row) {
-            return;
-        }
-        // The song that plays while they are turned on, or while private listening ends, is
-        // nothing new.
-        self.last = Some(row);
-        if !shown.notifications || shown.player.private {
-            return;
-        }
         let mut hints = HashMap::from([
             ("desktop-entry", Variant::from(who.desktop_entry)),
             ("transient", Variant::from(true)),
@@ -119,8 +101,4 @@ fn plain(text: &str) -> String {
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
-}
-
-fn short(text: &str) -> String {
-    text.chars().take(LETTERS).collect()
 }

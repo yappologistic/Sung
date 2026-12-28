@@ -54,12 +54,17 @@ rune-fs-watch = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409
 
 allocation-counter = "0.8.1"
 anyhow = "1"
+# This, `dispatch2` and `objc2` are for macOS, and what cpal and Rune bring along anyway.
+block2 = "0.6"
 cpal = "0.18"
+dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2", "objc2"] }
 # The short name of a file on Windows, where the system gives a long one.
 dunce = "1"
+libc = "0.2"
 md-5 = "0.11"
 # Finds words in megabytes of text; many of the others have it too.
 memchr = "2.8"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std"] }
 parking_lot = "0.13"
 # The copy that cpal brings along anyway.
 pipewire = "0.10"

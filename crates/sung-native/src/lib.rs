@@ -3,8 +3,14 @@
 //!
 //! On Linux there is nothing: the desktop is reached over D-Bus and the kernel through `rustix`.
 
+#[cfg(any(windows, target_os = "macos"))]
+pub mod line;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_os = "macos")]
+pub use macos::alert;
 #[cfg(windows)]
-pub use windows::{console, environment, job};
+pub use windows::{alert, console, environment, job};

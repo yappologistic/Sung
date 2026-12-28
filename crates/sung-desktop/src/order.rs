@@ -1,10 +1,12 @@
 //! What a program or a person outside the window can ask for, and what they are told: the words
 //! of `--volume`, `--like` and the like, and one line of JSON about what plays.
 
+use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
 use sung_model::{Command, Edit, Repeat, Status};
 
 use crate::view::{View, file_address};
@@ -13,7 +15,7 @@ use crate::view::{View, file_address};
 const WORDS: usize = 500;
 
 /// A number to go to, or by which to change what is.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub enum Step {
     /// To there.
     To(f64),
@@ -22,7 +24,7 @@ pub enum Step {
 }
 
 /// Something that is on or off.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Switch {
     /// On.
     On,
@@ -67,7 +69,7 @@ pub enum Wish {
 }
 
 /// One thing to do, for the player that runs.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub enum Order {
     /// Play, or pause.
     Toggle,
@@ -142,7 +144,8 @@ impl Order {
                     Step::To(seconds) => seconds,
                     Step::By(seconds) => now.position(Instant::now()).as_secs_f64() + seconds,
                 };
-                let to = Duration::try_from_secs_f64(to.max(0.0)).ok()?;
+                // What is too large for a time is past the end, too.
+                let to = Duration::try_from_secs_f64(to.max(0.0)).unwrap_or(length);
                 Some(Command::Seek(to.min(length)))
             }
             Self::Like(switch) => {
@@ -164,6 +167,14 @@ impl Order {
             }
             Self::Play(words) => found(&words, false),
             Self::Queue(words) => found(&words, true),
+        }
+    }
+
+    /// Has it done, if there is anything to do.
+    pub(crate) fn give(self, view: &RwLock<View>, send: &(dyn Fn(Command) + Send + Sync)) {
+        let command = self.command(&view.read());
+        if let Some(command) = command {
+            send(command);
         }
     }
 
@@ -224,6 +235,19 @@ struct Line<'a> {
 
 /// The line for a player that does not run.
 pub(crate) const CLOSED: &str = r#"{"status":"closed","text":"","tooltip":"","class":"closed"}"#;
+
+/// Writes lines to `out`, each at once, and none that is the same as the one before.
+pub(crate) fn each_once(out: &mut impl Write) -> impl FnMut(&str) -> std::io::Result<()> {
+    let mut last = String::new();
+    move |line| {
+        if line == last {
+            return Ok(());
+        }
+        line.clone_into(&mut last);
+        writeln!(out, "{line}")?;
+        out.flush()
+    }
+}
 
 /// A tenth of a second is as fine as anybody shows it.
 fn seconds(time: Duration) -> f64 {

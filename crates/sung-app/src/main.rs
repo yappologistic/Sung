@@ -53,20 +53,22 @@ fn save_when_told_to_stop() {}
 fn main() -> std::process::ExitCode {
     #[cfg(windows)]
     sung_native::console::attach();
+    let there = address();
+    let there = there.as_deref();
     let launch = match Launch::read(std::env::args_os().skip(1)) {
         Ok(Launch::Help) => return say(&Launch::help(NAME)),
         Ok(Launch::Version) => {
             return say(&format!("{TITLE} {}\n", env!("CARGO_PKG_VERSION")));
         }
-        Ok(Launch::Status) => return say(&format!("{}\n", sung_app::status(None))),
-        Ok(Launch::Follow) => return follow(),
+        Ok(Launch::Status) => return say(&format!("{}\n", sung_app::status(there))),
+        Ok(Launch::Follow) => return follow(there),
         Ok(launch) => launch,
         Err(why) => return fail(&why),
     };
     // Whoever only wants the next song is not to wait for a window, or to have one come up.
     let mut first = None;
     if let Launch::Do(order) = launch {
-        if sung_app::pass_on(&order, None) {
+        if sung_app::pass_on(&order, there) {
             return std::process::ExitCode::SUCCESS;
         }
         first = order.first();
@@ -126,7 +128,7 @@ fn main() -> std::process::ExitCode {
     save_when_told_to_stop();
     rune::fast_exit(save);
     let mut app = App::new(
-        Box::new(OnDesktop::new(engine, None, board, bell.clone())),
+        Box::new(OnDesktop::new(engine, there, board, bell.clone())),
         bell,
     );
     app.begun(first.as_ref());
@@ -181,6 +183,23 @@ fn instance(paths: &Paths) -> String {
     format!("{ID}.at{:x}", hasher.finish())
 }
 
+/// Where the player that runs is found: on the bus of the session.
+#[cfg(target_os = "linux")]
+fn address() -> Option<String> {
+    None
+}
+
+/// Where the player that runs is found: by the name under which it runs. A trial run has its own.
+#[cfg(not(target_os = "linux"))]
+fn address() -> Option<String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "read here, where the program begins, like the places of its files"
+    )]
+    let paths = Paths::find(|name| std::env::var_os(name));
+    paths.as_ref().map(instance)
+}
+
 /// Answers on the terminal.
 fn say(what: &str) -> std::process::ExitCode {
     use std::io::Write as _;
@@ -191,9 +210,9 @@ fn say(what: &str) -> std::process::ExitCode {
 }
 
 /// Answers on the terminal again and again.
-fn follow() -> std::process::ExitCode {
+fn follow(there: Option<&str>) -> std::process::ExitCode {
     // It ends when nobody reads it any more, which is how a bar stops it.
-    match sung_app::follow(None, &mut std::io::stdout()) {
+    match sung_app::follow(there, &mut std::io::stdout()) {
         Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => fail(&error.to_string()),
         _ => std::process::ExitCode::SUCCESS,
     }

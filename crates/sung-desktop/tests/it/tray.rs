@@ -10,7 +10,8 @@ use sung_model::{Command, DeskChoice, Setting, Snapshot, Status};
 use sung_testkit::{State, assert_no_leak, snapshot};
 use zbus::{Connection, OwnedVariant, Structure, block_on};
 
-use crate::mpris::{Bus, WAIT, with_player};
+use crate::mpris::Bus;
+use crate::player::{WAIT, with_player};
 
 const ITEM: &str = "org.kde.StatusNotifierItem";
 const MENU: &str = "com.canonical.dbusmenu";

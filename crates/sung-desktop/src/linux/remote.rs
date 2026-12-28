@@ -33,10 +33,7 @@ pub(crate) struct Remote {
 
 impl Remote {
     fn give(&self, order: Order) {
-        let command = order.command(&self.view.read());
-        if let Some(command) = command {
-            (self.send)(command);
-        }
+        order.give(&self.view, &*self.send);
     }
 }
 
@@ -163,15 +160,7 @@ pub fn follow(
 ) -> std::io::Result<()> {
     let gone = |error: zbus::Error| std::io::Error::other(error.to_string());
     let name = name_of(identity);
-    let mut last = String::new();
-    let mut say = move |line: &str| {
-        if line == last {
-            return Ok(());
-        }
-        line.clone_into(&mut last);
-        writeln!(out, "{line}")?;
-        out.flush()
-    };
+    let mut say = order::each_once(out);
     block_on(async {
         let bus = join(address)
             .method_timeout(ANSWER)
