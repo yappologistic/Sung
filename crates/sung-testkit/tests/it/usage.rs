@@ -16,6 +16,19 @@ fn a_leak_is_seen_and_plain_work_is_not() {
     });
     assert!(memory.is_err());
 
+    // It is measured after 25 rounds, and after every 50 from there on.
+    let keep = |when: fn(usize) -> bool| {
+        let mut kept = Vec::new();
+        assert_no_leak(50, 1024, |index| {
+            if index >= 25 && when((index - 25) / 50) {
+                kept.push(vec![index; 20_000]);
+            }
+        });
+    };
+    // Something that is only kept for the first few times is no leak. One that rests is.
+    keep(|time| time < 3);
+    assert!(catch_unwind(|| keep(|time| time % 2 == 1)).is_err());
+
     let file = std::env::current_exe().unwrap();
     let files = catch_unwind(|| {
         let mut kept = Vec::new();

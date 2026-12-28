@@ -162,7 +162,8 @@ impl fmt::Display for Usage {
 /// first rounds always grow, while a leak grows by as much in the second half as in the first.
 /// So are handles on Windows. While it does, the rounds go on for a while: an allocator that takes
 /// longer comes to an end, and a leak does not. `slack` is the growth in kilobytes to accept
-/// between one time and the next. `round` is given its number, counting from 0.
+/// between one time and the next, and over two of them once it grew by more. `round` is given its
+/// number, counting from 0.
 ///
 /// The numbers belong to the process, and other tests running in it disturb them. So the test that
 /// calls this is run once more by itself, and that run is the one that counts.
@@ -180,7 +181,11 @@ pub fn assert_no_leak(rounds: usize, slack: usize, mut round: impl FnMut(usize))
     let first = run(rounds);
     let mut second = run(rounds);
     let mut memory = vec![first.memory, second.memory];
-    let grows = |memory: &[usize]| matches!(memory, [.., a, b] if *b > a + slack);
+    // Once it grew, a single quiet time may be chance.
+    let grows = |memory: &[usize]| match memory {
+        [.., before, _, now] | [before, now] => *now > before + slack,
+        _ => false,
+    };
     while grows(&memory) && memory.len() < 2 + MORE {
         second = run(rounds);
         memory.push(second.memory);
