@@ -229,6 +229,8 @@ struct Unit(AudioUnit);
 
 impl Unit {
     fn new(device: AudioObjectID, rate: u32, piece: u32, source: *mut Source) -> io::Result<Self> {
+        #[expect(clippy::cast_possible_truncation, reason = "it is four bytes")]
+        const SAMPLE: u32 = size_of::<f32>() as u32;
         let what = AudioComponentDescription {
             componentType: kAudioUnitType_Output,
             componentSubType: kAudioUnitSubType_HALOutput,
@@ -255,16 +257,15 @@ impl Unit {
         } else {
             u32::from(CHANNELS)
         };
-        let sample = u32::from(CHANNELS) * 2;
         let format = AudioStreamBasicDescription {
             mSampleRate: f64::from(rate),
             mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagsNativeFloatPacked,
-            mBytesPerPacket: sample * channels,
+            mBytesPerPacket: SAMPLE * channels,
             mFramesPerPacket: 1,
-            mBytesPerFrame: sample * channels,
+            mBytesPerFrame: SAMPLE * channels,
             mChannelsPerFrame: channels,
-            mBitsPerChannel: sample * 8,
+            mBitsPerChannel: SAMPLE * 8,
             mReserved: 0,
         };
         let callback = AURenderCallbackStruct {
