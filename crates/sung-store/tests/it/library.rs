@@ -414,7 +414,7 @@ fn covers_are_kept_when_the_directory_goes_by_another_path() {
     fs::rename(&first, &second).unwrap();
     let (_store, saved, _inbox) = open(&second);
     let art = saved.library.playlists[0].art.clone().unwrap();
-    let now = second.join("data/covers/a.jpg");
+    let now = second.join("data").join("covers").join("a.jpg");
     assert!(art.0.contains(now.to_str().unwrap()), "{art:?}");
     assert_eq!(fs::read(now).unwrap(), b"picture");
 }

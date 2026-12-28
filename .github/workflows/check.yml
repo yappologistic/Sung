@@ -89,23 +89,25 @@ jobs:
 
   elsewhere:
     if: ${{ !inputs.screen }}
-    name: ${{ matrix.system }}
+    name: ${{ matrix.system }}, part ${{ matrix.part }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - system: macOS
-            runner: macos-latest
-          - system: Windows
-            runner: windows-latest
+          - { system: macOS, runner: macos-latest, part: 1/1 }
+          # Without a graphics card its pictures take three times as long.
+          - { system: Windows, runner: windows-latest, part: 1/3 }
+          - { system: Windows, runner: windows-latest, part: 2/3 }
+          - { system: Windows, runner: windows-latest, part: 3/3 }
     defaults:
       run:
         shell: bash
     env:
       ONLY: ${{ inputs.only || '--workspace' }}
       SOUND: ${{ !inputs.only || contains(inputs.only, '--workspace') || contains(inputs.only, 'sung-audio') }}
+      IS_FIRST: ${{ startsWith(matrix.part, '1/') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -119,19 +121,22 @@ jobs:
             echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
           fi
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ env.IS_FIRST == 'true' }}
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
       - run: cargo clippy --locked $ONLY --all-targets --keep-going -- -D warnings
-      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass
+        if: ${{ env.IS_FIRST == 'true' }}
+      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}
         if: ${{ !cancelled() }}
       # Real outputs, into a device that gives back what it is given.
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
-        if: ${{ !cancelled() && env.SOUND == 'true' && runner.os == 'Windows' }}
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'Windows' }}
       - run: brew install --quiet --cask blackhole-2ch && sudo killall coreaudiod
-        if: ${{ !cancelled() && env.SOUND == 'true' && runner.os == 'macOS' }}
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'macOS' }}
       - run: cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device
-        if: ${{ !cancelled() && env.SOUND == 'true' }}
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' }}
 
   screen:
     if: ${{ inputs.screen }}

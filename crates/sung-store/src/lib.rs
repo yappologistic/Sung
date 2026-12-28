@@ -979,8 +979,10 @@ mod tests {
     #[test]
     fn a_full_disk_is_named_whatever_was_to_be_saved() {
         const FULL: &str = "The disk is full, so what changes now is not saved";
+        // The numbers of the system for it, and for something that may not be written.
+        let (full, denied) = if cfg!(windows) { (112, 5) } else { (28, 13) };
         let of_file = |number| StoreError::from(std::io::Error::from_raw_os_error(number));
-        assert_eq!(of_file(28).unsaved(), FULL);
+        assert_eq!(of_file(full).unsaved(), FULL);
         let library = Connection::open_in_memory().unwrap();
         library
             .execute_batch("CREATE TABLE song (id); PRAGMA max_page_count = 2;")
@@ -990,7 +992,11 @@ mod tests {
             .unwrap_err();
         assert_eq!(StoreError::from(error).unsaved(), FULL);
         // Another reason is said without its number.
-        let said = of_file(13).unsaved();
-        assert_eq!(said, "That could not be saved: Permission denied");
+        let said = of_file(denied).unsaved();
+        assert!(said.starts_with("That could not be saved: "), "{said}");
+        assert!(
+            said.contains("denied") && !said.contains("os error"),
+            "{said}"
+        );
     }
 }
