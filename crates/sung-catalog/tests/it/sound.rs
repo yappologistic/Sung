@@ -220,12 +220,16 @@ fn song(name: &str, offers: &[Value]) -> Value {
 
 /// A catalogue that asks this site. Without a helper there is nobody else to ask.
 fn open(directory: &Path, site: &Site, has_helper: bool) -> Catalog {
-    let python = if has_helper { "python3" } else { "/no/helper" };
+    let python = if has_helper {
+        sung_process::python()
+    } else {
+        "/no/helper".into()
+    };
     Catalog::new(Config {
         client: Client::new("test"),
         site: None,
         sound_site: Some(site.address.clone()),
-        python: python.into(),
+        python,
         directory: directory.to_owned(),
         modules: Some(modules()),
         renewed: None,
@@ -715,15 +719,12 @@ fn parameter<'a>(address: &'a str, name: &str) -> Option<&'a str> {
 #[ignore = "needs the network"]
 fn real_songs_are_the_ones_that_yt_dlp_finds() {
     let dir = tempfile::tempdir().unwrap();
-    let bundled = std::env::home_dir()
-        .unwrap()
-        .join(".local/lib/sung/runtime/bin/python");
     let catalog = |directory: &str, sound_site| {
         Catalog::new(Config {
             client: Client::new("test"),
             site: None,
             sound_site,
-            python: bundled.clone(),
+            python: sung_process::python(),
             directory: dir.path().join(directory),
             modules: None,
             renewed: None,

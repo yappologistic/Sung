@@ -74,7 +74,7 @@ impl Rig {
     pub(crate) fn parts(&self) -> Parts<Tape> {
         Parts {
             output: self.listener.tape.clone(),
-            python: "python3".into(),
+            python: sung_process::python(),
             modules: Some(self.home.join("modules")),
             index: format!("{}/index", self.server),
             site: None,

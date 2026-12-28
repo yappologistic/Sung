@@ -9,9 +9,10 @@ use sung_model::{
     CollectionId, Command, Edit, Loadable, Origin, PageBody, PageRequest, Question, Repeat,
     SearchFilter, Setting, SleepAfter, Snapshot, Span, Status, Track,
 };
+use sung_testkit::{Usage, alone};
 
 use crate::rig::{Rig, album, current, position, track};
-use crate::soak::{alone, resident, settled};
+use crate::soak::settled;
 
 /// Songs that play, long ones, some that cannot be had, and one whose address runs out.
 const NAMES: [&str; 10] = [
@@ -294,7 +295,7 @@ fn everything_shown_stays_true_and_the_player_plays_on() {
 #[test]
 #[ignore = "takes an hour"]
 fn soak_an_hour_of_anything() {
-    if !alone("anything::soak_an_hour_of_anything") {
+    if !alone() {
         return;
     }
     let mut rig = Rig::new();
@@ -311,11 +312,11 @@ fn soak_an_hour_of_anything() {
             // What the rig notes for other tests would grow by some megabytes in an hour.
             rig.forget_everything();
         }
-        seen.push((resident(), settled()));
+        seen.push(settled());
         println!("{:?} {:?}", begin.elapsed(), seen.last().unwrap());
     }
     // The first ten minutes fill what has a bound.
-    let most = |part: &[(usize, _)]| part.iter().map(|(memory, _)| *memory).max().unwrap();
+    let most = |part: &[Usage]| part.iter().map(|usage| usage.memory).max().unwrap();
     let (early, late) = (&seen[5..15], &seen[seen.len() - 10..]);
     assert!(most(late) <= most(early) + 8 * 1024, "{seen:?}");
 }

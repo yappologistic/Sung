@@ -240,6 +240,7 @@ fn the_colours_a_person_writes_down_are_followed() {
     rig.until(|now| now.own_colours.is_none());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn the_colour_of_the_desktop_is_followed() {
     let mut rig = Rig::new();

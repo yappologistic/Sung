@@ -29,7 +29,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 # What the libraries print must not mix with the answers.
-ANSWERS = os.fdopen(os.dup(1), "w", encoding="utf-8")
+ANSWERS = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
 os.dup2(2, 1)
 WRITING = threading.Lock()
 STARTED = time.monotonic()

@@ -32,8 +32,6 @@ sw_vers >>"$out/machine.txt"
 screencapture -v -V 100 -x "$out/film.mov" >/dev/null 2>&1 &
 open -a "$app" --stderr "$out/stderr.txt"
 see 01-first-start 6
-"$work/hand" tree >/dev/null
-sleep 1
 "$work/hand" tree >"$out/tree.txt"
 
 hand press Add

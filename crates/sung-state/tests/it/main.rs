@@ -28,6 +28,8 @@ mod looks;
 mod loudness;
 mod manner;
 mod music;
+#[cfg(target_os = "linux")]
+mod older;
 mod pages;
 mod parts;
 mod playing;

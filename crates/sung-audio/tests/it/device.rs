@@ -1,52 +1,24 @@
-//! The real output, into a device that nobody hears and that comes and goes. What that is, and what
-//! it needs, is told for each system below. The desktop has that device for some seconds, so this
-//! only runs when asked:
-//! `cargo test -p sung-audio --test it device -- --ignored --nocapture --test-threads 1`.
+//! The real output, through PipeWire, into a device that nobody hears. Needs a sound server and
+//! `pactl`, and adds a device to the desktop for some seconds, so it only runs when asked:
+//! `cargo test -p sung-audio --test it device -- --ignored --nocapture`.
 
 #![expect(
     clippy::disallowed_methods,
-    clippy::panic,
-    clippy::print_stdout,
-    reason = "a real device plays in real time, the test waits as a person would, and whoever runs \
-              it reads what it measured"
+    reason = "a real device plays in real time, and the test waits as a person would"
 )]
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(windows)]
-mod windows;
-
 use std::fs;
-use std::path::Path;
-use std::process::Child;
-#[cfg(not(target_os = "linux"))]
-use std::process::Command;
-use std::sync::Arc;
+use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-#[cfg(not(target_os = "linux"))]
-use sung_audio::Song;
 use sung_audio::{
     Audio, Change, Device, Error, Event, Lost, Output, Render, Speakers, Stream, Watch,
 };
 
-#[cfg(target_os = "linux")]
-use self::linux::{EXACT, NAME, Sink, record, wakes};
-#[cfg(target_os = "macos")]
-use self::macos::{EXACT, NAME, Sink, record, wakes};
-#[cfg(windows)]
-use self::windows::{EXACT, NAME, Sink, record, wakes};
-use crate::rig::{over, song, sounding, wave};
+use crate::rig::{mark, over, ruler, song, sounding};
 
-/// How long a program that records takes to begin.
-const CONNECTS: Duration = Duration::from_secs(if cfg!(target_os = "linux") { 1 } else { 4 });
-
-fn is_silent(device: &Device) -> bool {
-    device.name.contains(NAME) || device.id.contains(NAME)
-}
+const NAME: &str = "sung_test_null";
 
 /// The speakers, except that only the silent device can be opened.
 struct OnlySilent(Speakers);
@@ -67,20 +39,39 @@ impl Output for OnlySilent {
         lost: Lost,
     ) -> Result<Box<dyn Stream>, Error> {
         match device {
-            Some(id)
-                if self
-                    .devices()
-                    .iter()
-                    .any(|one| is_silent(one) && &*one.id == id) =>
-            {
-                self.0.open(device, render, lost)
-            }
+            Some(id) if id.contains(NAME) => self.0.open(device, render, lost),
             _ => Err(Error::Output("not the silent device".to_owned())),
         }
     }
 }
 
-/// A program that records. It is killed when this is dropped.
+/// A device that leads nowhere, for as long as this lives.
+struct Sink(String);
+
+impl Sink {
+    fn new() -> Self {
+        let output = Command::new("pactl")
+            .args(["load-module", "module-null-sink"])
+            .arg(format!("sink_name={NAME}"))
+            .args(["rate=48000", "format=float32le", "channels=2"])
+            .arg("sink_properties=priority.session=0")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        Self(String::from_utf8(output.stdout).unwrap().trim().to_owned())
+    }
+}
+
+impl Drop for Sink {
+    fn drop(&mut self) {
+        Command::new("pactl")
+            .args(["unload-module", &self.0])
+            .status()
+            .ok();
+    }
+}
+
+/// Records what the device is given.
 struct Recorder(Child);
 
 impl Drop for Recorder {
@@ -88,24 +79,6 @@ impl Drop for Recorder {
         self.0.kill().ok();
         self.0.wait().ok();
     }
-}
-
-/// Records with `ffmpeg`, from what these arguments name.
-#[cfg(not(target_os = "linux"))]
-fn record_with(from: &[&str], to: &Path) -> Recorder {
-    let mut program = Command::new("ffmpeg");
-    program.args(["-nostdin", "-v", "warning", "-y"]).args(from);
-    program.args([
-        "-ac",
-        "2",
-        "-ar",
-        "48000",
-        "-f",
-        "f32le",
-        "-flush_packets",
-        "1",
-    ]);
-    Recorder(program.arg(to).spawn().unwrap())
 }
 
 fn wait(inbox: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
@@ -117,92 +90,65 @@ fn wait(inbox: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
     }
 }
 
-/// The device's id. It shows up a moment after it was made.
-fn listed(audio: &Audio, inbox: &Receiver<Event>) -> Arc<str> {
-    let begin = Instant::now();
-    loop {
-        audio.list_devices();
-        let Event::Devices(devices) = wait(inbox, |event| matches!(event, Event::Devices(_)))
-        else {
-            panic!()
-        };
-        if let Some(device) = devices.into_iter().find(is_silent) {
-            return device.id;
-        }
-        assert!(begin.elapsed() < Duration::from_secs(5), "it is not listed");
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
-/// How many frames of the tone go round once.
-const ROUND: usize = 480;
-
-/// A tone of 100 Hz that begins at its loudest.
-fn tone(frame: usize) -> f32 {
-    let turn = (frame % ROUND) as f64 / ROUND as f64 * std::f64::consts::TAU;
-    (turn.cos() * 0.5) as f32
-}
-
-/// The left channel of a recording, from the first sound on.
-fn heard_in(recording: &Path) -> Vec<f32> {
-    let recorded = fs::read(recording).unwrap();
-    let left = recorded
-        .as_chunks::<8>()
-        .0
-        .iter()
-        .map(|frame| f32::from_le_bytes(frame[..4].try_into().unwrap()));
-    left.skip_while(|sample| *sample == 0.0).collect()
-}
-
-/// Whether four seconds of the tone were heard without a gap, a jump or a sample that was changed.
-fn assert_whole(heard: &[f32]) {
-    if EXACT {
-        let wrong = (0..192_000)
-            .filter(|frame| heard.get(*frame) != Some(&tone(*frame)))
-            .count();
-        println!("{wrong} of 192000 frames differ from the files");
-        assert_eq!(wrong, 0);
-        return;
-    }
-    // The device may have another rate and fewer bits. A tone is still one where every sample
-    // follows from the two before it, and a piece that is missing or silent is where it does not.
-    let bend = 2.0 * (std::f64::consts::TAU / ROUND as f64).cos();
-    let end = heard
-        .iter()
-        .rposition(|sample| sample.abs() > 0.01)
-        .unwrap();
-    let inside = &heard[200..end - 200];
-    let off = inside
-        .array_windows()
-        .map(|[a, b, c]| (f64::from(*a) + f64::from(*c) - bend * f64::from(*b)).abs());
-    let (most, at) = off
-        .zip(0..)
-        .max_by(|(one, _), (other, _)| one.total_cmp(other))
-        .unwrap();
-    println!("{end} frames of the tone, off by {most} at most, at {at}");
-    assert!(end.abs_diff(192_000) < 200, "{end}");
-    assert!(most < 0.002, "{most} at {at}");
+/// How often the threads of this process were woken so far.
+fn wakes() -> u64 {
+    let tasks = fs::read_dir("/proc/self/task").unwrap();
+    tasks
+        .filter_map(|task| fs::read_to_string(task.unwrap().path().join("status")).ok())
+        .filter_map(|status| {
+            let line = status
+                .lines()
+                .find_map(|line| line.strip_prefix("voluntary_ctxt_switches:"))?;
+            line.trim().parse::<u64>().ok()
+        })
+        .sum()
 }
 
 #[test]
-#[ignore = "needs a device that gives back what it is given"]
+#[ignore = "needs a sound server"]
 fn a_real_device_gets_every_sample_and_may_go_away() {
     let dir = tempfile::tempdir().unwrap();
     let sink = Sink::new();
     let recording = dir.path().join("recording");
-    let recorder = record(&recording);
+    let recorder = Recorder(
+        Command::new("parec")
+            .arg(format!("--device={NAME}.monitor"))
+            .args([
+                "--format=float32le",
+                "--rate=48000",
+                "--channels=2",
+                "--raw",
+                // Or it is killed with the last second still in its hands.
+                "--latency-msec=20",
+            ])
+            .stdout(Stdio::from(fs::File::create(&recording).unwrap()))
+            .spawn()
+            .unwrap(),
+    );
     let (events, inbox) = channel();
     let audio = Audio::start(OnlySilent(Speakers), move |event| {
         events.send(event).ok();
     })
     .unwrap();
-    let id = listed(&audio, &inbox);
+    // The device shows up a moment after it was made.
+    let begin = Instant::now();
+    let id = loop {
+        audio.list_devices();
+        let Event::Devices(devices) = wait(&inbox, |event| matches!(event, Event::Devices(_)))
+        else {
+            panic!()
+        };
+        if let Some(device) = devices.into_iter().find(|device| device.id.contains(NAME)) {
+            break device.id;
+        }
+        assert!(begin.elapsed() < Duration::from_secs(5), "it is not listed");
+        std::thread::sleep(Duration::from_millis(100));
+    };
     // The recorder connects.
-    std::thread::sleep(CONNECTS);
+    std::thread::sleep(Duration::from_millis(500));
     audio.device(Some(id));
-    // The second goes on where the first ends.
-    let one = wave(dir.path(), "a.wav", (0..96_000).map(tone));
-    let two = wave(dir.path(), "b.wav", (96_000..192_000).map(tone));
+    let one = ruler(dir.path(), "a.wav", 96_000);
+    let two = ruler(dir.path(), "b.wav", 96_000);
     let asked = Instant::now();
     audio.load(song(1, &one, Duration::ZERO));
     audio.prepare(Some(song(2, &two, Duration::ZERO)));
@@ -219,7 +165,19 @@ fn a_real_device_gets_every_sample_and_may_go_away() {
     wait(&inbox, over(2));
     std::thread::sleep(Duration::from_secs(1));
     drop(recorder);
-    assert_whole(&heard_in(&recording));
+    let recorded = fs::read(&recording).unwrap();
+    let left: Vec<f32> = recorded
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|frame| f32::from_le_bytes(frame[..4].try_into().unwrap()))
+        .collect();
+    let first = left.iter().position(|sample| *sample != 0.0).unwrap();
+    let wrong = (0..192_000)
+        .filter(|frame| left.get(first + frame) != Some(&mark(frame % 96_000)))
+        .count();
+    println!("{wrong} of 192000 frames differ from the files");
+    assert_eq!(wrong, 0);
     // Nothing plays, so nothing wakes.
     let before = wakes();
     std::thread::sleep(Duration::from_secs(2));
@@ -232,59 +190,9 @@ fn a_real_device_gets_every_sample_and_may_go_away() {
     wait(&inbox, |event| matches!(event, Event::NoOutput(_)));
 }
 
-/// Without a device of its own, the sound goes where the system has it, and goes on there when that
-/// changes. The song is played so low that nobody hears it on the way.
-#[cfg(not(target_os = "linux"))]
+/// Every sound server says so when a device comes or goes, without being asked.
 #[test]
-#[ignore = "needs a device that gives back what it is given"]
-fn the_choice_of_the_system_is_followed() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = wave(dir.path(), "a.wav", (0..960_000).map(tone));
-    let (events, inbox) = channel();
-    let audio = Audio::start(Speakers, move |event| {
-        events.send(event).ok();
-    })
-    .unwrap();
-    let low = Song {
-        gain: 0.001,
-        ..song(1, &path, Duration::ZERO)
-    };
-    let sink = Sink::new();
-    let id = listed(&audio, &inbox);
-    let recording = dir.path().join("recording");
-    let recorder = record(&recording);
-    std::thread::sleep(CONNECTS);
-    #[cfg(target_os = "macos")]
-    {
-        // First through whatever this computer has.
-        audio.load(low);
-        audio.play();
-        wait(&inbox, sounding(1));
-        sink.choose();
-    }
-    wait(
-        &inbox,
-        |event| matches!(event, Event::Route(route) if route.system.as_ref() == Some(&id)),
-    );
-    // Where there is no other device, this one is the choice.
-    #[cfg(windows)]
-    {
-        audio.load(low);
-        audio.play();
-        wait(&inbox, sounding(1));
-    }
-    std::thread::sleep(Duration::from_secs(2));
-    drop(recorder);
-    let heard = heard_in(&recording);
-    assert!(heard.len() > 48_000, "{} frames came there", heard.len());
-    // Pulled out, which stops the music.
-    drop(sink);
-    wait(&inbox, |event| matches!(event, Event::Unplugged));
-}
-
-/// Every system says so when a device comes or goes, without being asked.
-#[test]
-#[ignore = "needs a device that gives back what it is given"]
+#[ignore = "needs a sound server"]
 fn real_devices_are_noticed() {
     let (events, inbox) = channel();
     let audio = Audio::start(OnlySilent(Speakers), move |event| {
@@ -292,7 +200,7 @@ fn real_devices_are_noticed() {
     })
     .unwrap();
     let listed = |event: &Event, wanted: bool| match event {
-        Event::Devices(devices) => devices.iter().any(is_silent) == wanted,
+        Event::Devices(devices) => devices.iter().any(|device| device.id.contains(NAME)) == wanted,
         _ => false,
     };
     wait(&inbox, |event| listed(event, false));

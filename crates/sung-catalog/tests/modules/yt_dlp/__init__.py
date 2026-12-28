@@ -1,6 +1,7 @@
 """A yt-dlp that finds the same sound for every song."""
 
 import subprocess
+import sys
 import time
 
 
@@ -76,7 +77,7 @@ class YoutubeDL:
             time.sleep(0.7)
         if name == "script":
             # As it does for the player's JavaScript, which here never ends.
-            subprocess.run(["sleep", "100"])
+            subprocess.run([sys.executable, "-c", "import time; time.sleep(100)"])
         return {
             "url": "https://sound.test/" + self.options["format"].split("/")[0],
             "http_headers": {"User-Agent": "player"},

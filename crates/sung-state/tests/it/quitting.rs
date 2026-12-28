@@ -6,6 +6,7 @@ use std::process::{Command as Program, Stdio};
 use std::time::{Duration, Instant};
 
 use sung_model::{Art, Command, PageRequest, SearchFilter};
+use sung_testkit::{alone, children, stop};
 
 use crate::rig::{PATIENCE, Rig, current, position, track};
 
@@ -71,6 +72,10 @@ fn a_picture_and_lyrics_that_never_come() {
 
 #[test]
 fn helpers_that_hang() {
+    // Every program that this process has started is looked at.
+    if !alone() {
+        return;
+    }
     let mut rig = Rig::new();
     rig.play(&["tone-1"]);
     rig.until_playing("tone-1");
@@ -78,23 +83,24 @@ fn helpers_that_hang() {
         query: "slow".into(),
         filter: SearchFilter::Songs,
     }));
-    // Both programs carry the directory of this test in their arguments.
-    let ours = rig.paths().cache.join("helper");
     let find = || {
-        let output = Program::new("pgrep").arg("-f").arg(&ours).output().unwrap();
-        let pids = String::from_utf8(output.stdout).unwrap();
-        pids.lines().map(str::to_owned).collect::<Vec<_>>()
+        let me = std::process::id();
+        let decoders = children(me, "ffmpeg").unwrap();
+        let mut all = children(me, None).unwrap();
+        all.retain(|child| !decoders.contains(child));
+        all
     };
     let begin = Instant::now();
     while find().len() < 2 {
         assert!(begin.elapsed() < PATIENCE);
         rig.pass(Duration::from_millis(10));
     }
-    let stopped = Program::new("kill").arg("-STOP").args(find()).status();
-    assert!(stopped.unwrap().success());
+    for helper in find() {
+        stop(helper).unwrap();
+    }
     let took = close(&mut rig);
     assert!(took < SOON, "{took:?}");
-    assert_eq!(find(), Vec::<String>::new());
+    assert_eq!(find(), Vec::<u32>::new());
 }
 
 #[test]

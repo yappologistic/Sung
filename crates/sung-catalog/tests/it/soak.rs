@@ -1,45 +1,35 @@
 //! Nothing is left behind, however much is asked.
 
-use std::fs;
 use std::time::Duration;
 
 use sung_model::SearchFilter;
+use sung_testkit::{Usage, alone};
 
-use crate::{alone, begin, is_alone, modules, open, wait};
-
-/// Threads and open files.
-fn held() -> (usize, usize) {
-    let count = |path: &str| fs::read_dir(path).unwrap().count();
-    (count("/proc/self/task"), count("/proc/self/fd"))
-}
+use crate::{begin, helpers, modules, open, wait};
 
 /// What is held once it is the same for a tenth of a second: a thread that was joined is still
 /// listed for a moment.
-pub(crate) fn settled() -> (usize, usize) {
-    let (mut last, mut same) = (held(), 0);
+pub(crate) fn settled() -> Usage {
+    let (mut last, mut same) = (Usage::now(), 0);
     while same < 10 {
         std::thread::park_timeout(Duration::from_millis(10));
-        let now = held();
-        same = if now == last { same + 1 } else { 0 };
+        let now = Usage::now();
+        same = if is_as_much(&now, &last) { same + 1 } else { 0 };
         last = now;
     }
     last
 }
 
-/// Resident memory in KiB.
-fn resident(process: &str) -> usize {
-    let status = fs::read_to_string(format!("/proc/{process}/status")).unwrap();
-    let line = status
-        .lines()
-        .find(|line| line.starts_with("VmRSS:"))
-        .unwrap();
-    line.split_whitespace().nth(1).unwrap().parse().unwrap()
+/// Whether these are as many threads, files and children.
+pub(crate) fn is_as_much(one: &Usage, other: &Usage) -> bool {
+    let of = |usage: &Usage| (usage.threads, usage.files, usage.children);
+    of(one) == of(other)
 }
 
 #[test]
 fn soak_questions_answered_and_withdrawn() {
-    if !is_alone() {
-        return alone("soak::soak_questions_answered_and_withdrawn");
+    if !alone() {
+        return;
     }
     let dir = tempfile::tempdir().unwrap();
     let catalog = open(dir.path(), modules());
@@ -55,24 +45,25 @@ fn soak_questions_answered_and_withdrawn() {
     };
     round();
     round();
-    let me = std::process::id().to_string();
-    let helper = crate::children(&me, "python3").pop().unwrap();
-    let all = || (settled(), resident("self"), resident(&helper));
+    let helper = helpers().pop().unwrap();
+    let all = || (settled(), Usage::of(helper).unwrap());
     let before = all();
     for _ in 0..4 {
         round();
     }
     let after = all();
-    assert_eq!(after.0, before.0);
+    assert!(is_as_much(&after.0, &before.0), "{before:?} {after:?}");
     // Room for what the allocators keep, whatever the number of rounds.
-    assert!(after.1 <= before.1 + 2048, "{before:?} {after:?}");
-    assert!(after.2 <= before.2 + 4096, "{before:?} {after:?}");
+    let is_level = after.0.memory <= before.0.memory + 2048;
+    assert!(is_level, "{before:?} {after:?}");
+    let is_level = after.1.memory <= before.1.memory + 4096;
+    assert!(is_level, "{before:?} {after:?}");
 }
 
 #[test]
 fn soak_opened_and_dropped() {
-    if !is_alone() {
-        return alone("soak::soak_opened_and_dropped");
+    if !alone() {
+        return;
     }
     let dir = tempfile::tempdir().unwrap();
     let round = || {
@@ -85,5 +76,6 @@ fn soak_opened_and_dropped() {
     let before = settled();
     round();
     round();
-    assert_eq!(settled(), before);
+    let after = settled();
+    assert!(is_as_much(&after, &before), "{before}, then {after}");
 }

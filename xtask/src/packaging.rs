@@ -7,9 +7,6 @@ use crate::report;
 
 /// The name the desktop knows the program by. A test of the application compares it with its own.
 pub(crate) const ID: &str = "io.github.yappologistic.sung-next";
-/// The sizes the icon is there in as a picture. The Icon Theme Specification asks for 48 at
-/// least, and shells show 256 in their lists of programs.
-pub(crate) const SIZES: [u16; 2] = [48, 256];
 
 /// Asks each tool that is installed. Returns whether none had anything to say against the files.
 pub(crate) fn check(root: &Path) -> anyhow::Result<bool> {

@@ -89,7 +89,8 @@ pub(crate) fn make(rig: &mut Rig, title: &str, tracks: Vec<Arc<Track>>) -> Colle
 
 fn cover(now: &Snapshot) -> Option<PathBuf> {
     let art = now.library.playlists[0].art.as_ref()?;
-    art.0.starts_with('/').then(|| PathBuf::from(&*art.0))
+    let path = Path::new(&*art.0);
+    path.is_absolute().then(|| path.to_owned())
 }
 
 #[test]

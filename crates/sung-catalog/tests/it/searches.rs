@@ -8,7 +8,7 @@ use sung_catalog::{Catalog, Error, Part, Ticket};
 use sung_model::{More, SearchFilter, SearchResults};
 
 use crate::site::{Ask, Reply, Site, hint, list, more};
-use crate::{Answer, PATIENCE, all, alone, begin, is_alone, modules, open_at, wait};
+use crate::{Answer, PATIENCE, all, begin, modules, open_at, wait};
 
 fn ids(kind: &str, from: usize, to: usize) -> Vec<String> {
     let start = match kind {
@@ -461,8 +461,8 @@ fn the_visitor_the_site_makes_of_us_is_said_again() {
 /// the middle of one ends it.
 #[test]
 fn soak_searches_leave_nothing_behind() {
-    if !is_alone() {
-        return alone("searches::soak_searches_leave_nothing_behind");
+    if !sung_testkit::alone() {
+        return;
     }
     let dir = tempfile::tempdir().unwrap();
     let site = Site::new(miles);
@@ -492,5 +492,5 @@ fn soak_searches_leave_nothing_behind() {
     }
     let after = crate::soak::settled();
     // A connection of the stand-in may still be ending.
-    assert!(after.0 <= before.0 + 1, "{before:?} {after:?}");
+    assert!(after.threads <= before.threads + 1, "{before:?} {after:?}");
 }

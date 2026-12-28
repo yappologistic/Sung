@@ -164,11 +164,8 @@ mod tests {
         let line = b".youtube.com\tTRUE\t/\tTRUE\t1800000000\tSID\tword\n";
         let why = of(&line.repeat((2 << 20) / line.len() + 1)).unwrap_err();
         assert!(why.contains("2 MB"), "{why}");
-        assert!(
-            read(Path::new("/dev/zero"))
-                .unwrap_err()
-                .contains("not a file")
-        );
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(read(folder).unwrap_err().contains("not a file"));
         assert!(read(Path::new("/no/such")).is_err());
     }
 }

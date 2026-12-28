@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::io::{BufRead as _, BufReader};
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::Arc;
@@ -21,6 +20,17 @@ use crate::rig::{PATIENCE, Rig, current, queued, texts, track};
 pub(crate) const PASSWORD: &str = "sësame & 1=1";
 const BOTH: [Source; 2] = [Source::Subsonic, Source::Jellyfin];
 
+/// On Windows a file belongs to whom its folder belongs to, which lies in the person's own.
+pub(crate) fn is_nobody_elses(file: &Path) {
+    assert!(file.is_file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = fs::metadata(file).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+}
+
 pub(crate) struct Server {
     program: Child,
     address: Arc<str>,
@@ -35,7 +45,7 @@ impl Server {
         } else {
             "subsonic"
         };
-        let mut program = std::process::Command::new("python3")
+        let mut program = std::process::Command::new(sung_process::python())
             .args([script, kind])
             .stdout(Stdio::piped())
             .spawn()
@@ -196,8 +206,7 @@ fn an_account_is_kept_where_only_the_person_reads_it() {
         assert!(!format!("{now:?} {:?}", rig.engine()).contains(secret));
         let files = holding(&rig.home, secret.as_bytes());
         assert_eq!(files.len(), 1, "{files:?}");
-        let mode = fs::metadata(&files[0]).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        is_nobody_elses(&files[0]);
         if source == Source::Jellyfin {
             assert_eq!(
                 holding(&rig.home, PASSWORD.as_bytes()),
