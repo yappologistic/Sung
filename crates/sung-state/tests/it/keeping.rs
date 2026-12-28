@@ -371,7 +371,7 @@ fn all_chosen() -> Settings {
         welcomed: true,
         desk: Desk {
             keys: Arc::new(keys),
-            background: true,
+            background: !Settings::default().desk.background,
             ask_closing: true,
             awake: true,
             save_power: true,

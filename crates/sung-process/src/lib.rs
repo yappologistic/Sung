@@ -30,6 +30,11 @@ use group::Group;
 pub use place::python;
 pub use whole::{Finished, Stop, StopOnDrop};
 
+/// macOS opens a pipe, and only then can it be said that no program inherits it. One that is started
+/// in between holds it open for as long as it runs, and whoever waits for its end waits that long. So
+/// they are started one after another.
+#[cfg(target_os = "macos")]
+static ONE_BY_ONE: Mutex<()> = Mutex::new(());
 /// How much of the error stream is kept, from its end.
 const KEPT: usize = 2048;
 /// The reader of the error stream needs little more than its buffer.
@@ -149,10 +154,14 @@ impl Program {
                 error,
             },
         };
+        #[cfg(target_os = "macos")]
+        let turn = ONE_BY_ONE.lock();
         let room = self.room.unwrap_or(pipe::USUAL);
         let (output, writer) = pipe::with_room(room).map_err(refused)?;
         let command = self.command.stdin(input).stdout(writer);
         let mut group = Group::start(command.stderr(Stdio::piped())).map_err(refused)?;
+        #[cfg(target_os = "macos")]
+        drop(turn);
         // It holds the other end of the pipe, which has to close when the program ends.
         drop(self.command);
         let child = group.child();

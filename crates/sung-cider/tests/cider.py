@@ -12,7 +12,8 @@ import json
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import ThreadingTCPServer
 from urllib.parse import parse_qs, urlparse
 
 
@@ -213,7 +214,8 @@ class Handler(BaseHTTPRequestHandler):
         return 200, {"status": "ok"}
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+# The one of `http.server` asks for the name of this computer first, which takes macOS half a minute.
+server = ThreadingTCPServer(("127.0.0.1", 0), Handler)
 server.daemon_threads = True
 print(server.server_address[1], flush=True)
 server.serve_forever()

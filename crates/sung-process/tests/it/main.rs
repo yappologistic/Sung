@@ -229,3 +229,25 @@ fn a_program_with_room_goes_on_without_a_reader() {
         std::thread::park_timeout(Duration::from_millis(5));
     }
 }
+
+/// The end of the output is how others learn that a program is gone, so nobody else may hold it.
+#[test]
+fn a_program_that_is_started_at_the_same_time_does_not_hold_the_output_of_another() {
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let mut others = Vec::new();
+                for _ in 0..25 {
+                    let mut ours = Program::new("cat").with_input().spawn().unwrap();
+                    others.push(Program::new("sleep").args(["60"]).spawn().unwrap());
+                    let begin = Instant::now();
+                    drop(ours.take_input());
+                    let mut text = String::new();
+                    let mut output = ours.take_output().unwrap();
+                    output.read_to_string(&mut text).unwrap();
+                    assert!(begin.elapsed() < SOON, "somebody else holds it");
+                }
+            });
+        }
+    });
+}
