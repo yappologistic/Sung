@@ -23,7 +23,8 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 curl --fail --silent --show-error --location --retry 5 --output "$work/$name" \
   "https://github.com/astral-sh/python-build-standalone/releases/download/$build/$name"
-(cd "$work" && echo "$sum  $name" | if type sha256sum > /dev/null 2>&1; then sha256sum --check; else shasum -a 256 --check; fi)
+echo "$sum  $work/$name" > "$work/sum"
+sha256sum -c "$work/sum"
 tar -xzf "$work/$name" -C "$work"
 rm -rf -- "$to"
 mkdir -p -- "$(dirname -- "$to")"
@@ -56,10 +57,10 @@ fi
   rm -rf site-packages/*.data
 )
 rm -rf include libs Scripts share tcl pythonw.exe \
-  lib/libtcl* lib/libtk* lib/tcl* lib/tk* lib/thread* lib/itcl* lib/pkgconfig \
   "$native"/_ctypes_test* "$native"/_sqlite3* "$native"/_test* "$native"/_tkinter* "$native"/sqlite3* \
   "$native"/tcl* "$native"/tk* "$native"/xxlimited* "$native"/*.lib
 if [ "$1" = macos ]; then
+  rm -rf lib/libtcl* lib/libtk* lib/tcl* lib/tk* lib/thread* lib/itcl* lib/pkgconfig
   # Only the program itself is started, and by this name.
   find bin -mindepth 1 ! -name python3.15 -exec rm -rf {} +
   mv bin/python3.15 bin/python3

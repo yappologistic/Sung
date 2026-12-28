@@ -8,7 +8,7 @@
 
 # Sung
 
-**YouTube Music, your music files and your music server. Native on Linux.**
+**YouTube Music, your music files and your music server. Native on Linux, Windows and macOS.**
 
 [![Check](https://github.com/yappologistic/Sung/actions/workflows/check.yml/badge.svg)](https://github.com/yappologistic/Sung/actions/workflows/check.yml)
 [![Release](https://img.shields.io/github/v/release/yappologistic/Sung)](https://github.com/yappologistic/Sung/releases/latest)
@@ -54,11 +54,30 @@ written in Rust on the [Rune](https://github.com/anomalyco/rune) toolkit, with n
 
 ## Install
 
-Sung runs on Linux, on x86_64 and aarch64. It is made and tried on Wayland.
+Take the file for your computer from the
+[latest release](https://github.com/yappologistic/Sung/releases/latest). There is nothing else to
+install on Windows and macOS.
 
-### What it needs
+| System | File |
+|---|---|
+| Windows 10 and 11 | `windows-x86_64-setup.exe`, or `windows-aarch64-setup.exe` for ARM |
+| Windows, without installing | `windows-x86_64.zip` or `windows-aarch64.zip`; start `Sung.exe` in it |
+| macOS 13 and later | `macos-aarch64.dmg` for Apple silicon, `macos-x86_64.dmg` for Intel |
+| Linux | `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`, see [below](#linux) |
 
-`ffmpeg`, Python 3 with `yt-dlp` and `ytmusicapi`, and PipeWire. Sung asks YouTube itself and turns to
+Sung is signed by nobody whom Microsoft or Apple know, so both warn before its first start:
+
+- **Windows**: choose *More info*, then *Run anyway*. The installer asks for no administrator.
+- **macOS**: drag Sung to Applications and open it once. Then choose *Open Anyway* in System Settings
+  under Privacy & Security, and open it again.
+
+If YouTube has changed something and songs stop playing, *Update* beside *Reading YouTube* in Settings
+often helps.
+
+### Linux
+
+Sung is made and tried on Wayland. It needs `ffmpeg`, Python 3 with `yt-dlp` and `ytmusicapi`, and
+PipeWire. It asks YouTube itself and turns to
 the two Python programs for what it does not understand. The first start says what is missing. A
 graphics driver with Vulkan draws the window; without one the processor does.
 
@@ -83,10 +102,8 @@ itself.
 A JavaScript runtime (`deno`, `node`, `quickjs` or `bun`) is used if there is one; without it YouTube
 cuts some songs off. Covers that move and are WebP files need ffmpeg 9.0 or later.
 
-### Ready to run
-
-Take the archive for your machine from the [latest release](https://github.com/yappologistic/Sung/releases/latest).
-It needs glibc 2.39 or later, which Arch, Fedora 40, Ubuntu 24.04 and Debian 13 have.
+Then unpack the archive and install it. It needs glibc 2.39 or later, which Arch, Fedora 40,
+Ubuntu 24.04 and Debian 13 have.
 
     tar -xf sung-next-*-linux-x86_64.tar.gz
     ./sung-next-*/install.sh
@@ -108,9 +125,16 @@ For Arch there is a `PKGBUILD` in `packaging/arch`; run `makepkg -si` there. Any
     cd Sung
     cargo xtask install
 
-`rust-toolchain.toml` picks Rust 1.100. The build takes ten minutes or more. `--prefix /usr/local` is
-another place, `--destdir` is for whoever makes a package, and `cargo xtask uninstall` with the same
-words takes the files away again. To try it without installing: `cargo run --release`.
+`--prefix /usr/local` is another place, `--destdir` is for whoever makes a package, and
+`cargo xtask uninstall` with the same words takes the files away again.
+
+On Windows Rust needs the Build Tools for Visual Studio with CMake and Clang in them, and on macOS the
+command line tools of Xcode and CMake. `ffmpeg` and Python with `yt-dlp` and `ytmusicapi` have to be
+on the `PATH` there, or in a folder beside the program as in the packages, which
+`packaging/windows.sh` and `packaging/macos.sh` make.
+
+`rust-toolchain.toml` picks Rust 1.100. The build takes ten minutes or more. To try it without
+installing: `cargo run --release`.
 
 ## Coming from the old Sung
 
@@ -130,18 +154,18 @@ state of the old code has the tag [`v0.12.0`](https://github.com/yappologistic/S
 
 ## Where it keeps things
 
-| What | Where |
-|---|---|
-| Settings, and the last seven of earlier | `~/.config/sung-next` |
-| Library, passwords and tokens | `~/.local/share/sung-next` |
-| Kept songs and pictures, can be deleted | `~/.cache/sung-next` |
+| What | Linux | Windows | macOS |
+|---|---|---|---|
+| Settings, and the last seven of earlier | `~/.config/sung-next` | `%APPDATA%\Sung` | `~/Library/Application Support/Sung` |
+| Library, passwords and tokens | `~/.local/share/sung-next` | `%APPDATA%\Sung` | `~/Library/Application Support/Sung` |
+| Kept songs and pictures, can be deleted | `~/.cache/sung-next` | `%LOCALAPPDATA%\Sung` | `~/Library/Caches/Sung` |
 
 A password in the address of a proxy is in those files too, so leave them out if you share your
 settings. The programs that Sung starts are told it as well. If what the settings name as the proxy
 is no address, Sung asks nothing of the internet until you put it right under Settings, Desktop, and
 start it again.
 
-`SUNG_NEXT_HOME=/some/folder` puts all three folders there, for a try.
+`SUNG_NEXT_HOME=/some/folder` puts all of it there, for a try.
 
 ## Colours of your own
 
@@ -227,7 +251,7 @@ in `packaging` when they are installed.
 ## Licence
 
 MIT, see `LICENSE`. The font is Google Sans Flex (SIL Open Font License 1.1), the icons are
-Lucide (ISC License). `cargo xtask install` writes the licences of all parts to
-`share/licenses/sung-next`.
+Lucide (ISC License). The licences of all parts are in every package, on Linux
+in `share/licenses/sung-next`.
 
 Sung is an independent project and is not affiliated with Google, YouTube, Apple or Cider.

@@ -40,6 +40,10 @@ Source: "{#Folder}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 ; Windows knows the player by this name: in the taskbar, and beside its media keys.
 Name: "{autoprograms}\Sung"; Filename: "{app}\Sung.exe"; AppUserModelID: "io.github.yappologistic.sung-next"
 
+[Registry]
+; Sung writes the name for its notifications there by itself.
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\io.github.yappologistic.sung-next"; Flags: dontcreatekey uninsdeletekey
+
 [Run]
 Filename: "{app}\Sung.exe"; Description: "{cm:LaunchProgram,Sung}"; Flags: nowait postinstall skipifsilent
 
