@@ -114,7 +114,7 @@ fn record_with(from: &[&str], to: &Path) -> Recorder {
 
 fn wait(inbox: &Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
     loop {
-        let event = inbox.recv_timeout(Duration::from_secs(10)).unwrap();
+        let event = inbox.recv_timeout(Duration::from_secs(20)).unwrap();
         if wanted(&event) {
             return event;
         }
@@ -183,13 +183,16 @@ fn heard_in(recording: &Path) -> Vec<f32> {
     left.skip_while(|sample| sample.abs() < QUIET).collect()
 }
 
-/// Whether four seconds of the tone were heard without a gap, a jump or a sample that was changed.
+/// Frames of each of the two songs: 8 s.
+const SONG: usize = 384_000;
+
+/// Whether both songs were heard without a gap, a jump or a sample that was changed.
 fn assert_whole(heard: &[f32], exact: bool) {
     if exact {
-        let wrong = (0..192_000)
+        let wrong = (0..2 * SONG)
             .filter(|frame| heard.get(*frame) != Some(&tone(*frame)))
             .count();
-        println!("{wrong} of 192000 frames differ from the files");
+        println!("{wrong} of {} frames differ from the files", 2 * SONG);
         assert_eq!(wrong, 0);
         return;
     }
@@ -209,7 +212,7 @@ fn assert_whole(heard: &[f32], exact: bool) {
         jumps.is_empty(),
         "frames and how far off they are: {first:?}"
     );
-    assert!(end.abs_diff(192_000) < 200, "{end}");
+    assert!(end.abs_diff(2 * SONG) < 200, "{end}");
 }
 
 #[test]
@@ -255,8 +258,8 @@ fn through(_there: &Sink) -> (Audio, Receiver<Event>, Vec<f32>) {
     std::thread::sleep(CONNECTS);
     audio.device(Some(id));
     // The second goes on where the first ends.
-    let one = wave(dir.path(), "a.wav", (0..96_000).map(tone));
-    let two = wave(dir.path(), "b.wav", (96_000..192_000).map(tone));
+    let one = wave(dir.path(), "a.wav", (0..SONG).map(tone));
+    let two = wave(dir.path(), "b.wav", (SONG..2 * SONG).map(tone));
     let asked = Instant::now();
     audio.load(song(1, &one, Duration::ZERO));
     audio.prepare(Some(song(2, &two, Duration::ZERO)));
@@ -269,7 +272,7 @@ fn through(_there: &Sink) -> (Audio, Receiver<Event>, Vec<f32>) {
         panic!()
     };
     println!("the join came {:?} later", join - heard);
-    assert!((join - heard).abs_diff(Duration::from_secs(2)) < Duration::from_millis(40));
+    assert!((join - heard).abs_diff(Duration::from_secs(8)) < Duration::from_millis(40));
     wait(&inbox, over(2));
     std::thread::sleep(Duration::from_secs(1));
     drop(recorder);
@@ -277,7 +280,7 @@ fn through(_there: &Sink) -> (Audio, Receiver<Event>, Vec<f32>) {
 }
 
 /// Without a device of its own, the sound goes where the system has it, and goes on there when that
-/// changes. The song is played so low that nobody hears it on the way.
+/// changes. The song is played so low that it disturbs nobody on the way.
 #[cfg(not(target_os = "linux"))]
 #[test]
 #[ignore = "needs a device that gives back what it is given"]
@@ -290,7 +293,7 @@ fn the_choice_of_the_system_is_followed() {
     })
     .unwrap();
     let low = Song {
-        gain: 0.001,
+        gain: 0.05,
         ..song(1, &path, Duration::ZERO)
     };
     let sink = Sink::new();
