@@ -130,7 +130,8 @@ fn glass_without_a_card_looks_like_glass_with_one() {
 /// A program that ends while the driver builds a pipeline can crash in the driver.
 #[test]
 fn nothing_is_built_any_more_once_the_window_is_closed() {
-    let building = || sung_testkit::threads().contains("rune-gpu-warm");
+    // One of them is called "rune-gpu-warm", and on a Mac "rune-gpu-prewarm".
+    let building = || sung_testkit::threads().contains("rune-gpu-");
     // The system names a thread a moment after it started, and lists it a moment after it was
     // joined. Left alone, this one stays for 30 s.
     let becomes = |wanted: bool| {

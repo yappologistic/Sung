@@ -17,13 +17,12 @@ pub(crate) fn power(sound: &[f32]) -> f32 {
 
 /// How loud what is heard next is.
 pub(crate) fn heard(rig: &Rig) -> f32 {
-    // What was on its way passes first.
-    rig.pass(Duration::from_millis(100));
+    // What was on its way passes first, however busy the machine is.
     rig.listener.clear();
     loop {
         rig.pass(Duration::from_millis(20));
         let sound = rig.listener.sound();
-        if let Some(sound) = sound.get(..24_000) {
+        if let Some(sound) = sound.get(24_000..48_000) {
             return power(sound);
         }
     }
