@@ -25,32 +25,131 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
 
 jobs:
-  pressed:
-    name: Pressed ${{ matrix.how }} ${{ matrix.part }}
-    runs-on: macos-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        how: [Before, After]
-        part: [1, 2]
+  lints:
+    name: Format, lints and documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          ref: ${{ matrix.how == 'Before' && '78a4a30304eee2e596ca20d96f4b1c4d9b133076' || 'ba8bd66248e3ad6129caa7ee05f206a4867a1319' }}
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            appstream cmake desktop-file-utils libasound2-dev libclang-dev libpipewire-0.3-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo xtask tidy
+      - name: Desktop files
+        run: |
+          desktop-file-validate packaging/*.desktop
+          appstreamcli validate --no-net packaging/*.metainfo.xml
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo doc --locked --workspace --no-deps --document-private-items
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - run: cargo test --locked --workspace --doc
+
+  tests:
+    name: Tests on Linux, part ${{ matrix.part }} of 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: System packages
+        # Mesa's software driver stands in for a graphics card, and D-Bus for the desktop's. The tests
+        # start a PipeWire of their own.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake dbus ffmpeg libasound2-dev libclang-dev libpipewire-0.3-dev \
+            mesa-vulkan-drivers pipewire pipewire-bin pkg-config python3
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: false
-      - run: |
-          cargo test --locked -p sung-desktop --test shown --no-run
-          exe=$(find target/debug -type f -perm +111 -name 'shown-*' | head -1)
-          # Something else to do for the machine, as in a whole run.
-          for _ in 1 2 3; do (while :; do :; done) & done
-          all=0; failed=0; begun=$SECONDS
-          while [ $((SECONDS - begun)) -lt 900 ]; do
-            all=$((all + 1))
-            if ! "$exe" > out.txt 2>&1; then failed=$((failed + 1)); echo "FAILED round $all"; grep -A2 panicked out.txt; fi
-          done
-          echo "RESULT ${{ matrix.how }}: $all runs, $failed failed"
-          kill $(jobs -p)
+          shared-key: tests
+          save-if: ${{ matrix.part == 1 }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}/4
+        env:
+          ONLY: ${{ inputs.only || '--workspace' }}
+
+  elsewhere:
+    name: ${{ matrix.system }}, part ${{ matrix.part }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macOS, runner: macos-latest, part: 1/1 }
+          # Without a graphics card its pictures take ten times as long.
+          - { system: Windows, runner: windows-latest, part: 1/5 }
+          - { system: Windows, runner: windows-latest, part: 2/5 }
+          - { system: Windows, runner: windows-latest, part: 3/5 }
+          - { system: Windows, runner: windows-latest, part: 4/5 }
+          - { system: Windows, runner: windows-latest, part: 5/5 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      ONLY: ${{ inputs.only || '--workspace' }}
+      SOUND: ${{ !inputs.only || contains(inputs.only, '--workspace') || contains(inputs.only, 'sung-audio') }}
+      IS_FIRST: ${{ startsWith(matrix.part, '1/') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: ffmpeg
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then choco install --no-progress -y ffmpeg
+          else
+            # The usual one cannot make every kind of file the tests play.
+            brew install --quiet ffmpeg-full
+            echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+          fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ env.IS_FIRST == 'true' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: cargo clippy --locked $ONLY --all-targets --keep-going -- -D warnings
+        if: ${{ env.IS_FIRST == 'true' }}
+      # What Windows itself draws with where there is no graphics card reads wrong memory in one of a
+      # hundred programs, and a newer one does not. Sung never uses either; the tests of the glass do.
+      - name: A newer Direct3D WARP beside the tests
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: |
+          cargo nextest run --locked $ONLY --no-run
+          curl -fsSL --retry 5 -o target/warp.zip \
+            https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.23/microsoft.direct3d.warp.1.0.23.nupkg
+          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  target/warp.zip" | sha256sum -c
+          7z e -y -otarget target/warp.zip build/native/bin/x64/d3d10warp.dll
+          test -s target/d3d10warp.dll
+          find target/debug -name '*.exe' ! -name 'build*script*' -printf '%h\n' | sort -u |
+            while read -r folder; do cp -lf target/d3d10warp.dll "$folder/"; done
+      - run: cargo nextest run --locked $ONLY --profile ci --no-tests pass --partition hash:${{ matrix.part }}
+        if: ${{ !cancelled() }}
+      # What the shaders of the glass are on Windows, if a test found that they have changed.
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() && runner.os == 'Windows' }}
+        with:
+          name: ahead
+          path: target/ahead
+          if-no-files-found: ignore
+      # Real outputs, into a device that gives back what it is given.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925 # v1.0.6
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'Windows' }}
+      - run: brew install --quiet --cask blackhole-2ch && sudo killall coreaudiod
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' && runner.os == 'macOS' }}
+      - run: cargo nextest run --locked -p sung-audio --profile ci --run-ignored only -j 1 --success-output final device
+        if: ${{ !cancelled() && env.SOUND == 'true' && env.IS_FIRST == 'true' }}
