@@ -39,7 +39,7 @@ fn compare(rounds: usize, allowed: usize, mut round: impl FnMut()) {
     for _ in 0..rounds / 2 {
         round();
     }
-    let half = Usage::now();
+    let half = settled();
     for _ in 0..rounds / 2 {
         round();
     }
@@ -48,8 +48,9 @@ fn compare(rounds: usize, allowed: usize, mut round: impl FnMut()) {
     let more = now.threads > before.threads
         || now.files > before.files + strays(rounds)
         || now.children > before.children;
-    // A stated amount that does not depend on how many rounds there were.
-    let grew = now.memory > before.memory + allowed;
+    // A stated amount that does not depend on how many rounds there were. An allocator may take
+    // that once and is content then, while a leak goes on in the second half as in the first.
+    let grew = now.memory > before.memory + allowed && now.memory > half.memory + allowed / 4;
     assert!(!more && !grew, "{before}, then {half}, then {now}");
 }
 
