@@ -28,7 +28,7 @@ Dependencies point one way. `cargo xtask tidy` holds the allowed graph and check
 | `sung-lyrics` | LRC files, lrclib.net, and other alphabets in Latin letters |
 | `sung-store` | `settings.toml`, `library.db` and the import from the C++ version |
 | `sung-state` | The engine: the queue, and all of the above wired together |
-| `sung-desktop` | What the system shows and asks of a player: media keys and controls, notifications, words on the command line, the tray, sleep and battery |
+| `sung-desktop` | What the system shows and asks of a player: media keys and controls, notifications, words on the command line, the tray, sleep and battery, and what plays on Discord |
 | `rusty-glass` | A glass material for Rune. Independent of Sung |
 | `sung-assets` | Icons and the font |
 | `sung-theme` | Colour, type, spacing, shape, motion. The only place for such numbers |

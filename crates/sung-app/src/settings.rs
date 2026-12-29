@@ -152,6 +152,9 @@ pub(crate) fn titles(app: &App) -> Vec<&'static str> {
     all.extend(crate::taste::TITLES);
     all.extend(crate::earlier::TITLES);
     all.extend(crate::keeping::TITLES);
+    if app.engine.has_discord() {
+        all.push(crate::keeping::DISCORD);
+    }
     all.extend([
         "Keep songs for playing offline",
         "Kept songs",

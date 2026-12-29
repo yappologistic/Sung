@@ -50,6 +50,8 @@ struct Inside {
     kept: RefCell<Vec<Sight>>,
     /// Whether the computer runs on its battery.
     south: Cell<bool>,
+    /// Whether a Discord application was given at the start.
+    discord: Cell<bool>,
 }
 
 impl Fake {
@@ -71,6 +73,7 @@ impl Fake {
             sight: Cell::default(),
             kept: RefCell::default(),
             south: Cell::new(false),
+            discord: Cell::new(false),
         }))
     }
 
@@ -152,6 +155,11 @@ impl Fake {
         self.0.south.set(south);
     }
 
+    /// The same as a start with a Discord application, which Settings notices.
+    pub(crate) fn shows_discord(&self, on: bool) {
+        self.0.discord.set(on);
+    }
+
     /// Pulls the plug, or puts it back.
     pub(crate) fn unplug(&self, unplugged: bool) {
         self.change(|now| now.on_battery = unplugged);
@@ -169,6 +177,10 @@ impl Engine for Fake {
 
     fn snapshot(&self) -> Snapshot {
         self.0.now.borrow().clone()
+    }
+
+    fn has_discord(&self) -> bool {
+        self.0.discord.get()
     }
 
     fn bands(&self) -> Bands {

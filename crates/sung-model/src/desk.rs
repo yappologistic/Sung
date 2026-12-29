@@ -25,6 +25,8 @@ pub struct Desk {
     pub awake: bool,
     /// Nothing moves for show while the computer runs on its battery.
     pub save_power: bool,
+    /// Show the song that plays on Discord, as Listening to Sung.
+    pub discord: bool,
     /// Stars from 1 to 5 can be given beside the heart, whatever a song is from.
     pub stars: bool,
     /// Songs their source calls explicit have a letter beside their name.
@@ -49,6 +51,7 @@ impl Default for Desk {
             ask_closing: false,
             awake: false,
             save_power: false,
+            discord: false,
             stars: false,
             mark_explicit: false,
             bare_export: false,
@@ -145,6 +148,8 @@ pub enum DeskChoice {
     Awake(bool),
     /// Whether to save power on the battery.
     SavePower(bool),
+    /// Whether the song that plays is shown on Discord.
+    Discord(bool),
     /// Whether stars can be given.
     Stars(bool),
     /// Whether explicit songs are marked.
@@ -175,6 +180,7 @@ impl Desk {
             DeskChoice::AskClosing(on) => self.ask_closing = on,
             DeskChoice::Awake(on) => self.awake = on,
             DeskChoice::SavePower(on) => self.save_power = on,
+            DeskChoice::Discord(on) => self.discord = on,
             DeskChoice::Stars(on) => self.stars = on,
             DeskChoice::MarkExplicit(on) => self.mark_explicit = on,
             DeskChoice::BareExport(on) => self.bare_export = on,

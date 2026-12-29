@@ -6,9 +6,11 @@
 //! [`follow`] and [`quit`] are the other side: they steer a player that is there already and tell what it plays.
 //! A sign in the tray stands for a player whose window may be closed. [`tell`] is for a program that
 //! cannot start. The same thread keeps the computer awake while music plays and hears when it runs
-//! on its battery, where a person wants that.
+//! on its battery, where a person wants that. With a Discord application of its own, see
+//! [`Discord`], another thread says there what plays.
 
 mod board;
+mod discord;
 mod identity;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -21,6 +23,7 @@ mod telling;
 mod view;
 
 pub use board::Board;
+pub use discord::{Chat, Discord};
 pub use identity::Identity;
 #[cfg(target_os = "linux")]
 pub use linux::{Error, Presence, follow, pass_on, quit, status, tell};

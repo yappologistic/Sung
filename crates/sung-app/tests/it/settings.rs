@@ -2,8 +2,9 @@
 
 use rune::Key;
 use sung_model::{Clearing, Command, DeskChoice, Find, Question, Setting, Settings, Shape, Staged};
-use sung_testkit::State;
+use sung_testkit::{State, snapshot};
 
+use crate::fake::Fake;
 use crate::rig::{CTRL_SHIFT, NARROW, Rig, Screen, TALL, WIDE};
 
 /// The value shown beside a slider: the words that begin at its right end.
@@ -508,6 +509,32 @@ fn every_switch_asks_for_its_setting_and_shows_it() {
             assert_eq!(rig.is_on(&key), Some(on), "{title}");
         }
     }
+}
+
+/// The switch for Discord is there only when the program was started with a Discord application.
+#[test]
+fn discord_is_offered_only_when_an_application_was_given() {
+    let mut bare = Rig::over(Fake::new(snapshot(State::Playing)), TALL);
+    bare.ctrl(Key::Command(','));
+    bare.wait(0.8);
+    assert!(!bare.has("set Show the song on Discord"));
+
+    let engine = Fake::new(snapshot(State::Playing));
+    engine.shows_discord(true);
+    let mut rig = Rig::over(engine, TALL);
+    rig.ctrl(Key::Command(','));
+    rig.wait(0.8);
+    let key = "set Show the song on Discord";
+    assert_eq!(rig.is_on(key), Some(false));
+    rig.click(key);
+    assert_eq!(
+        rig.asked(),
+        [Command::Set(Setting::Desk(DeskChoice::Discord(true)))]
+    );
+    settings(&mut rig, |now| now.desk.discord = true);
+    assert_eq!(rig.is_on(key), Some(true));
+    seek(&mut rig, "discord");
+    assert_eq!(rows(&mut rig), [key]);
 }
 
 /// Which section the list beside the page marks.

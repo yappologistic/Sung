@@ -13,6 +13,8 @@ pub mod line;
 mod macos;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod media;
+#[cfg(windows)]
+pub mod pipe;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod screen;
 #[cfg(any(windows, target_os = "macos"))]
