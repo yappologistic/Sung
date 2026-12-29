@@ -103,15 +103,19 @@ itself.
 A JavaScript runtime (`deno`, `node`, `quickjs` or `bun`) is used if there is one; without it YouTube
 cuts some songs off. Covers that move and are WebP files need ffmpeg 9.0 or later.
 
-Then unpack the archive and install it. It needs glibc 2.39 or later, which Arch, Fedora 40,
-Ubuntu 24.04 and Debian 13 have.
+Then install it. It needs glibc 2.39 or later, which Arch, Fedora 40, Ubuntu 24.04 and Debian 13
+have.
+
+    curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash
+
+That puts it under `~/.local`. Open **Sung** from the menu of your desktop, or run
+`~/.local/bin/sung-next`. To put it somewhere else, or to take it away again, give that to the
+script: `bash -s -- --prefix /usr/local` or `bash -s -- --remove`. Your library stays.
+
+To install a file you already have instead:
 
     tar -xf sung-next-*-linux-x86_64.tar.gz
     ./sung-next-*/install.sh
-
-That puts it under `~/.local`; name another place after it, such as `/usr/local`. Open **Sung** from
-the menu of your desktop, or run `~/.local/bin/sung-next`. `./install.sh --remove` takes it away again
-and leaves the library alone.
 
 ### Built here
 
