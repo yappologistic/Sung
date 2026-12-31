@@ -321,6 +321,58 @@ fn lines_that_were_sung_go_and_come_back_for_who_reads() {
     assert_eq!(rig.runtime().next_wake(), None);
 }
 
+/// How much of a line is in sight.
+fn in_sight(rig: &mut Rig, line: &str) -> f32 {
+    let line = rig.find(line);
+    line.visible[3] / line.rect[3]
+}
+
+#[test]
+fn the_line_the_keyboard_is_on_stays_in_sight() {
+    for (full, page) in [(false, ""), (true, "page ")] {
+        let scene = if full {
+            "lyrics-by-word-full"
+        } else {
+            "lyrics-by-word"
+        };
+        let mut rig = Rig::named(scene, WIDE);
+        let line = |at: usize| format!("{page}lyric {at}");
+        let go = |rig: &mut Rig, to: usize| {
+            let mut start = None;
+            words(rig, |words| start = words.lines[to].start);
+            at(rig, start.unwrap().as_secs_f64() + 0.1, 0.0);
+            rig.wait(1.5);
+        };
+        go(&mut rig, 1);
+        for _ in 0..80 {
+            if rig.focus() == Some(line(0)) {
+                break;
+            }
+            rig.key(Key::Tab);
+        }
+        assert_eq!(rig.focus(), Some(line(0)), "{scene}");
+        rig.wait(0.5);
+        let was = rig.find(&line(0)).rect;
+        go(&mut rig, 9);
+        assert_eq!(rig.find(&line(0)).rect, was, "{scene}");
+        assert!(in_sight(&mut rig, &line(0)) > 0.99, "{scene}");
+        // Who plays from it hears the music there and goes along with it.
+        rig.key(Key::Enter);
+        go(&mut rig, 0);
+        go(&mut rig, 9);
+        assert_eq!(rig.focus(), Some(line(0)), "{scene}");
+        assert!(in_sight(&mut rig, &line(9)) > 0.99, "{scene}");
+        assert!(in_sight(&mut rig, &line(0)) < 0.01, "{scene}");
+        // The next line they go to is theirs again.
+        rig.key(Key::Down);
+        rig.wait(0.5);
+        let on = rig.focus().unwrap();
+        assert_ne!(on, line(0), "{scene}");
+        go(&mut rig, 1);
+        assert!(in_sight(&mut rig, &on) > 0.99, "{scene}: {on}");
+    }
+}
+
 #[test]
 fn a_long_pause_is_counted_down() {
     let mut rig = Rig::named("lyrics", WIDE);

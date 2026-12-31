@@ -509,6 +509,8 @@ pub struct App {
     /// The lines that are marked.
     pub(crate) marked: Option<crate::marking::Marked>,
     pub(crate) in_words: crate::sheet::Reader,
+    /// The line somebody has played from with the keyboard, which is still on it.
+    pub(crate) played_from: Option<usize>,
     /// The same in the queue.
     pub(crate) in_queue: crate::sheet::Reader,
     /// Whether that was only a moment ago.
@@ -683,6 +685,7 @@ impl App {
             beat: 0,
             marked: None,
             in_words: crate::sheet::Reader::default(),
+            played_from: None,
             in_queue: crate::sheet::Reader::default(),
             reading: false,
             silence: None,
@@ -958,13 +961,17 @@ impl App {
         let beat = beat.map_or(0, |line| line.beats_at(at));
         let left = words.filter(|_| shown).and_then(|words| words.gap_at(at));
         let silence = left.map(|left| left.as_secs() + u64::from(left.subsec_nanos() > 0));
+        let by_keys = self.words_have_keys(tx);
+        if by_keys {
+            self.in_words.touch(now);
+        }
         let left = self.in_words.left(now);
         let reading = left.is_some();
         // Lines that were sung, or are far away, are there while somebody reads, and go again after
         // that.
         let settings = &self.now.settings;
         let hides = (settings.lyrics_hide_sung || settings.finds.looks.fade) && shown;
-        if let Some(left) = left.filter(|_| hides && tx.window_visible()) {
+        if let Some(left) = left.filter(|_| hides && !by_keys && tx.window_visible()) {
             tx.wake_after_key(READ, left);
         }
         let was = self.line;
@@ -979,6 +986,18 @@ impl App {
             self.bring(line, was, now, tx);
         }
         changed && shown
+    }
+
+    /// Whether somebody goes through the words with the keyboard. The line they are on would go out
+    /// of sight if the list went along with the music (WCAG 2.2, 2.4.11). Who has played from that
+    /// line is with the music again.
+    fn words_have_keys(&mut self, tx: &Tx) -> bool {
+        let full = self.full.is_some();
+        let on = |line: &usize| tx.focused() == Some(&*crate::lyrics::key(*line, full));
+        self.played_from = self.played_from.filter(on);
+        self.played_from.is_none()
+            && tx.focus_visible()
+            && tx.focus_within(crate::lyrics::scroll_key(full))
     }
 
     /// Whether the words are on screen.
