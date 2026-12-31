@@ -225,7 +225,11 @@ impl GlassPass {
 /// What [`warm`] started. Keep it until the window is closed.
 #[derive(Debug)]
 #[must_use = "dropped at once, it waits for the work it should have started early"]
-pub struct Warming(());
+pub struct Warming {
+    /// Hangs up once the pipelines are made, or will not be.
+    #[cfg(target_os = "macos")]
+    made: std::sync::mpsc::Receiver<()>,
+}
 
 impl Drop for Warming {
     /// Waits until nothing is being made any more. A program that ends while its driver still
@@ -233,6 +237,9 @@ impl Drop for Warming {
     fn drop(&mut self) {
         // It says whether everything ended in time. Nothing more can be done if not.
         let _ = rune::shutdown_gpu();
+        // There it waits for the thread that makes the device, not for the one with the pipelines.
+        #[cfg(target_os = "macos")]
+        let _ = self.made.recv_timeout(std::time::Duration::from_secs(10));
     }
 }
 
@@ -242,16 +249,25 @@ impl Drop for Warming {
 ///
 /// The driver keeps what it built on disk, by the text of the shaders. A cold start is one after
 /// an update of the driver or of the glass, not after every new build of the program.
+#[cfg(not(target_os = "macos"))]
 pub fn warm() -> Warming {
-    #[cfg(not(target_os = "macos"))]
     rune::warm_gpu_with(wgpu::Features::empty(), render::warm);
-    // The other one does nothing there. This one is for the device the window takes.
-    #[cfg(target_os = "macos")]
-    rune::prewarm_gpu_with(|gpu| {
+    Warming {}
+}
+
+/// Starts a thread that makes the graphics device and every pipeline of the glass, for the window
+/// to take. Call it first in `main`: while the program reads its files the driver can already
+/// work, and no frame has to wait for a pipeline.
+#[cfg(target_os = "macos")]
+pub fn warm() -> Warming {
+    let (making, made) = std::sync::mpsc::channel::<()>();
+    // The other one does nothing here. This one is for the device the window takes.
+    rune::prewarm_gpu_with(move |gpu| {
         // Without a device any more there is nothing to make them for.
         let _ = gpu.with(|device, _| render::warm(device));
+        drop(making);
     });
-    Warming(())
+    Warming { made }
 }
 
 fn area(slot: &EffectSlot<'_>) -> Area {
