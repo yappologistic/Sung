@@ -4,13 +4,14 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use sung_app::Engine;
 use sung_model::{CollectionKind, Fact, Loadable, PageBody};
 
 use crate::rig::{Rig, Screen};
 use crate::scenes::SCENES;
 use sung_testkit::State;
 
-/// The names of songs, people, lists and curves, which may be as long as they like.
+/// The names of songs, people, lists, curves and fonts, which may be as long as they like.
 fn names(rig: &Rig) -> BTreeSet<String> {
     let now = rig.engine.now();
     let mut names = BTreeSet::from(["/home/someone".to_owned()]);
@@ -28,6 +29,8 @@ fn names(rig: &Rig) -> BTreeSet<String> {
     names.extend(lists.map(|list| list.title.to_string()));
     let own = now.settings.sound.own.iter();
     names.extend(own.map(|own| own.name.to_string()));
+    let fonts = rig.engine.fonts().unwrap_or_default();
+    names.extend(fonts.iter().map(|font| font.to_string()));
     let sessions = now.library.sessions.iter();
     names.extend(sessions.map(|session| session.name.to_string()));
     let new = now.follows.episodes.iter().chain(&*now.follows.releases);
