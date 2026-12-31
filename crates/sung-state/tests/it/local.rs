@@ -230,6 +230,24 @@ fn the_folders_of_the_old_library_are_looked_through() {
     rig.until(|now| now.sources.files.songs == 1 && now.library.albums.len() == 1);
 }
 
+/// Somebody who names a song has one in a folder in mind before one from anywhere.
+#[test]
+fn words_play_a_song_of_a_folder_before_one_from_the_search() {
+    let (mut rig, _) = with_folder(&[("a.flac", "Alpha")]);
+    let find = |words: &str| Command::PlayFound {
+        words: words.into(),
+        queue: false,
+    };
+    rig.send(find("alpha ann"));
+    let playing = |now: &Snapshot, title: &str| {
+        let track = now.player.track.as_ref();
+        track.is_some_and(|track| &*track.title == title)
+    };
+    rig.until(|now| playing(now, "Alpha"));
+    rig.send(find("long-7 long-8"));
+    rig.until_playing("long-7");
+}
+
 #[test]
 fn stopping_keeps_what_was_read() {
     let mut rig = Rig::new();
