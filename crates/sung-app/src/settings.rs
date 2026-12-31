@@ -103,6 +103,10 @@ fn groups(app: &App, room: f32) -> [Group; 8] {
     ]
 }
 
+/// Whether the window can let the desktop show through. Windows and macOS would do it in ways of
+/// their own, which nobody has tried.
+pub(crate) const CAN_BE_CLEAR: bool = cfg!(target_os = "linux");
+
 /// The names of all settings, for quick actions. The page has more to it than names, so they are
 /// told here once more, and a test holds the two together.
 pub(crate) fn titles(app: &App) -> Vec<&'static str> {
@@ -130,6 +134,7 @@ pub(crate) fn titles(app: &App) -> Vec<&'static str> {
         mark!("Weather"),
         mark!("Mini player"),
     ];
+    all.extend(CAN_BE_CLEAR.then_some(sliders::TRANSPARENCY));
     let moves = app.now.settings.moving_covers;
     all.extend(moves.then_some(crate::stage::MINI_MOVES));
     let pictured = app.now.settings.stage.backdrop == sung_model::Backdrop::Picture;
@@ -370,6 +375,9 @@ fn appearance(app: &App, room: f32) -> Group {
         speaking::row_of(app),
         crate::colour::setting(app),
         level::row_of(app, room),
+    ];
+    rows.extend(CAN_BE_CLEAR.then(|| sliders::row_of(app, Slid::Transparency, room)));
+    rows.extend([
         toggle(
             app,
             mark!("Compact rows"),
@@ -416,7 +424,7 @@ fn appearance(app: &App, room: f32) -> Group {
             now.album_covers,
             Setting::AlbumCovers,
         ),
-    ];
+    ]);
     rows.extend(crate::stage::rows(app, room));
     Group {
         title: mark!("Appearance"),

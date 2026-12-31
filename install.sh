@@ -1,145 +1,114 @@
 #!/bin/bash
-# Installs Sung from a GitHub release: curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash
-# Give a place as the first word, or --remove to take it away. Your library stays.
-# SUNG_VERSION=v1.1.0 picks a version; otherwise the latest release is used.
+# Fetches Sung for Linux from its releases on GitHub and installs it:
+#   curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash
+# `--prefix DIR` is another place than ~/.local, `--version 1.2.3` or SUNG_VERSION another version
+# than the latest, and `--remove` takes it away again. Your library stays.
+#
+# Everything is in functions and the last line calls them, so a script that arrives cut off does
+# nothing at all.
 set -euo pipefail
 
 repo=yappologistic/Sung
-version=${SUNG_VERSION:-}
-remove=
-prefix=${PREFIX:-$HOME/.local}
+releases=https://github.com/$repo/releases
 
-while [ $# -gt 0 ]; do
-  case $1 in
-    --remove) remove=yes; shift ;;
-    --version) version=${2:?--version needs a value}; shift 2 ;;
-    --prefix) prefix=${2:?--prefix needs a value}; shift 2 ;;
-    --help|-h)
-      echo "Usage: install.sh [--remove] [--prefix DIR] [--version vX.Y.Z]"
-      echo "Installs Sung from a GitHub release. Set SUNG_VERSION or PREFIX instead of the flags."
-      exit 0
-      ;;
-    *)
-      if [ -z "${prefix_set:-}" ] && [ "${1#-}" = "$1" ]; then
-        prefix=$1; prefix_set=yes; shift
-      else
-        echo "Unknown argument: $1" >&2; exit 1
-      fi
-      ;;
-  esac
-done
-
-case $prefix in
-  /*) ;;
-  *) echo "Name a full path, not $prefix" >&2; exit 1 ;;
-esac
-
-os=$(uname -s)
-arch=$(uname -m)
-case $os in
-  Linux) os_name=linux ;;
-  Darwin)
-    echo "On macOS, download the .dmg from https://github.com/$repo/releases/latest instead." >&2
-    exit 1
-    ;;
-  MINGW*|MSYS*|CYGWIN*|Windows_NT)
-    echo "On Windows, download the installer from https://github.com/$repo/releases/latest instead." >&2
-    exit 1
-    ;;
-  *) echo "No release is built for $os. See https://github.com/$repo/releases/latest" >&2; exit 1 ;;
-esac
-
-case $arch in
-  x86_64|amd64) arch=x86_64 ;;
-  aarch64|arm64) arch=aarch64 ;;
-  *) echo "No release is built for $arch. See https://github.com/$repo/releases/latest" >&2; exit 1 ;;
-esac
-
-if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
-  echo "curl or wget is needed to download Sung." >&2
+fail() {
+  printf '%s\n' "$@" >&2
   exit 1
-fi
+}
 
+usage() {
+  echo "Usage: install.sh [--prefix DIR] [--version X.Y.Z] [--remove]"
+  echo "Installs Sung from its releases on GitHub, under ~/.local unless you name another place."
+}
+
+# fetch ADDRESS FILE
 fetch() {
-  local url=$1 out=$2
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL -L -o "$out" "$url"
+  if command -v curl > /dev/null; then
+    curl --proto '=https' --fail --silent --show-error --location --retry 3 --output "$2" "$1"
   else
-    wget -q -O "$out" "$url"
+    wget --https-only --quiet --tries=3 --output-document="$2" "$1"
   fi
 }
 
-fetch_stdout() {
-  local url=$1
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL -L "$url"
-  else
-    wget -q -O - "$url"
-  fi
+# The archive runs where glibc is as new as where it was built.
+fits() {
+  local has major minor
+  has=$(getconf GNU_LIBC_VERSION 2> /dev/null) || return 1
+  IFS=. read -r major minor _ <<< "${has#glibc }"
+  [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "${minor%%[^0-9]*}" -ge 39 ]; }
 }
 
-if [ -z "$version" ]; then
-  echo "Finding the latest Sung release..."
-  api=$(fetch_stdout "https://api.github.com/repos/$repo/releases/latest") || {
-    echo "Could not reach GitHub to find the latest release." >&2
-    exit 1
-  }
-  version=$(printf '%s\n' "$api" | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/')
+main() {
+  local version=${SUNG_VERSION:-} prefix='' remove='' machine name dir tool
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --remove) remove=yes ;;
+      --version)
+        version=${2:?--version needs a value}
+        shift
+        ;;
+      --help | -h)
+        usage
+        exit
+        ;;
+      --prefix | [!-]*)
+        [ -z "$prefix" ] || fail "Name one place only"
+        [ "$1" != --prefix ] || shift
+        prefix=${1:?--prefix needs a value}
+        ;;
+      *) fail "Unknown: $1" "$(usage)" ;;
+    esac
+    shift
+  done
+  prefix=${prefix:-${HOME:?}/.local}
+  [[ $prefix == /* ]] || fail "Name a full path, not $prefix"
+
+  [ "$(uname -s)" = Linux ] || fail "This is for Linux. For Windows and macOS see $releases/latest"
+  machine=$(uname -m)
+  case $machine in
+    x86_64 | aarch64) ;;
+    *) fail "There is no release for $machine. It can be built: https://github.com/$repo#built-here" ;;
+  esac
+  for tool in tar gzip sha256sum; do
+    command -v "$tool" > /dev/null || fail "This needs $tool"
+  done
+  command -v curl > /dev/null || command -v wget > /dev/null || fail "This needs curl or wget"
+  [ -n "$remove" ] || fits ||
+    fail "Sung needs glibc 2.39 or later (Arch, Fedora 40, Ubuntu 24.04, Debian 13)." \
+      "On an older system it can be built: https://github.com/$repo#built-here"
+
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+
+  # What is taken away are the files of the version that is there.
+  if [ -n "$remove" ] && [ -z "$version" ]; then
+    [ -x "$prefix/bin/sung-next" ] || fail "There is no Sung at $prefix"
+    version=$("$prefix/bin/sung-next" --version 2> /dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1) || true
+  fi
   if [ -z "$version" ]; then
-    echo "Could not read the latest release version from GitHub." >&2
-    exit 1
+    fetch "https://api.github.com/repos/$repo/releases/latest" "$work/latest" ||
+      fail "GitHub does not say which version is the latest. Name one with --version, see $releases"
+    version=$(sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' "$work/latest" | head -n 1)
   fi
-fi
+  version=${version#v}
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "\"$version\" is no version such as 1.1.0"
 
-case $version in
-  v*) ;;
-  *) version="v$version" ;;
-esac
+  name=sung-next-$version-linux-$machine
+  echo "Fetching Sung $version for $machine"
+  fetch "$releases/download/v$version/$name.tar.gz" "$work/$name.tar.gz" ||
+    fail "$name.tar.gz could not be fetched. See $releases"
+  # Nothing is unpacked, let alone started, that is not what the release names.
+  fetch "$releases/download/v$version/SHA256SUMS" "$work/SHA256SUMS" ||
+    fail "The checksums of $version could not be fetched, so nothing was installed"
+  grep -E "^[0-9a-f]{64} [ *]$name\.tar\.gz\$" "$work/SHA256SUMS" > "$work/sum" ||
+    fail "The release has no checksum for $name.tar.gz, so nothing was installed"
+  (cd -- "$work" && sha256sum --check --quiet --strict sum) ||
+    fail "$name.tar.gz is not what the release says it is, so nothing was installed"
 
-asset="sung-next-${version#v}-${os_name}-${arch}.tar.gz"
-base="https://github.com/$repo/releases/download/$version"
-url="$base/$asset"
-
-tmp=$(mktemp -d)
-trap 'rm -rf -- "$tmp"' EXIT
-
-echo "Downloading Sung $version for ${os_name}/${arch}..."
-fetch "$url" "$tmp/$asset" || {
-  echo "Could not download $url" >&2
-  echo "Check the version and your connection, or see https://github.com/$repo/releases" >&2
-  exit 1
+  tar -xzf "$work/$name.tar.gz" -C "$work"
+  dir=$work/$name
+  [ -x "$dir/install.sh" ] || fail "There is no installer in $name.tar.gz"
+  "$dir/install.sh" ${remove:+--remove} "$prefix"
 }
 
-if command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1; then
-  if fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" 2>/dev/null; then
-    expected=$(grep "  $asset\$" "$tmp/SHA256SUMS" | awk '{print $1}' || true)
-    if [ -n "$expected" ]; then
-      if command -v sha256sum >/dev/null 2>&1; then
-        actual=$(sha256sum "$tmp/$asset" | awk '{print $1}')
-      else
-        actual=$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')
-      fi
-      if [ "$actual" != "$expected" ]; then
-        echo "The download did not match its checksum." >&2
-        echo "Expected: $expected" >&2
-        echo "Got:      $actual" >&2
-        exit 1
-      fi
-      echo "Checksum OK."
-    fi
-  fi
-fi
-
-echo "Unpacking..."
-tar -xf "$tmp/$asset" -C "$tmp"
-dir=$(find "$tmp" -maxdepth 1 -type d -name 'sung-next-*' | head -1)
-if [ -z "$dir" ] || [ ! -x "$dir/install.sh" ]; then
-  echo "The archive did not contain the expected installer." >&2
-  exit 1
-fi
-
-if [ -n "$remove" ]; then
-  "$dir/install.sh" --remove "$prefix"
-else
-  "$dir/install.sh" "$prefix"
-fi
+main "$@"

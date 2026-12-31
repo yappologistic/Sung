@@ -2885,6 +2885,10 @@ msgid "Backdrop softness"
 msgstr "Suavidad del fondo"
 
 #: crates/sung-app/src/sliders.rs
+msgid "Window transparency"
+msgstr "Transparencia de la ventana"
+
+#: crates/sung-app/src/sliders.rs
 msgid "Soft"
 msgstr "Suave"
 
@@ -2895,6 +2899,10 @@ msgstr "Vivo"
 #: crates/sung-app/src/sliders.rs
 msgid "Songs are blended by ear"
 msgstr "Las canciones se mezclan de oído"
+
+#: crates/sung-app/src/sliders.rs
+msgid "Not with a backdrop behind every page"
+msgstr "No con un fondo detrás de todas las páginas"
 
 #: crates/sung-app/src/songs.rs
 msgid "Disc {disc}"

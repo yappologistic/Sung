@@ -40,8 +40,9 @@ impl Pipe {
         self.0.write(bytes, Instant::now() + within)
     }
 
-    /// Whether the other side is still there. Does not wait.
-    pub fn is_open(&self) -> bool {
-        self.0.is_open()
+    /// Whether something is there to be read, or an error once the other side has gone. Does not
+    /// wait and takes nothing.
+    pub fn waiting(&self) -> io::Result<bool> {
+        self.0.waiting().map(|bytes| bytes > 0)
     }
 }

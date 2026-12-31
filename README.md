@@ -49,9 +49,8 @@ written in Rust on the [Rune](https://github.com/anomalyco/rune) toolkit, with n
   away until you move. Snow, petals, leaves or fireflies fall if you ask for them.
 - **Part of the desktop**: media keys, notifications, and one window however often it is started. The
   music can go on without the window, with a sign in the tray, and bars and scripts can steer it. It
-  keeps the computer awake or saves its battery if you want that, stops at any time of day, and goes
-  through a proxy where a network needs one. With a Discord application of its own it can show what
-  plays on Discord too.
+  keeps the computer awake or saves its battery if you want that, stops at any time of day, goes
+  through a proxy where a network needs one, and can [show what plays on Discord](#on-discord).
 
 ## Install
 
@@ -109,11 +108,16 @@ have.
 
     curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash
 
-That puts it under `~/.local`. Open **Sung** from the menu of your desktop, or run
-`~/.local/bin/sung-next`. To put it somewhere else, or to take it away again, give that to the
-script: `bash -s -- --prefix /usr/local` or `bash -s -- --remove`. Your library stays.
+That fetches the [latest release](https://github.com/yappologistic/Sung/releases/latest), makes sure
+that it is what the release says it is, and puts it under `~/.local`. Open **Sung** from the menu of
+your desktop, or run `~/.local/bin/sung-next`. The same line brings it up to date. Another place is
+named behind it, and `--remove` takes it away again and leaves the library alone:
 
-To install a file you already have instead:
+    curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash -s -- --prefix /some/place
+    curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash -s -- --remove
+
+If you would rather not run a script from the internet, take the archive from the release, unpack it
+and install it with the script inside, which knows a place and `--remove` too:
 
     tar -xf sung-next-*-linux-x86_64.tar.gz
     ./sung-next-*/install.sh
@@ -193,6 +197,32 @@ text = "#2a2118"
 Text that would be hard to read on the surface is made darker or lighter until it is not. If the file
 has a mistake, Sung names the line and stays as it was.
 
+[Matugen](https://github.com/InioX/matugen) can write it from your wallpaper. Keep this as
+`~/.config/matugen/templates/sung.toml`:
+
+```toml
+[dark]
+accent = "{{colors.primary.dark.hex}}"
+surface = "{{colors.surface.dark.hex}}"
+text = "{{colors.on_surface.dark.hex}}"
+
+[light]
+accent = "{{colors.primary.light.hex}}"
+surface = "{{colors.surface.light.hex}}"
+text = "{{colors.on_surface.light.hex}}"
+```
+
+and name it in `~/.config/matugen/config.toml`:
+
+```toml
+[templates.sung]
+input_path = "~/.config/matugen/templates/sung.toml"
+output_path = "~/.config/sung-next/colours.toml"
+```
+
+On Linux *Window transparency* in the same part of Settings lets the desktop show through, as far as
+titles can still be read. A blur behind it is a matter of your compositor.
+
 ## Keys
 
 | Key | What it does |
@@ -250,17 +280,20 @@ your own session, which no other person on the computer can reach.
 
 ## On Discord
 
-Sung can show the song and artist on your Discord profile as Listening, with a bar under the song
-while it plays at the usual speed. It needs a Discord application of its own: register one in the
-[Discord Developer Portal](https://discord.com/developers/applications), put its Application ID in
-`APPLICATION_ID` in `crates/sung-desktop/src/discord.rs`, then build Sung again (see
-[Built here](#built-here)) and start it. The switch then stands under Settings, Desktop, and stays
-off until you turn it on. `SUNG_DISCORD_APP_ID` overrides the ID for a try without rebuilding.
+Sung can show the song and its artist on your Discord profile as *Listening*, with a bar while it plays
+at its usual speed. Discord wants every program to have an application of its own there, and Sung has
+none yet, so for now you give it one of yours: make one in the
+[Discord Developer Portal](https://discord.com/developers/applications), whose name is what your
+profile will say, and start Sung with its Application ID:
 
-Sung clears the activity when the music pauses, when *Private listening* is on, and when it quits.
-Covers come from the online catalogue and Apple Music. Files of your own and your music servers send
-the title and artist without a picture. The connection is only to the Discord program on this
-computer, and your Discord privacy settings still decide who sees the activity.
+    SUNG_DISCORD_APP_ID=123456789012345678 sung-next
+
+*Show the song on Discord* then stands under Settings, Desktop, and is off until you turn it on. Who
+builds Sung can put the number into `APPLICATION_ID` in `crates/sung-desktop/src/discord.rs` instead.
+
+It is cleared when the music pauses, while *Private listening* is on, and when Sung ends. Sung talks
+only to the Discord on this computer. Covers of YouTube Music and Apple Music go along as their
+address; songs of your own files and servers go without a picture.
 
 ## Working on it
 
