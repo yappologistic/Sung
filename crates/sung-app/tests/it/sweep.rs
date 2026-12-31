@@ -86,6 +86,11 @@ fn it_rests_where_nothing_is_to_move() {
     let count = |set: fn(&mut Settings)| {
         let mut rig = Rig::named("lyrics-by-letter", WIDE);
         change(&mut rig, set);
+        // The covers are drawn on threads of their own, and each is a picture when it comes.
+        while rig.engine.drawing() > 0 {
+            rig.wait(0.1);
+        }
+        rig.wait(1.0);
         at(&mut rig, LINE + 0.4, 1.0);
         rig.wait(1.0);
         pictures(&mut rig)
