@@ -2469,6 +2469,7 @@ version = "1.2.0"
 dependencies = [
  "parking_lot",
  "rune",
+ "rusty-glass",
  "sung-assets",
  "sung-language",
  "sung-theme",

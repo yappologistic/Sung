@@ -9,8 +9,8 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{Color, ElementInfo, Key, KeyEvent, Mods, WheelEvent};
 use sung_app::{App, Bell};
 use sung_model::{
-    Appearance, Command, Crop, Edit, MovingChoice, Origin, Question, Setting, Source, Track,
-    TrackId,
+    Appearance, Command, Crop, Edit, MovingChoice, Origin, Question, Setting, Source, Status,
+    Track, TrackId,
 };
 use sung_state::{Engine, Parts, Paths, Tape};
 use sung_theme::contrast;
@@ -148,7 +148,7 @@ fn a_line_lights_up_from_its_beginning() {
     let mut dark = |seconds: f64| -> (u8, u8) {
         drawn.engine.change(|now| {
             let mut player = (*now.player).clone();
-            player.status = sung_model::Status::Paused;
+            player.status = Status::Paused;
             player.clock = sung_model::Clock {
                 at: Duration::from_secs_f64(seconds),
                 taken: Instant::now(),
@@ -736,7 +736,7 @@ fn the_words_of_the_stage_light_up_in_turn() {
             let player = Arc::make_mut(&mut now.player);
             player.clock.at = Duration::from_millis(seconds);
             player.clock.rate = 0.0;
-            player.status = sung_model::Status::Paused;
+            player.status = Status::Paused;
         });
         drawn.wait(2.0);
         let [x, y, w, h] = drawn.find("stage line 8").rect;
@@ -767,7 +767,7 @@ fn paused(name: &str) -> Drawn {
     let mut drawn = loaded(name, true);
     drawn.engine.change(|now| {
         let player = Arc::make_mut(&mut now.player);
-        player.status = sung_model::Status::Paused;
+        player.status = Status::Paused;
         player.clock.rate = 0.0;
     });
     drawn.wait(3.0);
@@ -830,7 +830,7 @@ fn the_sign_on_play_has_its_ink_again_after_a_wait() {
     let [x, y, w, h] = drawn.find("page play").rect;
     let sign = [x + w * 0.35, y + h * 0.35, w * 0.3, h * 0.3];
     let before = drawn.picture();
-    for status in [sung_model::Status::Loading, sung_model::Status::Paused] {
+    for status in [Status::Loading, Status::Paused] {
         drawn.engine.change(|now| {
             Arc::make_mut(&mut now.player).status = status.clone();
         });
@@ -838,4 +838,49 @@ fn the_sign_on_play_has_its_ink_again_after_a_wait() {
     }
     let far = apart(&before, &drawn.picture(), sign);
     assert!(far < 10, "{far} apart");
+}
+
+/// The sign on play goes over into the other one, on the bar and on the page: for a moment both are
+/// there, and then only the one that is meant, as it would look if it had always been there.
+#[test]
+fn play_goes_over_into_pause() {
+    for (name, key) in [("home", "bar play"), ("playing", "page play")] {
+        for dark in [false, true] {
+            let mut drawn = loaded(name, dark);
+            let [x, y, w, h] = drawn.find(key).rect;
+            let half = 0.25 * w.min(h);
+            let sign = [
+                x + 0.5 * w - half,
+                y + 0.5 * h - half,
+                2.0 * half,
+                2.0 * half,
+            ];
+            let turn = |drawn: &mut Drawn, status: Status| {
+                drawn
+                    .engine
+                    .change(|now| Arc::make_mut(&mut now.player).status = status);
+            };
+            let playing = drawn.picture();
+            turn(&mut drawn, Status::Paused);
+            drawn.wait(3.0 * FRAME);
+            let between = drawn.picture();
+            let going = drawn.stepper.runtime_mut().elements();
+            let signs = |all: &[ElementInfo]| {
+                let is_sign = |e: &&ElementInfo| {
+                    let inside = e.rect[0] >= x && e.rect[0] < x + w && e.rect[1] >= y;
+                    inside
+                        && e.key.as_deref().is_some_and(|key| {
+                            ["play", "pause"].iter().any(|name| key.starts_with(name))
+                        })
+                };
+                all.iter().filter(is_sign).count()
+            };
+            drawn.wait(1.0);
+            let paused = drawn.picture();
+            assert!(apart(&playing, &between, sign) > 100, "{key}");
+            assert!(apart(&between, &paused, sign) > 100, "{key}");
+            assert_eq!(signs(&going), 2, "{key}");
+            assert_eq!(signs(&drawn.stepper.runtime_mut().elements()), 1, "{key}");
+        }
+    }
 }
