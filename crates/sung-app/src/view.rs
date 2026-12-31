@@ -82,7 +82,6 @@ pub(crate) fn dress(app: &App, cx: &mut Cx<App>) -> bool {
 pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
     let (width, height) = app.size_window(cx);
     let turned = dress(app, cx);
-    let t = &app.theme();
     let layout = app.lay_out(width, height);
     app.layout.set(layout);
     app.panes.set(app.panes_between(&app.drawn, &layout));

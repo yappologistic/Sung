@@ -111,7 +111,7 @@ mod platform {
         late(until)?;
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return Err(io::ErrorKind::TimedOut.into());
+            return Err(ErrorKind::TimedOut.into());
         }
         // Some of the places are in a folder that everybody on this computer may write to. Only
         // the person's own Discord is told what they listen to.
