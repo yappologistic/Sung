@@ -340,6 +340,7 @@ fn all_chosen() -> Settings {
         high_contrast: true,
         interface_size: Some(125),
         language: sung_language::Language::Spanish,
+        font: Some("DejaVu Sans".into()),
         colour: Colour::Cover,
         compact: true,
         layouts: Arc::new([("albums".into(), list)].into()),

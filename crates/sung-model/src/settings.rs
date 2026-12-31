@@ -155,7 +155,6 @@ pub struct Settings {
     pub language: Language,
     /// The font of the interface, by the name of its family. `None` is Sung's own. One that is not
     /// installed is kept, and Sung's own takes its place meanwhile.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<Arc<str>>,
     /// Light or dark.
     pub appearance: Appearance,
