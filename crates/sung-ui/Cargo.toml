@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 parking_lot.workspace = true
 rune.workspace = true
+rusty-glass.workspace = true
 sung-assets.workspace = true
 sung-language.workspace = true
 sung-theme.workspace = true

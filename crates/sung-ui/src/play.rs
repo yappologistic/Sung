@@ -1,6 +1,7 @@
 //! The one solid shape among the controls: play.
 
-use rune::{El, Shape, canvas, col, icon};
+use rune::{El, Live, Shape, canvas, col};
+use rusty_glass::components::symbol;
 use sung_assets::{Glyph, PAUSE, PLAY};
 use sung_language::tr;
 use sung_theme::{Theme, metrics, motion, shape, state};
@@ -12,7 +13,7 @@ use crate::loading::loading_in;
 ///
 /// A circle when stopped, Material's nine-sided cookie while a song plays, a square with 12
 /// corners under a finger. One outline moves between the three on the fast spatial spring and
-/// can turn round at any point.
+/// can turn round at any point. The sign goes over into the other one.
 #[derive(Debug)]
 pub struct Play<'a> {
     t: &'a Theme,
@@ -94,7 +95,8 @@ impl<'a> Play<'a> {
         let inside = if self.waiting {
             loading_in(t.on_accent, metrics::GLYPH)
         } else {
-            icon(glyph.at(metrics::GLYPH), metrics::GLYPH).color(t.on_accent)
+            let ink = Live::new(t.on_accent);
+            symbol(glyph.at(metrics::GLYPH), metrics::GLYPH, &ink).key("sign")
         };
         col()
             .key(self.key.clone())
