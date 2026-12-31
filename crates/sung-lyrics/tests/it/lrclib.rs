@@ -169,6 +169,34 @@ fn others_are_all_there_are_the_likeliest_first() {
     assert!(asked.contains("track_name=Song&artist_name=A "), "{asked}");
 }
 
+/// The site has a time for each word in a form of its own, beside the words with a time per line.
+#[test]
+fn a_time_for_each_word_is_taken_where_the_site_has_one() {
+    let file = "lines:\\n- text: one two\\n  start_ms: 1000\\n  end_ms: 3000\\n  words:\\n\
+                \x20 - text: 'one '\\n    start_ms: 1000\\n  - text: two\\n    start_ms: 1500\\n";
+    let rough = entry("Song", "A", 200, Some("[00:01.00]one two"));
+    let fine = rough.replace("202.0", "201.0").replacen(
+        "\"instrumental\"",
+        &format!("\"hasWordSync\":true,\"lyricsfile\":\"{file}\",\"instrumental\""),
+        1,
+    );
+    let (site, _paths) = site(vec![
+        ("404 Not Found", String::new()),
+        ("200 OK", format!("[{rough},{fine}]")),
+    ]);
+    let found = site
+        .find(&song("Song", "A"), &Cancel::new())
+        .unwrap()
+        .unwrap();
+    let beats: Vec<(u128, usize)> = found.lines[0]
+        .beats
+        .iter()
+        .map(|beat| (beat.start.as_millis(), beat.end))
+        .collect();
+    assert_eq!(beats, [(1000, 4), (1500, 7)]);
+    assert_eq!(found.lines[0].beats[1].stop, Some(Duration::from_secs(3)));
+}
+
 #[test]
 fn others_are_none_for_a_song_nobody_sings() {
     let (site, paths) = site(Vec::new());

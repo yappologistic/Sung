@@ -76,6 +76,22 @@ fn times_stand_before_a_word_or_a_syllable_or_after_the_last_one() {
     assert_eq!(beats(text), [part(1000, "one "), part(1700, "two")]);
 }
 
+/// Some write them in the brackets of the lines, and all may say when the last word is over.
+#[test]
+fn times_in_square_brackets_are_times_and_the_last_one_ends_the_word() {
+    let text = "[00:01.00]Low [00:01.50]tide <00:02.00>\n[00:09.00]Oh<00:09.40>";
+    assert_eq!(read(text)[0].2, "Low tide");
+    assert_eq!(beats(text), [part(1000, "Low "), part(1500, "tide")]);
+    let lines = parse(text, None);
+    let stops = |line: usize| -> Vec<Option<Duration>> {
+        lines[line].beats.iter().map(|beat| beat.stop).collect()
+    };
+    assert_eq!(stops(0), [None, Some(Duration::from_secs(2))]);
+    assert_eq!(stops(1), [Some(Duration::from_millis(9400))]);
+    // Brackets that hold no time are words.
+    assert_eq!(read("[00:01.00]Oh [x2] yes")[0].2, "Oh [x2] yes");
+}
+
 #[test]
 fn a_line_without_times_for_its_words_gets_none() {
     for text in [
