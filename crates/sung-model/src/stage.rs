@@ -438,7 +438,7 @@ mod tests {
             scene = scene.next();
         }
         assert_eq!(scene, Scene::default());
-        assert_eq!(Scene::Cover.next(), Scene::Records);
+        assert_eq!(Scene::Cover.next(), Scene::Flow);
     }
 
     #[test]
