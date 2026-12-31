@@ -52,12 +52,15 @@ pub(crate) fn dress(app: &App, cx: &mut Cx<App>) -> bool {
     let seed = background.seed();
     let [mut theme, page] = [theme, page].map(|one| crate::colour::wear(app, &one, seed));
     if let Some((seed, _)) = crate::colour::source(app, seed, on_cover.dark) {
-        on_cover = on_cover.with_cover(seed).with_tint(seed);
+        on_cover = on_cover.with_cover(seed);
+    }
+    if let Some(seed) = crate::colour::of_page(app, seed, on_cover.dark) {
+        on_cover = on_cover.with_tint(seed);
     }
     drop(background);
     // The page is that of one cover, and all glass on it has the colour that play has there.
     let mut page = if app.is_page_dark() { page } else { theme };
-    if let Some((seed, _)) = crate::colour::source(app, seed, page.dark) {
+    if let Some(seed) = crate::colour::of_page(app, seed, page.dark) {
         page = page.with_tint(seed);
     }
     for one in [&mut theme, &mut page, &mut on_cover] {

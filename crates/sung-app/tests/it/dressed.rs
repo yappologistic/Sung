@@ -84,42 +84,57 @@ fn all_glass_on_the_page_has_the_colour_of_the_cover() {
     }
 }
 
-/// The colour is that of the song which is on, and it is there for nobody who chose none.
+/// The colour is that of the song which is on, also for those who chose none for the rest.
 #[test]
 fn the_glass_goes_along_with_the_song() {
-    let mut rig = Rig::named("playing", WIDE);
-    assert!(
-        glass(&mut rig)
-            .iter()
-            .all(|(_, colour)| !is_coloured(*colour))
-    );
-    set(&mut rig, Setting::Colour(Colour::Cover));
-    let mut seen = Vec::new();
-    for _ in 0..3 {
-        // The covers are drawn on threads of their own.
-        while rig.engine.drawing() > 0 {
+    for colour in [Colour::Plain, Colour::Cover] {
+        let mut rig = Rig::named("playing", WIDE);
+        set(&mut rig, Setting::Colour(colour));
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            // The covers are drawn on threads of their own.
+            while rig.engine.drawing() > 0 {
+                rig.wait(0.1);
+            }
+            rig.wait(1.0);
+            let all = glass(&mut rig);
+            let faces = all.iter().find(|(key, _)| key == "page faces");
+            seen.push(faces.unwrap().1);
+            rig.engine.change(|now| {
+                let queue = Arc::make_mut(&mut now.queue);
+                queue.current = queue.current.map(|at| at + 1);
+                let track = queue.current.and_then(|at| queue.items.get(at));
+                let track = track.map(|item| Arc::clone(&item.track));
+                Arc::make_mut(&mut now.player).track = track;
+            });
             rig.wait(0.1);
         }
-        rig.wait(1.0);
-        let all = glass(&mut rig);
-        let faces = all.iter().find(|(key, _)| key == "page faces");
-        seen.push(faces.unwrap().1);
-        rig.engine.change(|now| {
-            let queue = Arc::make_mut(&mut now.queue);
-            queue.current = queue.current.map(|at| at + 1);
-            let track = queue.current.and_then(|at| queue.items.get(at));
-            let track = track.map(|item| Arc::clone(&item.track));
-            Arc::make_mut(&mut now.player).track = track;
-        });
-        rig.wait(0.1);
+        let [one, two, three] = seen.try_into().unwrap();
+        let apart = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).any(|(a, b)| (a - b).abs() > 0.02);
+        assert!(
+            apart(one, two) && apart(two, three),
+            "{colour:?}: {one:?} {two:?} {three:?}"
+        );
+        assert!([one, two, three].into_iter().any(is_coloured), "{colour:?}");
     }
-    let [one, two, three] = seen.try_into().unwrap();
-    let apart = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).any(|(a, b)| (a - b).abs() > 0.02);
+}
+
+/// Without a cover there is no colour to go along with.
+#[test]
+fn the_glass_is_grey_where_there_is_no_cover() {
+    let mut rig = Rig::named("playing", WIDE);
+    rig.engine.change(|now| {
+        let player = Arc::make_mut(&mut now.player);
+        if let Some(track) = &mut player.track {
+            Arc::make_mut(track).art = None;
+        }
+    });
+    rig.wait(2.0);
+    let all = glass(&mut rig);
     assert!(
-        apart(one, two) && apart(two, three),
-        "{one:?} {two:?} {three:?}"
+        all.iter().all(|(_, colour)| !is_coloured(*colour)),
+        "{all:?}"
     );
-    assert!([one, two, three].into_iter().any(is_coloured));
 }
 
 /// Behind the page everything stays neutral, and high contrast knows no colours.
