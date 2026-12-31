@@ -96,7 +96,10 @@ pub fn run(engine: Box<dyn Engine>, bell: Bell) {
 }
 
 /// The window over a state, not opened yet: for [`run`], and for drawing it without a screen.
-pub fn window(app: App) -> rune::App<App> {
+pub fn window(mut app: App) -> rune::App<App> {
+    // From its first frame on. Later `follow_clear` changes it.
+    app.clear = app.is_clear();
+    let clear = app.clear;
     #[cfg(target_os = "macos")]
     let keys = Arc::clone(&app.now.settings.desk.keys);
     let last = app.engine.place();
@@ -108,6 +111,7 @@ pub fn window(app: App) -> rune::App<App> {
     rune::set_app_icon_resource(1);
     let window = spec()
         .with_state(app)
+        .transparent(clear)
         .on_open_url(|app: &mut App, link: &str, tx: &mut Tx| app.visit(link, tx))
         .on_key_capture(crate::rebinding::capture)
         // Closing it may leave the music on. `closed` ends the application where it does not.

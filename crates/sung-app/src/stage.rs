@@ -276,16 +276,51 @@ impl App {
     }
 
     /// Whether the backdrop of the now playing page lies behind the others too.
-    fn is_everywhere(&self) -> bool {
+    pub(crate) fn is_everywhere(&self) -> bool {
         let stage = &self.now.settings.stage;
         stage.everywhere && stage.backdrop.is_of_cover() && self.now.player.track.is_some()
     }
 
-    /// What a pane stands on: the surface, or some of it over the backdrop, so that it can still be
-    /// told from what is between two of them.
+    /// What a pane stands on: the surface, or some of it over what shines through, so that it can
+    /// still be told from what is between two of them.
     pub(crate) fn ground(&self) -> Color {
         let surface = self.theme().surface;
-        surface.alpha(if self.has_veil() { wash::PANE } else { 1.0 })
+        surface.alpha(if self.shines_through() {
+            wash::PANE
+        } else {
+            1.0
+        })
+    }
+
+    /// What the panes stand on, and with it the whole window.
+    pub(crate) fn canvas(&self) -> Color {
+        let through = if self.is_clear() && !self.has_veil() {
+            f32::from(self.now.settings.transparency) / 100.0
+        } else {
+            0.0
+        };
+        self.theme().canvas.alpha(1.0 - through)
+    }
+
+    /// Whether the desktop shows through the window, for who chose that and does not need contrast
+    /// more.
+    pub(crate) fn is_clear(&self) -> bool {
+        let settings = &self.now.settings;
+        let contrast = settings.high_contrast || self.wishes.get().more_contrast;
+        crate::settings::CAN_BE_CLEAR && settings.transparency > 0 && !contrast
+    }
+
+    /// Tells the window whether it is one that things show through, when that has changed.
+    pub(crate) fn follow_clear(&mut self, tx: &mut Tx) {
+        let clear = self.is_clear();
+        if std::mem::replace(&mut self.clear, clear) != clear {
+            tx.set_window_transparent(clear);
+        }
+    }
+
+    /// Whether something is seen through the panes: the backdrop or the desktop.
+    pub(crate) fn shines_through(&self) -> bool {
+        self.has_veil() || self.is_clear()
     }
 
     /// Whether the panes stand on the backdrop.

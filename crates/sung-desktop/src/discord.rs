@@ -212,7 +212,7 @@ mod tests {
             assert_eq!(
                 places
                     .iter()
-                    .filter(|one| **one == PathBuf::from("/run/user/1000/discord-ipc-0"))
+                    .filter(|one| **one == std::path::Path::new("/run/user/1000/discord-ipc-0"))
                     .count(),
                 1
             );

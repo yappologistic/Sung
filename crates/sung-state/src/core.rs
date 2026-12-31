@@ -1277,6 +1277,7 @@ impl Core {
             save,
             sleep,
             self.local.wake_at(),
+            self.server.wake_at(),
             self.listens.wake_at(),
             self.follows.wake_at(),
         ];
@@ -1332,6 +1333,7 @@ impl Core {
         }
         self.tend_timer();
         self.local.tend();
+        self.server.tend();
         self.listens.tend();
         self.follows.tend();
         while let Some(outcome) = self.player.outcome() {

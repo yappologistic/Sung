@@ -25,15 +25,18 @@ pub(crate) enum Slid {
     Softness,
     /// How strong the colours of the cover behind it are.
     Strength,
+    /// How much of the desktop shows through the window.
+    Transparency,
 }
 
 impl Slid {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Crossfade,
         Self::LyricsSize,
         Self::Shade,
         Self::Softness,
         Self::Strength,
+        Self::Transparency,
     ];
 
     /// The name of the setting.
@@ -44,6 +47,7 @@ impl Slid {
             Self::Shade => "Backdrop darkness",
             Self::Softness => "Backdrop softness",
             Self::Strength => "Backdrop colours",
+            Self::Transparency => TRANSPARENCY,
         }
     }
 
@@ -55,6 +59,7 @@ impl Slid {
             Self::Shade => settings.stage.shade,
             Self::Softness => settings.stage.softness,
             Self::Strength => settings.stage.strength,
+            Self::Transparency => settings.transparency,
         })
     }
 
@@ -71,6 +76,7 @@ impl Slid {
             Self::Shade => Setting::Stage(Staged::Shade(value)),
             Self::Softness => Setting::Stage(Staged::Softness(value)),
             Self::Strength => Setting::Stage(Staged::Strength(value)),
+            Self::Transparency => Setting::Transparency(value),
         }
     }
 }
@@ -83,10 +89,21 @@ pub(crate) struct Sliders {
     shade: Dial,
     softness: Dial,
     strength: Dial,
+    transparency: Dial,
 }
+
+/// The name of that setting, for quick actions.
+pub(crate) const TRANSPARENCY: &str = "Window transparency";
 
 impl Default for Sliders {
     fn default() -> Self {
+        let or_off = |percent: f32| {
+            if percent < 0.5 {
+                "Off".to_owned()
+            } else {
+                format!("{percent:.0}%")
+            }
+        };
         Self {
             crossfade: Dial::new([0.0, 12.0], 1.0, |seconds| {
                 if seconds < 0.5 {
@@ -99,13 +116,8 @@ impl Default for Sliders {
                 format!("{:.0}%", size / crate::lyrics::USUAL * 100.0)
             }),
             shade: Dial::new([0.0, 100.0], 5.0, |percent| format!("{percent:.0}%")),
-            softness: Dial::new([0.0, 100.0], 5.0, |percent| {
-                if percent < 0.5 {
-                    "Off".to_owned()
-                } else {
-                    format!("{percent:.0}%")
-                }
-            }),
+            softness: Dial::new([0.0, 100.0], 5.0, or_off),
+            transparency: Dial::new([0.0, f32::from(Settings::CLEAREST)], 5.0, or_off),
             strength: Dial::new([0.0, 100.0], 5.0, |percent| match percent {
                 ..2.5 => "Soft".to_owned(),
                 97.5.. => "Vivid".to_owned(),
@@ -123,6 +135,7 @@ impl Sliders {
             Slid::Shade => &self.shade,
             Slid::Softness => &self.softness,
             Slid::Strength => &self.strength,
+            Slid::Transparency => &self.transparency,
         }
     }
 
@@ -133,6 +146,7 @@ impl Sliders {
             Slid::Shade => &mut self.shade,
             Slid::Softness => &mut self.softness,
             Slid::Strength => &mut self.strength,
+            Slid::Transparency => &mut self.transparency,
         }
     }
 
@@ -188,7 +202,13 @@ pub(crate) fn row_of(app: &App, slid: Slid, room: f32) -> Entry {
     let said = dial.say(dial.value(slid.set(&app.now.settings)));
     // Songs that are joined by ear overlap for as long as they ask for.
     let by_ear = slid == Slid::Crossfade && app.now.settings.sound.by_ear;
-    let detail = by_ear.then_some("Songs are blended by ear");
+    // On a backdrop behind every page the window has nothing to show through.
+    let covered = slid == Slid::Transparency && app.is_everywhere();
+    let detail = if by_ear {
+        Some("Songs are blended by ear")
+    } else {
+        covered.then_some("Not with a backdrop behind every page")
+    };
     let handle = Slider::new(t, format!("set {name}"), name, width)
         .spoken(said.clone())
         .build(&dial.place)
@@ -210,7 +230,7 @@ pub(crate) fn row_of(app: &App, slid: Slid, room: f32) -> Entry {
             app.choose_slid(slid, to, tx);
         });
     let mut control = row().center_y().child(handle).child(reading(t, dial, said));
-    if by_ear {
+    if by_ear || covered {
         control = control.disabled(true).opacity(state::DISABLED);
     }
     if over {

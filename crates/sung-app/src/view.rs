@@ -82,7 +82,6 @@ pub(crate) fn dress(app: &App, cx: &mut Cx<App>) -> bool {
 pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
     let (width, height) = app.size_window(cx);
     let turned = dress(app, cx);
-    let t = &app.theme();
     let layout = app.lay_out(width, height);
     app.layout.set(layout);
     app.panes.set(app.panes_between(&app.drawn, &layout));
@@ -153,7 +152,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
     let window = el()
         .w_full()
         .h_full()
-        .fill(t.canvas)
+        .fill(app.canvas())
         // Always there, so that what comes after it stays what it is.
         .child(behind)
         .child(panes)
@@ -288,8 +287,8 @@ fn main(app: &App, layout: &Layout) -> El {
         .children(words)
         .children(edge);
     let main = pane(app, layout, layout.main, content);
-    // The ground of the main pane has the veil already, and twice it would be paler than the rest.
-    let main = if app.has_veil() {
+    // The ground of the main pane is there already, and twice it would be paler than the rest.
+    let main = if app.shines_through() {
         main.fill(Color::TRANSPARENT)
     } else {
         main
@@ -352,8 +351,8 @@ fn deck(app: &App, layout: &Layout) -> El {
         .absolute(0.0, 0.0)
         .w_full()
         .h_full()
-        // On the veil of the main ground there is nothing to hide behind it.
-        .fill(if app.has_veil() {
+        // On a ground that something shines through there is nothing to hide behind it.
+        .fill(if app.shines_through() {
             Color::TRANSPARENT
         } else {
             app.theme().surface

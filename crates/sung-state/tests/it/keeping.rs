@@ -335,6 +335,7 @@ fn all_chosen() -> Settings {
     Settings {
         appearance: Appearance::Dark,
         glass: 10,
+        transparency: 35,
         reduce_motion: true,
         high_contrast: true,
         interface_size: Some(125),

@@ -557,6 +557,25 @@ fn a_server_that_was_away_is_found_again() {
     }
 }
 
+/// Sung may start before the network or the server does. Nobody has to press anything then, and what
+/// is on screen comes by itself.
+#[test]
+fn a_server_that_comes_after_the_start_is_found_without_asking() {
+    for source in BOTH {
+        let (server, mut rig) = connected(source);
+        rig.close();
+        server.state("away=1");
+        rig.open();
+        let request = server.browse(View::Artists);
+        rig.send(Command::Open(request.clone()));
+        rig.until(|now| now.sources.server.link == Link::Absent && is_failed(now, &request));
+        server.state("away=0");
+        rig.until(|now| body(now, &request).is_some());
+        rig.until(|now| !now.sources.server.playlists.is_empty());
+        assert_eq!(rig.now().sources.server.link, Link::Ready);
+    }
+}
+
 #[test]
 fn what_is_played_is_told_unless_somebody_does_not_want_that() {
     for source in BOTH {
