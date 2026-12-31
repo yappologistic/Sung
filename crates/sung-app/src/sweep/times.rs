@@ -300,21 +300,9 @@ fn guessed(long: f64, pace: f64, weights: &[(usize, [f64; 2])]) -> Vec<Letter> {
 #[cfg(test)]
 mod tests {
     use sung_model::Beat;
+    use sung_testkit::Dice;
 
     use super::*;
-
-    /// Numbers that look like chance and are the same each time.
-    struct Dice(u64);
-
-    impl Dice {
-        fn below(&mut self, most: usize) -> usize {
-            self.0 = self
-                .0
-                .wrapping_mul(0x5851_f42d_4c95_7f2d)
-                .wrapping_add(0x14057b7ef767814f);
-            usize::try_from(self.0 >> 33).unwrap() % most
-        }
-    }
 
     /// What texts are made of: letters of every width and direction, and what goes with others.
     const PIECES: [&str; 32] = [
@@ -396,9 +384,9 @@ mod tests {
         let (mut seen, mut exact) = (0, 0);
         for _ in 0..20_000 {
             let line = line(&mut dice);
-            let pace = 0.05 + dice.below(100) as f64 / 100.0;
+            let pace = 0.05 + f64::from(u8::try_from(dice.below(100)).unwrap()) / 100.0;
             let Some(times) = Times::of(&line, pace) else {
-                assert!(sung(&line.text).trim().is_empty());
+                assert_eq!(sung(&line.text).trim(), "");
                 continue;
             };
             seen += 1;
@@ -417,7 +405,8 @@ mod tests {
                 );
                 before = letter.to;
             }
-            let long = (end - start).as_secs_f64();
+            let whole = end.checked_sub(start).unwrap();
+            let long = whole.as_secs_f64();
             assert!(before <= long + 1e-9, "{line:?} goes on until {before}");
             assert_eq!(
                 times.at(start.saturating_sub(Duration::from_millis(1))),
@@ -426,12 +415,12 @@ mod tests {
             assert_eq!(times.at(end), (letters.len(), 0.0), "{line:?}");
             let mut was = (0, 0.0);
             for step in 0..=40_u32 {
-                let now = times.at(start + (end - start) * step / 40);
+                let now = times.at(start + whole * step / 40);
                 assert!(now >= was && (0.0..=1.0).contains(&now.1), "{line:?}");
                 was = now;
             }
             // Where the light rests it says for how long, and stands still until then.
-            let at = start + (end - start) * u32::try_from(dice.below(40)).unwrap() / 40;
+            let at = start + whole * u32::try_from(dice.below(40)).unwrap() / 40;
             if let Some(rests) = times.rests(at).filter(|rests| *rests > 0.001) {
                 let later = at + Duration::from_secs_f64(rests * 0.9);
                 assert_eq!(times.at(at), times.at(later), "{line:?}");

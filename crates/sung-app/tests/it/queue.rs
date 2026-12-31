@@ -259,9 +259,8 @@ fn the_queue_stays_with_who_is_at_work_in_it() {
     let drags = |rig: &mut Rig| {
         pull(rig, 12.0, FRAME);
     };
-    let works: [(&str, &dyn Fn(&mut Rig)); 3] =
-        [("wheel", &wheel), ("keys", &keys), ("drag", &drags)];
-    for (name, work) in works {
+    let works: [fn(&mut Rig); 3] = [wheel, keys, drags];
+    for (name, work) in ["wheel", "keys", "drag"].into_iter().zip(works) {
         let mut rig = long_queue(WIDE, false);
         work(&mut rig);
         let before = row_at(&mut rig, false, 5);

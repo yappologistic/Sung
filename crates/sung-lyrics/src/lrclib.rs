@@ -10,7 +10,7 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::Value;
 use sung_model::{LyricLine, Lyrics, LyricsSource, OtherWords, Track};
-use sung_net::{Cancel, Client, Error, Limits};
+use sung_net::{Cancel, Client, Error, Limits, escaped};
 
 use crate::{lyricsfile, parse};
 
@@ -125,12 +125,12 @@ impl Lrclib {
         let mut exact = format!(
             "{}/api/get?track_name={}&artist_name={}&duration={}",
             self.site,
-            encode(&track.title),
-            encode(artist),
+            escaped(&track.title),
+            escaped(artist),
             length.as_secs()
         );
         if let Some(album) = &track.album {
-            let _ = write!(exact, "&album_name={}", encode(&album.title));
+            let _ = write!(exact, "&album_name={}", escaped(&album.title));
         }
         let found = self.ask::<Entry>(&exact, cancel)?;
         Ok(found.filter(|entry| fits(entry, track, artist, length)))
@@ -204,8 +204,8 @@ impl Lrclib {
         let search = format!(
             "{}/api/search?track_name={}&artist_name={}",
             self.site,
-            encode(&bare_title(title)),
-            encode(main_artist(artist))
+            escaped(&bare_title(title)),
+            escaped(main_artist(artist))
         );
         // An entry without a length or a name is left out, not the whole answer with it.
         let found: Vec<Value> = self.ask(&search, cancel)?.unwrap_or_default();
@@ -321,17 +321,4 @@ fn fold(text: &str) -> String {
     } else {
         folded
     }
-}
-
-/// Percent-encodes everything a query value may not hold (RFC 3986, section 2.3).
-fn encode(text: &str) -> String {
-    let mut encoded = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    encoded
 }
