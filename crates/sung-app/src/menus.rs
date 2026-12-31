@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use rune::{Anim, Cx, El, Tx, col, el, row};
 use rusty_glass::Env;
+use sung_language::{Language, tr};
 use sung_model::Art;
 use sung_theme::{metrics, motion, shape, space, state, type_scale};
 use sung_ui::{Inks, Item, heading, line, menu, menu_height_in, shade};
@@ -58,7 +59,7 @@ impl Title {
     /// What a screen reader calls the menu, also where the title is not on screen.
     fn name(&self) -> &str {
         match self {
-            Self::None => "Menu",
+            Self::None => tr!("Menu"),
             Self::Words(words) => words,
             Self::About(_, title, _) => title,
         }
@@ -241,11 +242,19 @@ pub(crate) fn instead_of(from: Option<Overlay>) -> At {
     }
 }
 
+/// How wide a menu is. Its lines are written for that in English.
+fn width() -> f32 {
+    match sung_language::now() {
+        Language::English => metrics::MENU,
+        _ => metrics::MENU_WIDE,
+    }
+}
+
 /// Where a menu of this size stands: under what it belongs to with their right edges in line, or
 /// over it where there is more room there. `over` is what it may not cover, if that is more, and
 /// `high` how high it is in so much room.
 fn beside(from: Rect, over: Option<Rect>, high: impl Fn(f32) -> f32, [w, h]: [f32; 2]) -> Rect {
-    let wide = metrics::MENU;
+    let wide = width();
     let keep = over.unwrap_or(from);
     let left = (keep[0] + keep[2] - wide).min(w - GAP - wide).max(GAP);
     let below = h - GAP - (keep[1] + keep[3] + GAP);
@@ -267,7 +276,7 @@ fn at_point(
     high: impl Fn(f32) -> f32,
     [w, h]: [f32; 2],
 ) -> Rect {
-    let wide = metrics::MENU;
+    let wide = width();
     let on_bar = bar.filter(|bar| {
         (bar[0]..bar[0] + bar[2]).contains(&x) && (bar[1]..bar[1] + bar[3]).contains(&y)
     });
@@ -342,7 +351,7 @@ pub(crate) fn draw(app: &App, cx: &Cx<App>, open: Option<(&At, Lines)>) -> Optio
                 }
                 at
             }
-            (At::Control(_), None) => [GAP, GAP, metrics::MENU, high(h - 2.0 * GAP)],
+            (At::Control(_), None) => [GAP, GAP, width(), high(h - 2.0 * GAP)],
         };
         Place { from, at }
     };

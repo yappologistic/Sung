@@ -11,6 +11,7 @@ use std::sync::Arc;
 use rune::{El, Key, KeyEvent, Mods, Tx, el, text};
 use rusty_glass::Group;
 use sung_assets::{CLOSE, PLAY_NEXT, PLUS, QUEUE, REMOVE};
+use sung_language::tr;
 use sung_model::{Command, Edit, Track, TrackId};
 use sung_theme::{metrics, motion, space, type_scale};
 use sung_ui::{IconButton, weighed};
@@ -473,16 +474,16 @@ pub(crate) struct Shown {
 }
 
 fn deeds(app: &App, of: &Of) -> Vec<(Deed, &'static str)> {
-    let mut deeds = vec![(Deed::Next, "Play next")];
+    let mut deeds = vec![(Deed::Next, tr!("Play next"))];
     if *of != Of::Queue {
-        deeds.push((Deed::Queue, "Add to queue"));
+        deeds.push((Deed::Queue, tr!("Add to queue")));
     }
-    deeds.push((Deed::Add, "Add to playlist"));
+    deeds.push((Deed::Add, tr!("Add to playlist")));
     match of {
-        Of::Queue => deeds.push((Deed::Remove, "Remove from queue")),
-        Of::List(List::Liked) => deeds.push((Deed::Remove, "Remove from liked")),
+        Of::Queue => deeds.push((Deed::Remove, tr!("Remove from queue"))),
+        Of::List(List::Liked) => deeds.push((Deed::Remove, tr!("Remove from liked"))),
         Of::List(list) if app.editable(list).is_some() => {
-            deeds.push((Deed::Remove, "Remove from playlist"));
+            deeds.push((Deed::Remove, tr!("Remove from playlist")));
         }
         Of::List(_) => {}
     }
@@ -505,19 +506,28 @@ pub(crate) fn piece(app: &App, group: &mut Group) -> Option<El> {
     #[expect(clippy::cast_precision_loss, reason = "at most four")]
     let targets = (last.deeds.len() + 1) as f32 * metrics::TARGET;
     let around = 2.0 * (space::XS + space::S);
+    let says = words::songs(last.count);
     let (long, short) = metrics::CHOSEN_COUNT;
+    // In another language the words may be longer.
+    #[expect(clippy::cast_precision_loss, reason = "a few letters")]
+    let long = match last.count {
+        ..1000 => long.max(says.chars().count() as f32 * metrics::CHOSEN_LETTER),
+        _ => long,
+    };
     let words = stand.most() - targets - around >= long;
     let count = if words { long } else { short };
     let width = targets + around + count;
     let Span { x, .. } = stand.place(width);
-    let says = words::songs(last.count);
     let shown = if words && last.count < 1000 {
         says.clone()
     } else {
         words::grouped(last.count)
     };
     let says = text(shown)
-        .key(format!("chosen {says}"))
+        .key(match last.count {
+            1 => "chosen 1 song".to_owned(),
+            count => format!("chosen {count} songs"),
+        })
         .label(says)
         .font(weighed(type_scale::tabular(type_scale::LABEL_LARGE)))
         .color(t.on_surface)
@@ -530,7 +540,7 @@ pub(crate) fn piece(app: &App, group: &mut Group) -> Option<El> {
         .role("status")
         .live_region(rune::LiveRegion::Polite)
         .child(app.lively(says).transition(motion::through()));
-    let close = IconButton::new(t, "chosen close", &CLOSE, "Choose none")
+    let close = IconButton::new(t, "chosen close", &CLOSE, tr!("Choose none"))
         .build()
         .on_press(|app: &mut App| app.chosen = None);
     let buttons = last.deeds.iter().map(|(deed, label)| {
@@ -552,7 +562,7 @@ pub(crate) fn piece(app: &App, group: &mut Group) -> Option<El> {
         .px(space::XS)
         .center_y()
         .role("toolbar")
-        .label("Chosen songs")
+        .label(tr!("Chosen songs"))
         .child(close)
         .child(says.mx(space::S))
         .children(buttons);

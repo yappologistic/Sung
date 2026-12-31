@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use sung_language::mark;
 
 use crate::{SortBy, TrackId};
 
@@ -55,17 +56,17 @@ impl Column {
     /// What it is called.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Title => "Title",
-            Self::Artist => "Artist",
-            Self::Album => "Album",
-            Self::Year => "Year",
-            Self::Genre => "Genre",
-            Self::Added => "Added",
-            Self::Plays => "Plays",
-            Self::Heard => "Last heard",
-            Self::Stars => "Stars",
-            Self::Source => "Source",
-            Self::Length => "Length",
+            Self::Title => mark!("Title"),
+            Self::Artist => mark!("Artist"),
+            Self::Album => mark!("Album"),
+            Self::Year => mark!("Year"),
+            Self::Genre => mark!("Genre"),
+            Self::Added => mark!("Added"),
+            Self::Plays => mark!("Plays"),
+            Self::Heard => mark!("Last heard"),
+            Self::Stars => mark!("Stars"),
+            Self::Source => mark!("Source"),
+            Self::Length => mark!("Length"),
         }
     }
 

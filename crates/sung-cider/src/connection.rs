@@ -7,6 +7,7 @@ use std::time::Duration;
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use sung_language::tr;
 use sung_model::{Link, Problem, Secret};
 use sung_net::{Cancel, Client, Limits, Method, Question};
 
@@ -26,22 +27,22 @@ pub enum Trouble {
     #[error("cancelled")]
     Cancelled,
     /// Nobody answers there.
-    #[error("Cider does not answer. Open it, and turn on its API under Settings, Connectivity")]
+    #[error("{}", tr!("Cider does not answer. Open it, and turn on its API under Settings, Connectivity"))]
     Absent,
     /// It wants another token.
-    #[error("Cider does not accept the token")]
+    #[error("{}", tr!("Cider does not accept the token"))]
     Refused,
     /// Cider works and Apple Music does not.
-    #[error("Apple Music does not answer through Cider. Is it signed in there?")]
+    #[error("{}", tr!("Apple Music does not answer through Cider. Is it signed in there?"))]
     Silent,
     /// It is something else that answers.
-    #[error("this address does not answer as Cider does")]
+    #[error("{}", tr!("this address does not answer as Cider does"))]
     Stranger,
     /// Cider has no such song or page.
-    #[error("Apple Music does not have it any more")]
+    #[error("{}", tr!("Apple Music does not have it any more"))]
     Gone,
     /// It was asked to play a song and did not.
-    #[error("Cider did not start the song. Is Apple Music signed in there?")]
+    #[error("{}", tr!("Cider did not start the song. Is Apple Music signed in there?"))]
     NotStarted,
 }
 

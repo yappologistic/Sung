@@ -56,16 +56,15 @@ impl<'a> Field<'a> {
         self
     }
 
-    /// How many of what `noun` names there are with the words in it. Who sees the list sees it
-    /// change; a screen reader is told this (WCAG 4.1.3, "Status Messages"), and nothing while
-    /// the field is empty.
+    /// How many there are with the words in it: `none`, or `some` if the `count` is not zero. Who
+    /// sees the list sees it change; a screen reader is told this (WCAG 4.1.3, "Status Messages"),
+    /// and nothing while the field is empty.
     #[must_use]
-    pub fn found(mut self, count: usize, noun: &str) -> Self {
+    pub fn found(mut self, count: usize, none: &str, some: String) -> Self {
         self.found = Some(match count {
             _ if self.edit.text.trim().is_empty() => String::new(),
-            0 => format!("No {noun}s"),
-            1 => format!("1 {noun}"),
-            _ => format!("{count} {noun}s"),
+            0 => none.to_owned(),
+            _ => some,
         });
         self
     }

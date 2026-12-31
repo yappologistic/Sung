@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
+use sung_language::{mark, tr};
 use zbus::{
     Address, Connection, MessageStream, OwnedFd, OwnedObjectPath, OwnedVariant, Variant, block_on,
     connection,
@@ -68,7 +69,8 @@ impl Awake {
     }
 }
 
-const REASON: &str = "Music is playing";
+/// In English. It is shown in the language of the person.
+const REASON: &str = mark!("Music is playing");
 
 async fn lock(who: Identity, address: Option<&str>) -> zbus::Result<OwnedFd> {
     let bus = system(address).method_timeout(ANSWER).build().await?;
@@ -78,7 +80,7 @@ async fn lock(who: Identity, address: Option<&str>) -> zbus::Result<OwnedFd> {
             "/org/freedesktop/login1",
             Some("org.freedesktop.login1.Manager"),
             "Inhibit",
-            &("idle", who.name, REASON, "block"),
+            &("idle", who.name, tr(REASON), "block"),
         )
         .await?;
     answer.body().deserialize()
@@ -142,7 +144,7 @@ async fn hold(bus: &Connection, wishes: &Receiver<bool>) {
                 .call_method(Some(PORTAL), &request, interface, "Close", &())
                 .await;
         } else if is_wanted && held.is_none() {
-            let options = HashMap::from([("reason", Variant::from(REASON))]);
+            let options = HashMap::from([("reason", Variant::from(tr(REASON)))]);
             let asked = bus
                 .call_method(
                     Some(PORTAL),

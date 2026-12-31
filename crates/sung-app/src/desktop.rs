@@ -4,6 +4,7 @@ use std::io::Write as _;
 use std::time::Duration;
 
 use sung_desktop::{Board, Chat, Identity, Order, Presence};
+use sung_language::tr;
 use sung_model::{Bands, Command, Frame, Showing, Snapshot};
 use sung_state::{Place, Sight};
 use sung_ui::Fetch;
@@ -53,7 +54,7 @@ pub fn did_not_start(why: &str) {
     sung_desktop::tell(
         IDENTITY,
         None,
-        &format!("{} did not start", crate::TITLE),
+        &tr!("{name} did not start", name = crate::TITLE),
         why,
     );
 }

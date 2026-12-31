@@ -2,6 +2,7 @@
 
 use rune::{El, Tx, col, row};
 use sung_assets::{CLOSE, FOLDER};
+use sung_language::{tr, trn};
 use sung_model::{Command, Files, MusicFolder, Setting};
 use sung_theme::{Theme, metrics, space, state, type_scale};
 use sung_ui::{Button, IconButton, Look, dialog, line, paragraph, scrolls, switch};
@@ -17,10 +18,14 @@ pub(crate) fn state_of(files: &Files) -> String {
         return words;
     }
     match (files.folders.len(), files.songs) {
-        (0, 0) => "Plays the music on this computer".to_owned(),
+        (0, 0) => tr!("Plays the music on this computer").to_owned(),
         (0, songs) => words::songs(songs),
-        (1, songs) => format!("1 folder, {}", words::songs(songs)),
-        (folders, songs) => format!("{folders} folders, {}", words::songs(songs)),
+        (folders, songs) => trn!(
+            folders,
+            "1 folder, {songs}",
+            "{count} folders, {songs}",
+            songs = words::songs(songs)
+        ),
     }
 }
 
@@ -32,7 +37,11 @@ pub(crate) fn dialog_of(app: &App) -> El {
     let rows = rows.map(|(i, folder)| line_of(t, i, folder));
     let most = (app.layout.get().height - metrics::DIALOG_REST).max(metrics::DIALOG_REST);
     let list = if files.folders.is_empty() {
-        paragraph("None yet", type_scale::BODY_MEDIUM, t.on_surface_variant)
+        paragraph(
+            tr!("None yet"),
+            type_scale::BODY_MEDIUM,
+            t.on_surface_variant,
+        )
     } else {
         let list = col()
             // To the edges of the dialog, so that nothing is cut off beside them.
@@ -43,7 +52,7 @@ pub(crate) fn dialog_of(app: &App) -> El {
                 col()
                     .w_full()
                     .role("list")
-                    .label("Music folders")
+                    .label(tr!("Music folders"))
                     .focus_group()
                     .children(rows),
             );
@@ -52,7 +61,7 @@ pub(crate) fn dialog_of(app: &App) -> El {
     let watch = app.now.settings.watch_folders;
     let watch = crate::tuning::in_dialog(
         app,
-        switch(t, "watch folders", "Notice changes", None, watch)
+        switch(t, "watch folders", tr!("Notice changes"), None, watch)
             .on_press(move |app: &mut App| app.send(Command::Set(Setting::WatchFolders(!watch)))),
     );
     let body = col()
@@ -62,7 +71,7 @@ pub(crate) fn dialog_of(app: &App) -> El {
         .child(list)
         .child(watch);
     let room = files.folders.len() < Files::FOLDERS;
-    let add = Button::new(t, "add folder", "Add folder", Look::Text)
+    let add = Button::new(t, "add folder", tr!("Add folder"), Look::Text)
         .enabled(room)
         .build();
     let add = if room {
@@ -70,11 +79,11 @@ pub(crate) fn dialog_of(app: &App) -> El {
     } else {
         add
     };
-    let done = Button::new(t, "done", "Done", Look::Text)
+    let done = Button::new(t, "done", tr!("Done"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", "Music folders", body, vec![add, done])
+    dialog(t, "dialog", tr!("Music folders"), body, vec![add, done])
         .modal(true, |app: &mut App| app.overlay = None)
 }
 
@@ -87,14 +96,14 @@ fn line_of(t: &Theme, i: usize, folder: &MusicFolder) -> El {
         let within = folder.path.parent().unwrap_or(&folder.path);
         format!("{}, {}", words::songs(folder.songs), within.display())
     } else {
-        "The folder is missing".to_owned()
+        tr!("The folder is missing").to_owned()
     };
     let asked = Asking::folder(folder, &name);
     let away = IconButton::new(
         t,
         format!("folder {i}/remove"),
         &CLOSE,
-        format!("Remove {name}"),
+        tr!("Remove {name}", name),
     )
     .ink(t.on_surface_variant)
     .quiet()

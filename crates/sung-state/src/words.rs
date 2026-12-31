@@ -11,6 +11,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 use sung_catalog::{Catalog, Ticket};
+use sung_language::tr;
 use sung_lyrics::Lrclib;
 use sung_model::{Loadable, LyricLine, Lyrics, LyricsSource, Problem, Source, Track, TrackId};
 use sung_net::{Cancel, CancelOnDrop};
@@ -169,10 +170,10 @@ impl Words {
         let started = self.jobs.start(move || {
             let text = match read(&file) {
                 Ok(text) if sung_lyrics::parse(&text, None).is_empty() => {
-                    Err("There are no lyrics in that file".to_owned())
+                    Err(tr!("There are no lyrics in that file").to_owned())
                 }
                 Ok(text) => Ok(text),
-                Err(error) => Err(format!("The lyrics could not be read: {error}")),
+                Err(error) => Err(tr!("The lyrics could not be read: {error}", error)),
             };
             let chosen = Box::new(Chosen { track, text });
             let _ = inbox.send(Message::OwnWords(chosen));
@@ -419,7 +420,7 @@ impl Words {
 /// Reads a text that is small enough to be words.
 fn read(file: &Path) -> std::io::Result<String> {
     let bytes = reading::read(file, LARGEST)?;
-    let bytes = bytes.ok_or_else(|| std::io::Error::other("it is larger than 256 KB"))?;
+    let bytes = bytes.ok_or_else(|| std::io::Error::other(tr!("it is larger than 256 KB")))?;
     Ok(text(bytes))
 }
 

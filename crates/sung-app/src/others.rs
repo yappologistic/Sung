@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::{El, Tx, col, icon, text};
 use sung_assets::CHECK;
+use sung_language::tr;
 use sung_model::{Command, Fact, LyricLine, OtherWords, Question, Track};
 use sung_theme::{metrics, shape, space, type_scale};
 use sung_ui::{Button, Look, Row, dialog, line, scrolls, weighed};
@@ -20,15 +21,15 @@ const IN_SIGHT: f32 = 3.0;
 pub(crate) fn dialog_of(app: &App, track: &Arc<Track>, shown: usize) -> El {
     let t = &app.theme();
     let question = Question::Words(track.id.clone());
-    let mut buttons = vec![tending::close(app, "cancel", "Cancel")];
+    let mut buttons = vec![tending::close(app, "cancel", tr!("Cancel"))];
     let body = match app.fact(&question) {
         Some(Fact::Words(all)) if all.is_empty() => {
-            tending::said(app, "lrclib.net has no other lyrics for this song.")
+            tending::said(app, tr!("lrclib.net has no other lyrics for this song."))
         }
         Some(Fact::Words(all)) => {
             if let Some(chosen) = all.get(shown) {
                 let (track, text) = (Arc::clone(track), Arc::clone(&chosen.text));
-                let take = Button::new(t, "others take", "Use these", Look::Filled).build();
+                let take = Button::new(t, "others take", tr!("Use these"), Look::Filled).build();
                 buttons.push(take.on_press(move |app: &mut App| {
                     app.overlay = None;
                     app.send(Command::TakeLyrics(Arc::clone(&track), Arc::clone(&text)));
@@ -38,7 +39,7 @@ pub(crate) fn dialog_of(app: &App, track: &Arc<Track>, shown: usize) -> El {
         }
         _ => tending::unknown(app, &question),
     };
-    dialog(t, "dialog", "Other lyrics", body, buttons)
+    dialog(t, "dialog", tr!("Other lyrics"), body, buttons)
         .modal(true, |app: &mut App| app.overlay = None)
 }
 
@@ -80,7 +81,7 @@ fn compared(app: &App, track: &Arc<Track>, all: &[OtherWords], shown: usize) -> 
                 col()
                     .w_full()
                     .role("radiogroup")
-                    .label("Lyrics there are")
+                    .label(tr!("Lyrics there are"))
                     .focus_group()
                     .children(rows),
             ),
@@ -101,7 +102,7 @@ fn compared(app: &App, track: &Arc<Track>, all: &[OtherWords], shown: usize) -> 
                     .py(space::M)
                     .gap(space::XS)
                     .role("list")
-                    .label("These lyrics")
+                    .label(tr!("These lyrics"))
                     .children(sung.map(|words| said(t, words))),
             ),
     );
@@ -136,11 +137,11 @@ fn said(t: &sung_theme::Theme, words: &LyricLine) -> El {
 /// What tells it from the others: who sings it on what, how long that is, and what times it has.
 fn about(other: &OtherWords) -> String {
     let times = if other.lines.iter().any(|line| !line.beats.is_empty()) {
-        "word by word"
+        tr!("word by word")
     } else if other.lines.iter().any(|line| line.start.is_some()) {
-        "with times"
+        tr!("with times")
     } else {
-        "without times"
+        tr!("without times")
     };
     let length = words::time(other.length);
     let parts = [&length, times, &*other.artist, &*other.album];

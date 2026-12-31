@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use sung_audio::{Feed, Input};
 use sung_catalog::{Catalog, Finding, Sound, Want};
+use sung_language::tr;
 use sung_model::{Problem, Quality, ServerQuality, Source, Track, TrackId};
 use sung_net::{Cancel, CancelOnDrop, Client, Download};
 use sung_process::{Stop, StopOnDrop};
@@ -205,7 +206,9 @@ impl Songs {
             Source::Local if Path::new(&*track.remote).is_file() => {
                 return Ok(Fetch::Here(Path::new(&*track.remote).to_owned()));
             }
-            Source::Local => return Err(Problem::Other("the file is not there any more".into())),
+            Source::Local => {
+                return Err(Problem::Other(tr!("the file is not there any more").into()));
+            }
             Source::AppleMusic => return Ok(Fetch::Afar),
             Source::Subsonic | Source::Jellyfin | Source::YouTube => {}
         }

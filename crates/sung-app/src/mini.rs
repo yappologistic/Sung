@@ -15,6 +15,7 @@ use rune::{
 };
 use rusty_glass::{GlassCompositor, Stage};
 use sung_assets::EXPAND;
+use sung_language::tr;
 use sung_model::{Loadable, MiniShape, Shortcut, Status, Track};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 use sung_ui::{line, message};
@@ -313,7 +314,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
         .size(size.0, size.1)
         .fill(t.surface)
         .role("region")
-        .label("Mini player")
+        .label(tr!("Mini player"))
         // It has no title bar to be moved by.
         .window_drag_only()
         .on_hover_change(|app: &mut App, over: bool, tx: &mut Tx| {
@@ -326,7 +327,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
     let Some(track) = app.now.player.track.as_ref() else {
         return ground
             .center()
-            .child(message(t, "Nothing is playing", None, None));
+            .child(message(t, tr!("Nothing is playing"), None, None));
     };
     let content = match app.mini.shape {
         MiniShape::Card => card(app, t, track),
@@ -408,7 +409,7 @@ fn card(app: &App, t: &Theme, track: &Track) -> El {
                 .justify_between()
                 .px(space::S)
                 .role("toolbar")
-                .label("Player")
+                .label(tr!("Player"))
                 .child(buttons.like(track))
                 .child(buttons.previous())
                 .child(buttons.play())
@@ -420,7 +421,7 @@ fn card(app: &App, t: &Theme, track: &Track) -> El {
         .piece("mini large", glass)
         .size(metrics::TARGET, metrics::TARGET)
         .pill()
-        .label("Show the whole window")
+        .label(tr!("Show the whole window"))
         .on_press(App::leave_mini)
         .inked(icon(EXPAND.at(metrics::GLYPH), metrics::GLYPH).color(on_glass.on_surface))
         .el();

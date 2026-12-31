@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::{El, HasPopup, row};
 use sung_assets::{CHECK, CLOSE, NOT_FOR_ME, PERSON, STAR, STAR_FULL};
+use sung_language::{mark, tr, trn};
 use sung_model::{
     ArtistRef, Collection, CollectionKind, Command, DeskChoice, Edit, Link, Setting, Track,
     Unwanted,
@@ -20,9 +21,9 @@ use crate::sources;
 use crate::tuning;
 use crate::words;
 
-const STARS: &str = "Give songs stars";
-const EXPLICIT: &str = "Mark explicit songs";
-const UNWANTED: &str = "Not for me";
+const STARS: &str = mark!("Give songs stars");
+const EXPLICIT: &str = mark!("Mark explicit songs");
+const UNWANTED: &str = mark!("Not for me");
 
 /// The names of the settings here, for quick actions.
 pub(crate) const TITLES: [&str; 3] = [STARS, EXPLICIT, UNWANTED];
@@ -30,12 +31,17 @@ pub(crate) const TITLES: [&str; 3] = [STARS, EXPLICIT, UNWANTED];
 /// The settings for it.
 pub(crate) fn settings(app: &App) -> [Entry; 3] {
     let left_out = app.now.library.unwanted.list().len();
-    let detail = match left_out {
-        0 => "Songs and artists you leave out never play by themselves".to_owned(),
-        1 => "1 song or artist is left out".to_owned(),
-        count => format!("{} songs and artists are left out", words::grouped(count)),
+    let detail = if left_out == 0 {
+        tr!("Songs and artists you leave out never play by themselves").to_owned()
+    } else {
+        trn!(
+            left_out,
+            "1 song or artist is left out",
+            "{count} songs and artists are left out",
+            count = words::grouped(left_out)
+        )
     };
-    let show = Button::new(&app.theme(), "show unwanted", "Show", Look::Tonal)
+    let show = Button::new(&app.theme(), "show unwanted", tr!("Show"), Look::Tonal)
         .enabled(left_out > 0)
         .build()
         .has_popup(HasPopup::Dialog);
@@ -48,14 +54,14 @@ pub(crate) fn settings(app: &App) -> [Entry; 3] {
         toggle(
             app,
             STARS,
-            Some("From 1 to 5, beside the heart and for smart playlists"),
+            Some(tr!("From 1 to 5, beside the heart and for smart playlists")),
             app.now.settings.desk.stars,
             |on| Setting::Desk(DeskChoice::Stars(on)),
         ),
         toggle(
             app,
             EXPLICIT,
-            Some("With an E beside their name, where the source says so"),
+            Some(tr!("With an E beside their name, where the source says so")),
             app.now.settings.desk.mark_explicit,
             |on| Setting::Desk(DeskChoice::MarkExplicit(on)),
         ),
@@ -67,9 +73,9 @@ pub(crate) fn settings(app: &App) -> [Entry; 3] {
 fn line(app: &App, what: Unwanted) -> (Item, Act) {
     let out = app.now.library.unwanted.holds(&what);
     let item = if out {
-        Item::new("menu unwanted", &CHECK, "Let it play by itself again")
+        Item::new("menu unwanted", &CHECK, tr!("Let it play by itself again"))
     } else {
-        Item::new("menu unwanted", &NOT_FOR_ME, UNWANTED)
+        Item::new("menu unwanted", &NOT_FOR_ME, tr(UNWANTED))
     };
     (item, Act::Send(Command::Edit(Edit::Avoid(what, !out))))
 }
@@ -85,7 +91,7 @@ pub(crate) fn song_lines(app: &App, track: &Arc<Track>, on: bool) -> Vec<(Item, 
     let layout = app.layout.get();
     let has_room = !on || app.full.is_some() || layout.compact() || layout.height >= ROOM;
     let rate = app.takes_stars(track).then(|| {
-        let mut item = Item::new("menu rate", &STAR, "Rate").leads();
+        let mut item = Item::new("menu rate", &STAR, tr!("Rate")).leads();
         if let Some(stars) = app.now.library.stars.get(&track.id) {
             item = item.now(words::stars(*stars));
         }
@@ -102,7 +108,7 @@ pub(crate) fn actions(app: &App) -> Vec<(Item, Act)> {
     };
     let stars = app.takes_stars(track).then(|| sources::stars(app, track));
     let stars = stars.into_iter().flatten().map(|(item, act)| {
-        let words = format!("Rate the song: {}", item.label);
+        let words = tr!("Rate the song: {stars}", stars = item.label);
         (Item::new(format!("act {}", item.key), &STAR, words), act)
     });
     let (mut unwanted, act) = line(app, Unwanted::Song(Arc::clone(track)));
@@ -132,7 +138,7 @@ pub(crate) fn star(app: &App, button: IconButton<'_>, key: &str, track: &Arc<Tra
     let (at, track) = (key.to_owned(), Arc::clone(track));
     button
         .build()
-        .a11y_value(stars.map_or_else(|| "No rating".to_owned(), words::stars))
+        .a11y_value(stars.map_or_else(|| tr!("No rating").to_owned(), words::stars))
         .has_popup(HasPopup::Menu)
         .expanded(open)
         .on_press(move |app: &mut App| {
@@ -179,7 +185,7 @@ pub(crate) fn dialog_of(app: &App) -> El {
     let most = (app.layout.get().height - metrics::DIALOG_REST).max(metrics::DIALOG_REST);
     let body = if list.is_empty() {
         paragraph(
-            "Nothing is left out any more",
+            tr!("Nothing is left out any more"),
             type_scale::BODY_MEDIUM,
             t.on_surface_variant,
         )
@@ -188,7 +194,7 @@ pub(crate) fn dialog_of(app: &App) -> El {
         let ids = list.iter().map(Unwanted::key);
         let list = rows(
             "unwanted",
-            UNWANTED,
+            tr(UNWANTED),
             Rows {
                 count: list.len(),
                 height: metrics::ROW,
@@ -214,11 +220,12 @@ pub(crate) fn dialog_of(app: &App) -> El {
                 .child(list),
         )
     };
-    let done = Button::new(t, "done", "Done", Look::Text)
+    let done = Button::new(t, "done", tr!("Done"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", UNWANTED, body, vec![done]).modal(true, |app: &mut App| app.overlay = None)
+    dialog(t, "dialog", tr(UNWANTED), body, vec![done])
+        .modal(true, |app: &mut App| app.overlay = None)
 }
 
 fn key_of(one: Option<&Unwanted>) -> String {
@@ -235,11 +242,11 @@ fn line_of(app: &App, one: &Unwanted) -> El {
             let glyph = rune::icon(PERSON.at(metrics::GLYPH), metrics::GLYPH);
             let picture = row().size(size, size).center();
             let picture = picture.child(glyph.color(t.on_surface_variant));
-            (picture, "Artist".to_owned())
+            (picture, tr!("Artist").to_owned())
         }
     };
     let name = one.name();
-    let label = format!("Let {name} play by itself again");
+    let label = tr!("Let {name} play by itself again", name);
     let back = Command::Edit(Edit::Avoid(one.clone(), false));
     let back = IconButton::new(t, format!("{}/back", key_of(Some(one))), &CLOSE, label)
         .ink(t.on_surface_variant)

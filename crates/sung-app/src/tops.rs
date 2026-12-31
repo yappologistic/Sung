@@ -14,7 +14,10 @@
 use rune::{Anim, El, HasPopup, TextStyle, Tx, el, icon, row, text};
 use rusty_glass::{Edge, Glass, Selection, scroll_edge};
 use sung_assets::{BACK, CLOSE, MORE, PLUS, SEARCH, SETTINGS, SHUFFLE, TRASH};
-use sung_model::{CollectionId, CollectionKind, Loadable, PageBody, PageRequest, Source, View};
+use sung_language::{mark, tr, trn};
+use sung_model::{
+    CollectionId, CollectionKind, Loadable, PageBody, PageRequest, SearchFilter, Source, View,
+};
 use sung_theme::{Theme, metrics, motion, space, state, type_scale};
 use sung_ui::{Field, IconButton, heading, weighed};
 
@@ -26,6 +29,7 @@ use crate::nav::{Destination, Page};
 use crate::player;
 use crate::search::put;
 use crate::sources;
+use crate::words;
 
 /// The height of the controls, the least a target may have.
 const HIGH: f32 = metrics::TARGET;
@@ -89,11 +93,11 @@ pub(crate) struct Last {
 
 /// The kinds of thing in the library.
 const TABS: [(Tab, &str); 5] = [
-    (Tab::Playlists, "Playlists"),
-    (Tab::Songs, "Songs"),
-    (Tab::Albums, "Albums"),
-    (Tab::Artists, "Artists"),
-    (Tab::Genres, "Genres"),
+    (Tab::Playlists, mark!("Playlists")),
+    (Tab::Songs, mark!("Songs")),
+    (Tab::Albums, mark!("Albums")),
+    (Tab::Artists, mark!("Artists")),
+    (Tab::Genres, mark!("Genres")),
 ];
 
 /// Those that are offered: genres only where there are files that say theirs.
@@ -127,9 +131,9 @@ pub(crate) fn head(app: &App) -> Head {
                 Vec::new()
             },
             ..named(if app.now.library.recent.is_empty() {
-                "Home"
+                tr!("Home")
             } else {
-                "Jump back in"
+                tr!("Jump back in")
             })
         },
         Page::Root(Destination::Search) => named(""),
@@ -138,25 +142,29 @@ pub(crate) fn head(app: &App) -> Head {
             None => Head {
                 actions: library_actions(),
                 // In one row with the choice there is no room for it, and the navigation says it.
-                ..named(if choice_in_line(app) { "" } else { "Library" })
+                ..named(if choice_in_line(app) {
+                    ""
+                } else {
+                    tr!("Library")
+                })
             },
         },
-        Page::Root(Destination::Discover) => named("Discover"),
-        Page::Shelf { title, .. } | Page::Explore { title, .. } => named(title),
+        Page::Root(Destination::Discover) => named(tr!("Discover")),
+        Page::Shelf { title, .. } | Page::Explore { title, .. } => named(words::shelf(title)),
         Page::Collection(id) => group(app, id, true),
-        Page::Following => named(crate::following::NAME),
+        Page::Following => named(tr(crate::following::NAME)),
         Page::Statistics => Head {
             actions: vec![Action::ClearStatistics],
-            ..named("Statistics")
+            ..named(tr!("Statistics"))
         },
         Page::Sessions => Head {
             actions: vec![Action::SaveQueue],
-            ..named("Saved queues")
+            ..named(tr!("Saved queues"))
         },
-        Page::Sound => named("Sound"),
+        Page::Sound => named(tr!("Sound")),
         Page::Settings => Head {
             actions: vec![Action::Seek],
-            ..named("Settings")
+            ..named(tr!("Settings"))
         },
         Page::Source { source, view } => Head {
             actions: vec![Action::Find(*source), Action::Source(*source)],
@@ -169,10 +177,10 @@ pub(crate) fn head(app: &App) -> Head {
 fn group(app: &App, id: &CollectionId, back: bool) -> Head {
     let known = || {
         let known = app.nav.visit()?.known.as_ref()?;
-        (known.id == *id).then(|| known.title.to_string())
+        (known.id == *id).then(|| words::title(known).to_owned())
     };
     let name = if id.kind == CollectionKind::Liked {
-        "Liked songs".to_owned()
+        tr!("Liked songs").to_owned()
     } else {
         match app.now.page(&PageRequest::Collection(id.clone())) {
             Some(Loadable::Ready(PageBody::Album(album))) => album.summary.title.to_string(),
@@ -313,7 +321,7 @@ pub(crate) fn lead(app: &App) -> El {
 /// The same of the pane with the library's playlists.
 pub(crate) fn list_lead(app: &App) -> El {
     let buttons = across(library_actions().len()) + space::S;
-    let name = name(&app.theme(), "Library", space::L, space::L + buttons);
+    let name = name(&app.theme(), tr!("Library"), space::L, space::L + buttons);
     el().w_full().h(metrics::CHOICE_TOP).child(name)
 }
 
@@ -410,7 +418,7 @@ pub(crate) fn over(app: &App) -> El {
         .pill()
         .shown(head.back)
         .quick()
-        .label("Back")
+        .label(tr!("Back"))
         .on_press(|app: &mut App, tx: &mut Tx| app.back(tx))
         .inked(icon(BACK.at(metrics::GLYPH), metrics::GLYPH))
         .el();
@@ -493,7 +501,7 @@ pub(crate) fn over(app: &App) -> El {
         // Over the pages, which come after it for the keyboard.
         .paint_order(1)
         .role("toolbar")
-        .label("Page")
+        .label(tr!("Page"))
         .child(put(back, x + margin, top))
         .child(put(title, x + margin + beside, top))
         .child(put(tabs, tabs_at[0], tabs_at[1]))
@@ -548,16 +556,16 @@ fn button(app: &App, t: &Theme, of: &str, action: &Action) -> El {
         (Action::Library | Action::More(_), _) => format!("{of} more"),
     };
     match action {
-        Action::Settings => IconButton::new(t, key, &SETTINGS, "Settings")
+        Action::Settings => IconButton::new(t, key, &SETTINGS, tr!("Settings"))
             .build()
             .on_press(|app: &mut App, tx: &mut Tx| app.open(Page::Settings, tx)),
-        Action::Seek => IconButton::new(t, key, &SEARCH, "Find a setting")
+        Action::Seek => IconButton::new(t, key, &SEARCH, tr!("Find a setting"))
             .on(app.seeking.is_some())
             .build()
             .on_press(App::toggle_seeking),
         Action::ShuffleLiked => {
             let some = !app.now.library.liked.is_empty();
-            let shuffle = IconButton::new(t, key, &SHUFFLE, "Shuffle liked songs")
+            let shuffle = IconButton::new(t, key, &SHUFFLE, tr!("Shuffle liked songs"))
                 .enabled(some)
                 .build();
             if !some {
@@ -565,7 +573,7 @@ fn button(app: &App, t: &Theme, of: &str, action: &Action) -> El {
             }
             shuffle.on_press(|app: &mut App, tx: &mut Tx| app.play_group(&liked(), true, tx))
         }
-        Action::NewPlaylist => IconButton::new(t, key, &PLUS, "New playlist")
+        Action::NewPlaylist => IconButton::new(t, key, &PLUS, tr!("New playlist"))
             .build()
             .on_press(|app: &mut App| app.ask_name(Naming::New(Vec::new()))),
         Action::Library => {
@@ -575,7 +583,7 @@ fn button(app: &App, t: &Theme, of: &str, action: &Action) -> El {
         }
         Action::SaveQueue => {
             let can = crate::sessions::can_save(app);
-            let save = IconButton::new(t, key, &PLUS, "Save this queue")
+            let save = IconButton::new(t, key, &PLUS, tr!("Save this queue"))
                 .enabled(can)
                 .build();
             if can {
@@ -586,7 +594,7 @@ fn button(app: &App, t: &Theme, of: &str, action: &Action) -> El {
         }
         Action::ClearStatistics => {
             let some = crate::statistics::any(app);
-            let clear = IconButton::new(t, key, &TRASH, "Clear statistics")
+            let clear = IconButton::new(t, key, &TRASH, tr!("Clear statistics"))
                 .enabled(some)
                 .build()
                 .has_popup(HasPopup::Dialog);
@@ -598,7 +606,7 @@ fn button(app: &App, t: &Theme, of: &str, action: &Action) -> El {
         }
         Action::Find(source) => {
             let source = *source;
-            let name = format!("Search {}", app.source_name(source));
+            let name = tr!("Search {source}", source = app.source_name(source));
             IconButton::new(t, key, &SEARCH, name)
                 .build()
                 .on_press(move |app: &mut App, tx: &mut Tx| app.search_in(source, tx))
@@ -622,7 +630,7 @@ fn button(app: &App, t: &Theme, of: &str, action: &Action) -> El {
 
 /// The button of a menu, which opens under it.
 fn more(t: &Theme, key: String, open: bool, menu: impl Fn(At) -> Overlay + 'static) -> El {
-    IconButton::new(t, key.clone(), &MORE, "More")
+    IconButton::new(t, key.clone(), &MORE, tr!("More"))
         .build()
         .has_popup(HasPopup::Menu)
         .expanded(open)
@@ -643,14 +651,23 @@ fn library_choice(
     };
     let in_line = layout.list.is_none() && choice_in_line(app);
     let tabs = tabs(app);
-    let cell = if in_line {
+    let room = span.width - 2.0 * margin;
+    let each = if in_line {
         metrics::CHOICE
     } else {
-        cell(span.width - 2.0 * margin, tabs.len())
+        cell(room, tabs.len())
     };
-    let choices: Vec<_> = tabs.iter().map(|(_, name)| (*name, cell)).collect();
+    let names: Vec<_> = tabs.iter().map(|(_, name)| tr(name)).collect();
+    let choices = cells(room, each, &names);
     let chosen = tabs.iter().position(|(tab, _)| *tab == app.tab);
-    let marks = marks(app, &glass, "library tabs", "Library", &choices, chosen);
+    let marks = marks(
+        app,
+        &glass,
+        "library tabs",
+        tr!("Library"),
+        &choices,
+        chosen,
+    );
     let marks = marks.on_choose(move |app: &mut App, i, tx: &mut Tx| {
         if let Some((tab, _)) = tabs.get(i) {
             app.tab = *tab;
@@ -683,11 +700,19 @@ fn source_choice(
 ) -> El {
     let views = sources::views(source);
     let shown = source_shown(app.nav.page());
-    let each = cell(width - 2.0 * app.layout.get().class.margin(), views.len());
-    let choices: Vec<(&str, f32)> = views.iter().map(|(_, name)| (*name, each)).collect();
+    let room = width - 2.0 * app.layout.get().class.margin();
+    let names: Vec<_> = views.iter().map(|(_, name)| tr(name)).collect();
+    let choices = cells(room, cell(room, views.len()), &names);
     let chosen = shown.and_then(|(_, view)| views.iter().position(|(kind, _)| *kind == view));
     let key = format!("source kinds {}", views.len());
-    let marks = marks(app, &glass, &key, "Show", &choices, chosen);
+    let marks = marks(
+        app,
+        &glass,
+        &key,
+        tr!("Show"; "kinds of things"),
+        &choices,
+        chosen,
+    );
     let marks = marks.on_choose(move |app: &mut App, i, _: &mut Tx| {
         if let Some((view, _)) = views.get(i) {
             app.choose_view(*view);
@@ -709,7 +734,7 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
     let t = player::on_glass(app, &glass);
     let room = width - 2.0 * app.layout.get().class.margin();
     let clear = (!app.search.edit.text.is_empty()).then(|| {
-        IconButton::new(&t, "clear search", &CLOSE, "Clear")
+        IconButton::new(&t, "clear search", &CLOSE, tr!("Clear"))
             .build()
             .on_press(|app: &mut App, tx: &mut Tx| {
                 put(&mut app.search.edit, "", false);
@@ -717,12 +742,18 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
                 tx.focus("search", false);
             })
     });
-    let mut field = Field::new(&t, "search", &app.search.edit, "Songs, albums, artists")
-        .bare()
-        .glyph(&SEARCH)
-        .trailing(clear);
+    let mut field = Field::new(
+        &t,
+        "search",
+        &app.search.edit,
+        tr!("Songs, albums, artists"),
+    )
+    .bare()
+    .glyph(&SEARCH)
+    .trailing(clear);
     if let Some(count) = app.search.count(&app.now) {
-        field = field.found(count, "result");
+        let some = trn!(count, "1 result", "{count} results");
+        field = field.found(count, tr!("No results"), some);
     }
     let field = field.build(|input| {
         input
@@ -741,20 +772,24 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
         .quick()
         .child(field)
         .el();
-    let filters = app.search.filters_in(room - 2.0 * space::XS);
-    let each = cell(room, filters.len());
-    let choices: Vec<_> = if each < NARROW {
-        // The longest but one has a short name that says as much beside the others.
-        let short = |name| if name == "Playlists" { "Lists" } else { name };
-        let names = filters.iter().map(|(_, name)| short(*name));
-        shared(room, &names.collect::<Vec<_>>())
-    } else {
-        filters.iter().map(|(_, name)| (*name, each)).collect()
-    };
+    let mut filters = app.search.filters_in(room - 2.0 * space::XS);
+    let mut choices = filter_cells(room, &filters);
+    // The words of another language may be longer than there is room for.
+    if marks_width(&choices) > room {
+        app.search.leave_one_out(&mut filters);
+        choices = filter_cells(room, &filters);
+    }
     let chosen = filters
         .iter()
         .position(|(filter, _)| *filter == app.search.filter);
-    let marks = marks(app, &glass, "search kinds", "Show", &choices, chosen);
+    let marks = marks(
+        app,
+        &glass,
+        "search kinds",
+        tr!("Show"; "kinds of things"),
+        &choices,
+        chosen,
+    );
     let marks = marks.on_choose(move |app: &mut App, i, _: &mut Tx| {
         if let Some((filter, _)) = filters.get(i) {
             app.search.filter = *filter;
@@ -774,9 +809,57 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
 
 // ---- A choice on glass ---------------------------------------------------------------------
 
-/// Under this the longest word, "Podcasts", does not fit in the larger style: it is 63.1 wide, and
-/// 66.2 as bold text.
+/// The cells for the kinds to search for.
+fn filter_cells(room: f32, filters: &[(SearchFilter, &'static str)]) -> Vec<(&'static str, f32)> {
+    let each = cell(room, filters.len());
+    let names: Vec<_> = filters.iter().map(|(_, name)| tr(name)).collect();
+    if names.iter().all(|name| each >= roomy(name)) {
+        return names.into_iter().map(|name| (name, each)).collect();
+    }
+    // The longest but one has a short name that says as much beside the others.
+    let short = |name| {
+        if name == "Playlists" {
+            tr!("Lists")
+        } else {
+            tr(name)
+        }
+    };
+    let names: Vec<_> = filters.iter().map(|(_, name)| short(*name)).collect();
+    shared(room, &names)
+}
+
+/// Under this the longest word in English, "Podcasts", does not fit in the larger style: it is 63.1
+/// wide, and 66.2 as bold text.
 const NARROW: f32 = 68.0;
+
+/// How long a word is, in letters of the usual width.
+fn letters(name: &str) -> f32 {
+    let wide = |c| match c {
+        'i' | 'l' | 't' => 0.5,
+        'm' => 1.5,
+        _ => 1.0,
+    };
+    name.chars().map(wide).sum()
+}
+
+/// What a word needs in the larger style.
+fn roomy(name: &str) -> f32 {
+    /// The width of a usual letter in it, as bold text.
+    const LETTER: f32 = 9.0;
+    NARROW.max(letters(name) * LETTER)
+}
+
+/// Equal cells for these names, or some that go by the words where the longest would not fit even in
+/// the smallest style. In English they all do.
+fn cells(room: f32, each: f32, names: &[&'static str]) -> Vec<(&'static str, f32)> {
+    /// The width of a usual letter in it.
+    const LETTER: f32 = 6.8;
+    if names.iter().all(|name| letters(name) * LETTER <= each) {
+        names.iter().map(|name| (*name, each)).collect()
+    } else {
+        shared(room, names)
+    }
+}
 
 /// How wide one of `count` cells is where `room` is left for them and their padding.
 #[expect(clippy::cast_precision_loss, reason = "a handful")]
@@ -789,26 +872,23 @@ pub(crate) fn cell(room: f32, count: usize) -> f32 {
 /// Cells for these names where equal ones would be too small for the longest: as wide as the word
 /// with as much beside each as there is room for, and never too small to hit.
 fn shared(room: f32, names: &[&'static str]) -> Vec<(&'static str, f32)> {
-    /// The width of a usual letter in the smaller style.
-    const LETTER: f32 = 8.0;
-    let wide = |name: &str, beside: f32| {
-        let letters = name.chars().map(|c| match c {
-            'i' | 'l' | 't' => 0.5,
-            'm' => 1.5,
-            _ => 1.0,
-        });
-        (letters.sum::<f32>() * LETTER + beside).max(metrics::TARGET)
+    /// The width of a usual letter in the smaller style, and of one with nothing to spare.
+    const LETTER: [f32; 2] = [8.0, 7.3];
+    let with = |letter: f32, beside: u8| {
+        names.iter().map(move |name| {
+            let wide = letters(name) * letter + f32::from(beside);
+            (*name, wide.max(metrics::TARGET))
+        })
     };
-    let with = |beside: u8| {
-        names
-            .iter()
-            .map(move |name| (*name, wide(name, beside.into())))
-    };
-    let fits = |beside: &u8| {
-        let whole: f32 = with(*beside).map(|(_, wide)| wide).sum();
+    let fits = |letter: f32, beside: u8| {
+        let whole: f32 = with(letter, beside).map(|(_, wide)| wide).sum();
         whole <= room - 2.0 * space::XS
     };
-    with((0..=32).rev().find(fits).unwrap_or(0)).collect()
+    let [usual, least] = LETTER;
+    match (0..=32).rev().find(|beside| fits(usual, *beside)) {
+        Some(beside) => with(usual, beside).collect(),
+        None => with(least, 0).collect(),
+    }
 }
 
 /// The width of the piece that holds these cells.
@@ -846,7 +926,7 @@ pub(crate) fn marks(
         } else {
             weighed(style)
         }
-    } else if least < NARROW {
+    } else if cells.iter().any(|(name, wide)| *wide < roomy(name)) {
         weighed(type_scale::LABEL_MEDIUM)
     } else {
         weighed(type_scale::LABEL_LARGE)

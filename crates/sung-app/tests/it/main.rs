@@ -40,6 +40,7 @@ mod inside;
 mod jumping;
 mod keeping;
 mod keyboard;
+mod languages;
 mod layout;
 mod listening;
 mod lyrics;

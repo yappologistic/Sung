@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use sung_language::mark;
 use sung_model::{Collection, CollectionId, Explore, PageRequest, Source, View};
 
 /// The four places the navigation goes to. Each keeps its own way back.
@@ -25,10 +26,10 @@ impl Destination {
     /// Its name.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Home => "Home",
-            Self::Search => "Search",
-            Self::Library => "Library",
-            Self::Discover => "Discover",
+            Self::Home => mark!("Home"),
+            Self::Search => mark!("Search"),
+            Self::Library => mark!("Library"),
+            Self::Discover => mark!("Discover"),
         }
     }
 }

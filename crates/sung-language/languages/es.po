@@ -1,0 +1,5543 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: crates/sung-app/src/about.rs
+msgid "Other versions"
+msgstr "Otras versiones"
+
+#: crates/sung-app/src/about.rs
+#: crates/sung-app/src/search.rs
+msgid "Videos"
+msgstr "Videos"
+
+#: crates/sung-app/src/about.rs
+msgid "About"
+msgstr "Acerca de"
+
+#: crates/sung-app/src/about.rs
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/asking.rs
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/inside.rs
+#: crates/sung-app/src/keeping.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/podcasts.rs
+#: crates/sung-app/src/queue.rs
+#: crates/sung-app/src/rebinding.rs
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/speaking.rs
+#: crates/sung-app/src/tending.rs
+#: crates/sung-app/src/viewer.rs
+msgid "Close"
+msgstr "Cerrar"
+
+#: crates/sung-app/src/about.rs
+msgid "Show play counts"
+msgstr "Mostrar el número de reproducciones"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/asking.rs
+#: crates/sung-app/src/inside.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/sessions.rs
+#: crates/sung-desktop/src/sign.rs
+#: crates/sung-ui/src/play.rs
+msgid "Play"
+msgstr "Reproducir"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-desktop/src/sign.rs
+#: crates/sung-ui/src/play.rs
+msgid "Pause"
+msgstr "Pausar"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/choosing.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Remove from liked"
+msgstr "Quitar de favoritas"
+
+#: crates/sung-app/src/actions.rs
+msgid "Add to liked"
+msgstr "Añadir a favoritas"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-desktop/src/sign.rs
+#: crates/sung-model/src/keys.rs
+msgid "Next song"
+msgstr "Canción siguiente"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-desktop/src/sign.rs
+#: crates/sung-model/src/keys.rs
+msgid "Previous song"
+msgstr "Canción anterior"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/sounds.rs
+#: crates/sung-model/src/keys.rs
+msgid "Now playing"
+msgstr "En reproducción"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/words.rs
+msgid "Liked songs"
+msgstr "Canciones favoritas"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/queue.rs
+#: crates/sung-app/src/view.rs
+#: crates/sung-model/src/keys.rs
+msgid "Queue"
+msgstr "Cola"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/lyrics.rs
+#: crates/sung-app/src/marking.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/sections.rs
+#: crates/sung-app/src/verses.rs
+#: crates/sung-app/src/view.rs
+#: crates/sung-model/src/keys.rs
+msgid "Lyrics"
+msgstr "Letra"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/mini.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+#: crates/sung-model/src/keys.rs
+msgid "Mini player"
+msgstr "Minirreproductor"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/view.rs
+msgid "Settings"
+msgstr "Ajustes"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/keeping.rs
+#: crates/sung-app/src/rebinding.rs
+msgid "Keys"
+msgstr "Teclas"
+
+#: crates/sung-app/src/actions.rs
+msgid "Sleep timer: minutes or a time of day"
+msgstr "Temporizador de apagado: minutos u hora del día"
+
+#: crates/sung-app/src/actions.rs
+msgid "Output: {device}"
+msgstr "Salida: {device}"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/words.rs
+msgid "Playlist"
+msgstr "Lista de reproducción"
+
+#: crates/sung-app/src/actions.rs
+msgid "Action or playlist"
+msgstr "Acción o lista de reproducción"
+
+#: crates/sung-app/src/actions.rs
+msgid "No actions"
+msgstr "Ninguna acción"
+
+#: crates/sung-app/src/actions.rs
+msgid "1 action"
+msgid_plural "{count} actions"
+msgstr[0] "1 acción"
+msgstr[1] "{count} acciones"
+
+#: crates/sung-app/src/actions.rs
+msgid "Nothing has these words"
+msgstr "No hay nada con esas palabras"
+
+#: crates/sung-app/src/actions.rs
+msgid "Actions"
+msgstr "Acciones"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-app/src/asking.rs
+#: crates/sung-app/src/connect.rs
+#: crates/sung-app/src/covering.rs
+#: crates/sung-app/src/earlier.rs
+#: crates/sung-app/src/filing.rs
+#: crates/sung-app/src/keeping.rs
+#: crates/sung-app/src/others.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/proxy.rs
+#: crates/sung-app/src/resting.rs
+#: crates/sung-app/src/rules.rs
+#: crates/sung-app/src/tending.rs
+#: crates/sung-app/src/verses.rs
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: crates/sung-app/src/actions.rs
+#: crates/sung-model/src/keys.rs
+msgid "Quick actions"
+msgstr "Acciones rápidas"
+
+#: crates/sung-app/src/animated.rs
+msgid "None"
+msgstr "Ninguna"
+
+#: crates/sung-app/src/animated.rs
+#: crates/sung-app/src/needs.rs
+msgid "Looking"
+msgstr "Buscando"
+
+#: crates/sung-app/src/animated.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/sounds.rs
+msgid "On"
+msgstr "Sí"
+
+#: crates/sung-app/src/animated.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/sliders.rs
+#: crates/sung-app/src/sounds.rs
+#: crates/sung-app/src/storage.rs
+#: crates/sung-app/src/tuning.rs
+#: crates/sung-model/src/stage.rs
+msgid "Off"
+msgstr "No"
+
+#: crates/sung-app/src/animated.rs
+msgid "File missing"
+msgstr "Falta el archivo"
+
+#: crates/sung-app/src/animated.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Moving cover"
+msgstr "Portada animada"
+
+#: crates/sung-app/src/animated.rs
+msgid "None found"
+msgstr "No hay"
+
+#: crates/sung-app/src/animated.rs
+msgid "Beside the music"
+msgstr "Junto a la música"
+
+#: crates/sung-app/src/animated.rs
+msgid "Missing"
+msgstr "Falta"
+
+#: crates/sung-app/src/animated.rs
+msgid "Automatic"
+msgstr "Automática"
+
+#: crates/sung-app/src/animated.rs
+#: crates/sung-app/src/verses.rs
+msgid "Choose a file"
+msgstr "Elegir un archivo"
+
+#: crates/sung-app/src/arranging.rs
+msgid "Find in this list"
+msgstr "Buscar en esta lista"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Sort"
+msgstr "Ordenar"
+
+#: crates/sung-app/src/arranging.rs
+msgid "Title, artist or album"
+msgstr "Título, artista o álbum"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/statistics.rs
+msgid "No songs"
+msgstr "Ninguna canción"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/words.rs
+msgid "1 song"
+msgid_plural "{count} songs"
+msgstr[0] "1 canción"
+msgstr[1] "{count} canciones"
+
+#: crates/sung-app/src/arranging.rs
+msgid "No songs with these words"
+msgstr "No hay canciones con esas palabras"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-store/src/own.rs
+msgid "Recently liked"
+msgstr "Favoritas recientes"
+
+#: crates/sung-app/src/arranging.rs
+msgid "Recently played"
+msgstr "Escuchadas recientemente"
+
+#: crates/sung-app/src/arranging.rs
+msgid "Own order"
+msgstr "Orden propio"
+
+#: crates/sung-app/src/arranging.rs
+msgid "Reversed"
+msgstr "Al revés"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/rules.rs
+#: crates/sung-model/src/table.rs
+msgid "Title"
+msgstr "Título"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/taste.rs
+#: crates/sung-app/src/words.rs
+#: crates/sung-model/src/table.rs
+msgid "Artist"
+msgstr "Artista"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/words.rs
+#: crates/sung-model/src/table.rs
+msgid "Album"
+msgstr "Álbum"
+
+#: crates/sung-app/src/arranging.rs
+#: crates/sung-app/src/details.rs
+#: crates/sung-model/src/table.rs
+msgid "Length"
+msgstr "Duración"
+
+#: crates/sung-app/src/asking.rs
+msgid "Play “{title}”?"
+msgstr "¿Reproducir “{title}”?"
+
+#: crates/sung-app/src/asking.rs
+msgid "It takes the place of the queue. You can undo that."
+msgstr "Ocupará el lugar de la cola. Puedes deshacerlo."
+
+#: crates/sung-app/src/asking.rs
+msgid "Delete “{title}”?"
+msgstr "¿Eliminar “{title}”?"
+
+#: crates/sung-app/src/asking.rs
+msgid "The songs in it stay where they are."
+msgstr "Las canciones que contiene se quedan donde están."
+
+#: crates/sung-app/src/asking.rs
+#: crates/sung-app/src/sessions.rs
+#: crates/sung-app/src/tone.rs
+msgid "Delete"
+msgstr "Eliminar"
+
+#: crates/sung-app/src/asking.rs
+msgid "Replace “{title}”?"
+msgstr "¿Reemplazar “{title}”?"
+
+#: crates/sung-app/src/asking.rs
+msgid "The queue as it is now takes its place."
+msgstr "La cola actual ocupará su lugar."
+
+#: crates/sung-app/src/asking.rs
+msgid "Replace"
+msgstr "Reemplazar"
+
+#: crates/sung-app/src/asking.rs
+msgid "Remove one missing song?"
+msgstr "¿Quitar una canción que falta?"
+
+#: crates/sung-app/src/asking.rs
+msgid "Remove {count} missing songs?"
+msgstr "¿Quitar {count} canciones que faltan?"
+
+#: crates/sung-app/src/asking.rs
+msgid "They stay in your playlists and likes. A file that comes back is found again."
+msgstr "Se quedan en tus listas de reproducción y en tus favoritas. Si un archivo vuelve, se encuentra de nuevo."
+
+#: crates/sung-app/src/asking.rs
+#: crates/sung-app/src/rebinding.rs
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/tending.rs
+msgid "Remove"
+msgstr "Quitar"
+
+#: crates/sung-app/src/asking.rs
+msgid "Remove “{name}”?"
+msgstr "¿Quitar “{name}”?"
+
+#: crates/sung-app/src/asking.rs
+msgid "Remove “{name}” with {songs}?"
+msgstr "¿Quitar “{name}” con {songs}?"
+
+#: crates/sung-app/src/asking.rs
+msgid "The files stay on the disk, and your likes and playlists stay as they are."
+msgstr "Los archivos se quedan en el disco, y tus favoritas y listas de reproducción siguen como están."
+
+#: crates/sung-app/src/asking.rs
+msgid "It is deleted on the server. This cannot be undone."
+msgstr "Se elimina en el servidor. Esto no se puede deshacer."
+
+#: crates/sung-app/src/asking.rs
+msgid "Clear the kept songs?"
+msgstr "¿Borrar las canciones guardadas?"
+
+#: crates/sung-app/src/asking.rs
+msgid "They are fetched again when they are played. Your own files are not touched."
+msgstr "Se descargan de nuevo cuando se reproducen. Tus propios archivos no se tocan."
+
+#: crates/sung-app/src/asking.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/speaking.rs
+#: crates/sung-app/src/storage.rs
+#: crates/sung-app/src/tops.rs
+msgid "Clear"
+msgstr "Borrar"
+
+#: crates/sung-app/src/asking.rs
+msgid "Clear the pictures?"
+msgstr "¿Borrar las imágenes?"
+
+#: crates/sung-app/src/asking.rs
+msgid "They are fetched again when they are shown."
+msgstr "Se descargan de nuevo cuando se muestran."
+
+#: crates/sung-app/src/asking.rs
+msgid "Forget what was played?"
+msgstr "¿Olvidar lo que se ha reproducido?"
+
+#: crates/sung-app/src/asking.rs
+msgid "The list of songs played lately is emptied. This cannot be undone."
+msgstr "Se vacía la lista de canciones escuchadas hace poco. Esto no se puede deshacer."
+
+#: crates/sung-app/src/asking.rs
+msgid "Forget"
+msgstr "Olvidar"
+
+#: crates/sung-app/src/asking.rs
+msgid "Set everything back?"
+msgstr "¿Restablecer todo?"
+
+#: crates/sung-app/src/asking.rs
+msgid "Every option and every key goes back to the usual. Your library, playlists, likes, history, own curves, kept songs, folders, accounts, tokens and proxy stay as they are."
+msgstr "Todas las opciones y todas las teclas vuelven a lo habitual. Tu biblioteca, listas de reproducción, favoritas, historial, curvas propias, canciones guardadas, carpetas, cuentas, tokens y proxy siguen como están."
+
+#: crates/sung-app/src/asking.rs
+#: crates/sung-app/src/earlier.rs
+msgid "Set back"
+msgstr "Restablecer"
+
+#: crates/sung-app/src/asking.rs
+msgid "Clear the statistics?"
+msgstr "¿Borrar las estadísticas?"
+
+#: crates/sung-app/src/asking.rs
+msgid "What you listened to is counted from the beginning again. This cannot be undone."
+msgstr "Lo que escuchas se vuelve a contar desde el principio. Esto no se puede deshacer."
+
+#: crates/sung-app/src/bar.rs
+msgid "Controls"
+msgstr "Controles"
+
+#: crates/sung-app/src/bar.rs
+msgid "Play or Pause"
+msgstr "Reproducir o pausar"
+
+#: crates/sung-app/src/bar.rs
+msgid "Next Song"
+msgstr "Canción siguiente"
+
+#: crates/sung-app/src/bar.rs
+msgid "Previous Song"
+msgstr "Canción anterior"
+
+#: crates/sung-app/src/bar.rs
+msgid "Increase Volume"
+msgstr "Subir el volumen"
+
+#: crates/sung-app/src/bar.rs
+msgid "Decrease Volume"
+msgstr "Bajar el volumen"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/player.rs
+#: crates/sung-model/src/keys.rs
+msgid "Mute"
+msgstr "Silenciar"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/inside.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/player.rs
+#: crates/sung-model/src/keys.rs
+msgid "Shuffle"
+msgstr "Aleatorio"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/player.rs
+#: crates/sung-model/src/keys.rs
+msgid "Repeat"
+msgstr "Repetir"
+
+#: crates/sung-app/src/bar.rs
+msgid "Like Song"
+msgstr "Marcar como favorita"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/overlays.rs
+msgid "View"
+msgstr "Visualización"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/nav.rs
+#: crates/sung-app/src/sections.rs
+#: crates/sung-app/src/shelving.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/welcome.rs
+msgid "Home"
+msgstr "Inicio"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/nav.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-model/src/keys.rs
+msgid "Search"
+msgstr "Buscar"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/nav.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/sections.rs
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/tops.rs
+msgid "Library"
+msgstr "Biblioteca"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/nav.rs
+#: crates/sung-app/src/tops.rs
+msgid "Discover"
+msgstr "Descubrir"
+
+#: crates/sung-app/src/bar.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/welcome.rs
+#: crates/sung-model/src/keys.rs
+msgid "Back"
+msgstr "Atrás"
+
+#: crates/sung-app/src/bar.rs
+msgid "Now Playing"
+msgstr "En reproducción"
+
+#: crates/sung-app/src/bar.rs
+msgid "Mini Player"
+msgstr "Minirreproductor"
+
+#: crates/sung-app/src/bar.rs
+msgid "Quick Actions…"
+msgstr "Acciones rápidas…"
+
+#: crates/sung-app/src/bar.rs
+msgid "Help"
+msgstr "Ayuda"
+
+#: crates/sung-app/src/bar.rs
+msgid "Keyboard Shortcuts"
+msgstr "Atajos de teclado"
+
+#: crates/sung-app/src/bar.rs
+msgid "Settings…"
+msgstr "Ajustes…"
+
+#: crates/sung-app/src/choosing.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/rebinding.rs
+msgid "Play next"
+msgstr "Reproducir después"
+
+#: crates/sung-app/src/choosing.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/rebinding.rs
+msgid "Add to queue"
+msgstr "Añadir a la cola"
+
+#: crates/sung-app/src/choosing.rs
+#: crates/sung-app/src/inside.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Add to playlist"
+msgstr "Añadir a una lista"
+
+#: crates/sung-app/src/choosing.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Remove from queue"
+msgstr "Quitar de la cola"
+
+#: crates/sung-app/src/choosing.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Remove from playlist"
+msgstr "Quitar de la lista de reproducción"
+
+#: crates/sung-app/src/choosing.rs
+msgid "Choose none"
+msgstr "No seleccionar ninguna"
+
+#: crates/sung-app/src/choosing.rs
+msgid "Chosen songs"
+msgstr "Canciones seleccionadas"
+
+#: crates/sung-app/src/colour.rs
+msgctxt "of the colours"
+msgid "None"
+msgstr "Ninguno"
+
+#: crates/sung-app/src/colour.rs
+msgid "From the cover, for play and the seek bar"
+msgstr "De la portada, para el botón de reproducir y la barra de progreso"
+
+#: crates/sung-app/src/colour.rs
+msgid "From the system"
+msgstr "Del sistema"
+
+#: crates/sung-app/src/colour.rs
+msgid "From your colours.toml"
+msgstr "De tu archivo colours.toml"
+
+#: crates/sung-app/src/colour.rs
+msgid "Your own"
+msgstr "Propio"
+
+#: crates/sung-app/src/colour.rs
+#: crates/sung-app/src/settings.rs
+msgid "Colour"
+msgstr "Color"
+
+#: crates/sung-app/src/colour.rs
+#: crates/sung-app/src/picking.rs
+msgid "Any colour"
+msgstr "Cualquier color"
+
+#: crates/sung-app/src/columns.rs
+msgid "added {words}"
+msgstr "añadida {words}"
+
+#: crates/sung-app/src/columns.rs
+msgid "heard {words}"
+msgstr "escuchada {words}"
+
+#: crates/sung-app/src/columns.rs
+msgid "1 play"
+msgid_plural "{count} plays"
+msgstr[0] "1 reproducción"
+msgstr[1] "{count} reproducciones"
+
+#: crates/sung-app/src/columns.rs
+msgid "some time ago"
+msgstr "hace algún tiempo"
+
+#: crates/sung-app/src/columns.rs
+msgid "Width of {column}"
+msgstr "Ancho de {column}"
+
+#: crates/sung-app/src/columns.rs
+msgid "{points} points"
+msgstr "{points} puntos"
+
+#: crates/sung-app/src/columns.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Columns"
+msgstr "Columnas"
+
+#: crates/sung-app/src/columns.rs
+msgid "Usual columns"
+msgstr "Columnas habituales"
+
+#: crates/sung-app/src/connect.rs
+msgid "Music server"
+msgstr "Servidor de música"
+
+#: crates/sung-app/src/connect.rs
+msgid "Apple Music"
+msgstr "Apple Music"
+
+#: crates/sung-app/src/connect.rs
+msgid "ListenBrainz"
+msgstr "ListenBrainz"
+
+#: crates/sung-app/src/connect.rs
+msgid "{name} does not answer"
+msgstr "{name} no responde"
+
+#: crates/sung-app/src/connect.rs
+msgid "Open Cider, and it goes on by itself."
+msgstr "Abre Cider y todo seguirá por sí solo."
+
+#: crates/sung-app/src/connect.rs
+msgid "Wrong name or password"
+msgstr "Nombre o contraseña incorrectos"
+
+#: crates/sung-app/src/connect.rs
+msgid "Cider asks for a token"
+msgstr "Cider pide un token"
+
+#: crates/sung-app/src/connect.rs
+msgid "{name} refused the token"
+msgstr "{name} rechazó el token"
+
+#: crates/sung-app/src/connect.rs
+msgid "{name} cannot be used"
+msgstr "{name} no se puede usar"
+
+#: crates/sung-app/src/connect.rs
+msgid "Navidrome or Jellyfin"
+msgstr "Navidrome o Jellyfin"
+
+#: crates/sung-app/src/connect.rs
+msgid "Through Cider"
+msgstr "A través de Cider"
+
+#: crates/sung-app/src/connect.rs
+msgid "Reports what you listen to"
+msgstr "Registra lo que escuchas"
+
+#: crates/sung-app/src/connect.rs
+msgid "Connecting"
+msgstr "Conectando"
+
+#: crates/sung-app/src/connect.rs
+msgid "Connected through Cider"
+msgstr "Conectado a través de Cider"
+
+#: crates/sung-app/src/connect.rs
+msgid "Connected as {user}"
+msgstr "Conectado como {user}"
+
+#: crates/sung-app/src/connect.rs
+msgid "1 song waits to be sent"
+msgid_plural "{count} songs wait to be sent"
+msgstr[0] "1 canción espera a enviarse"
+msgstr[1] "{count} canciones esperan a enviarse"
+
+#: crates/sung-app/src/connect.rs
+msgid "{address}, as {user}"
+msgstr "{address}, como {user}"
+
+#: crates/sung-app/src/connect.rs
+msgid "Disconnect"
+msgstr "Desconectar"
+
+#: crates/sung-app/src/connect.rs
+#: crates/sung-app/src/folders.rs
+#: crates/sung-app/src/picking.rs
+#: crates/sung-app/src/shelving.rs
+#: crates/sung-app/src/taste.rs
+#: crates/sung-app/src/tending.rs
+#: crates/sung-app/src/tuning.rs
+#: crates/sung-app/src/welcome.rs
+msgid "Done"
+msgstr "Listo"
+
+#: crates/sung-app/src/connect.rs
+#: crates/sung-app/src/sources.rs
+msgid "Connect"
+msgstr "Conectar"
+
+#: crates/sung-app/src/connect.rs
+#: crates/sung-app/src/proxy.rs
+msgid "Address"
+msgstr "Dirección"
+
+#: crates/sung-app/src/connect.rs
+msgid "Password"
+msgstr "Contraseña"
+
+#: crates/sung-app/src/connect.rs
+msgid "Token"
+msgstr "Token"
+
+#: crates/sung-app/src/connect.rs
+msgid "In Cider: Settings, Connectivity, Manage External Application Access"
+msgstr "En Cider: Settings, Connectivity, Manage External Application Access"
+
+#: crates/sung-app/src/connect.rs
+msgid "User token"
+msgstr "Token de usuario"
+
+#: crates/sung-app/src/connect.rs
+msgid "On listenbrainz.org, in your settings"
+msgstr "En listenbrainz.org, en tus ajustes"
+
+#: crates/sung-app/src/connect.rs
+msgid "Kind"
+msgstr "Tipo"
+
+#: crates/sung-app/src/connect.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/rules.rs
+msgid "Name"
+msgstr "Nombre"
+
+#: crates/sung-app/src/connect.rs
+msgid "Quality in kbit/s"
+msgstr "Calidad en kbit/s"
+
+#: crates/sung-app/src/connect.rs
+msgid "Original"
+msgstr "Original"
+
+#: crates/sung-app/src/connect.rs
+msgid "Tell it what is played"
+msgstr "Informarle de lo que se reproduce"
+
+#: crates/sung-app/src/connect.rs
+msgid "Cider plays it, at {address}"
+msgstr "Cider la reproduce, en {address}"
+
+#: crates/sung-app/src/connect.rs
+msgid "Send now"
+msgstr "Enviar ahora"
+
+#: crates/sung-app/src/covering.rs
+msgid "Choose a cover"
+msgstr "Elegir una portada"
+
+#: crates/sung-app/src/covering.rs
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/storage.rs
+msgid "Pictures"
+msgstr "Imágenes"
+
+#: crates/sung-app/src/covering.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/proxy.rs
+#: crates/sung-app/src/rules.rs
+#: crates/sung-app/src/tone.rs
+msgid "Save"
+msgstr "Guardar"
+
+#: crates/sung-app/src/covering.rs
+msgid "This picture cannot be read."
+msgstr "Esta imagen no se puede leer."
+
+#: crates/sung-app/src/covering.rs
+#: crates/sung-model/src/stage.rs
+msgid "Cover"
+msgstr "Portada"
+
+#: crates/sung-app/src/covering.rs
+msgid "The part that is the cover"
+msgstr "La parte que hace de portada"
+
+#: crates/sung-app/src/covering.rs
+#: crates/sung-app/src/viewer.rs
+msgid "Zoom"
+msgstr "Zoom"
+
+#: crates/sung-app/src/density.rs
+msgid "Show as list"
+msgstr "Ver como lista"
+
+#: crates/sung-app/src/density.rs
+msgid "Show as covers"
+msgstr "Ver como portadas"
+
+#: crates/sung-app/src/desktop.rs
+msgid "{name} did not start"
+msgstr "{name} no se pudo iniciar"
+
+#: crates/sung-app/src/details.rs
+msgid "{number}, disc {disc}"
+msgstr "{number}, disco {disc}"
+
+#: crates/sung-app/src/details.rs
+msgid "Album artist"
+msgstr "Artista del álbum"
+
+#: crates/sung-app/src/details.rs
+msgid "Composer"
+msgstr "Compositor"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-model/src/table.rs
+msgid "Genre"
+msgstr "Género"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/statistics.rs
+#: crates/sung-model/src/table.rs
+msgid "Year"
+msgstr "Año"
+
+#: crates/sung-app/src/details.rs
+msgid "Track"
+msgstr "Pista"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/rules.rs
+#: crates/sung-model/src/table.rs
+msgid "Source"
+msgstr "Fuente"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/sounds.rs
+msgid "Codec"
+msgstr "Códec"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/sounds.rs
+msgid "Bit rate"
+msgstr "Tasa de bits"
+
+#: crates/sung-app/src/details.rs
+msgid "Sample rate"
+msgstr "Muestreo"
+
+#: crates/sung-app/src/details.rs
+msgid "Depth"
+msgstr "Profundidad"
+
+#: crates/sung-app/src/details.rs
+msgid "{bits} bit"
+msgstr "{bits} bits"
+
+#: crates/sung-app/src/details.rs
+msgid "Channels"
+msgstr "Canales"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/sounds.rs
+msgid "Loudness"
+msgstr "Sonoridad"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/tuning.rs
+msgid "Song volume"
+msgstr "Volumen propio"
+
+#: crates/sung-app/src/details.rs
+msgid "{times}, last {last}"
+msgstr "{times}, la última {last}"
+
+#: crates/sung-app/src/details.rs
+msgid "Played"
+msgstr "Reproducida"
+
+#: crates/sung-app/src/details.rs
+msgid "Size"
+msgstr "Tamaño"
+
+#: crates/sung-app/src/details.rs
+msgid "File"
+msgstr "Archivo"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/sources.rs
+msgid "This computer"
+msgstr "Este equipo"
+
+#: crates/sung-app/src/details.rs
+msgid "Mono"
+msgstr "Mono"
+
+#: crates/sung-app/src/details.rs
+msgid "Stereo"
+msgstr "Estéreo"
+
+#: crates/sung-app/src/details.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Details"
+msgstr "Detalles"
+
+#: crates/sung-app/src/discover.rs
+msgid "Charts of"
+msgstr "Éxitos de"
+
+#: crates/sung-app/src/discover.rs
+#: crates/sung-app/src/words.rs
+msgid "New albums and singles"
+msgstr "Álbumes y sencillos nuevos"
+
+#: crates/sung-app/src/discover.rs
+msgid "Show all new albums and singles"
+msgstr "Mostrar todos los álbumes y sencillos nuevos"
+
+#: crates/sung-app/src/discover.rs
+msgid "Moods and genres"
+msgstr "Estados de ánimo y géneros"
+
+#: crates/sung-app/src/discover.rs
+#: crates/sung-app/src/words.rs
+msgid "New videos"
+msgstr "Videos nuevos"
+
+#: crates/sung-app/src/discover.rs
+msgid "Show all new videos"
+msgstr "Mostrar todos los videos nuevos"
+
+#: crates/sung-app/src/discover.rs
+msgid "Charts of {name}, choose another country"
+msgstr "Éxitos de {name}, elegir otro país"
+
+#: crates/sung-app/src/discover.rs
+msgid "Charts"
+msgstr "Éxitos"
+
+#: crates/sung-app/src/discover.rs
+msgid "No charts for this country today"
+msgstr "Hoy no hay éxitos de este país"
+
+#: crates/sung-app/src/discover.rs
+msgid "Charts as playlists"
+msgstr "Éxitos en listas de reproducción"
+
+#: crates/sung-app/src/discover.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/search.rs
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/statistics.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/words.rs
+msgid "Artists"
+msgstr "Artistas"
+
+#: crates/sung-app/src/discover.rs
+msgid "Number {rank}, rising"
+msgstr "Número {rank}, sube"
+
+#: crates/sung-app/src/discover.rs
+msgid "Number {rank}, falling"
+msgstr "Número {rank}, baja"
+
+#: crates/sung-app/src/discover.rs
+msgid "Number {rank}"
+msgstr "Número {rank}"
+
+#: crates/sung-app/src/discover.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/search.rs
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/statistics.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/words.rs
+msgid "Songs"
+msgstr "Canciones"
+
+#: crates/sung-app/src/earlier.rs
+msgid "Earlier settings"
+msgstr "Ajustes anteriores"
+
+#: crates/sung-app/src/earlier.rs
+msgid "All settings back to the usual"
+msgstr "Todos los ajustes como de costumbre"
+
+#: crates/sung-app/src/earlier.rs
+msgid "Export settings with the library"
+msgstr "Exportar también los ajustes"
+
+#: crates/sung-app/src/earlier.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/taste.rs
+msgid "Show"
+msgstr "Mostrar"
+
+#: crates/sung-app/src/earlier.rs
+msgid "Kept at a start of Sung whenever they had changed, the last seven"
+msgstr "Se guardan al iniciar Sung cuando habían cambiado; se conservan los siete últimos"
+
+#: crates/sung-app/src/earlier.rs
+msgid "Goes back to how they were. Those of now are kept as well."
+msgstr "Vuelve a como estaban. Los de ahora también se guardan."
+
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/settings.rs
+msgid "Export library"
+msgstr "Exportar biblioteca"
+
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/settings.rs
+msgid "Import library"
+msgstr "Importar biblioteca"
+
+#: crates/sung-app/src/files.rs
+msgid "Export playlist"
+msgstr "Exportar lista"
+
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Import playlist"
+msgstr "Importar lista"
+
+#: crates/sung-app/src/files.rs
+msgid "Add a music folder"
+msgstr "Añadir una carpeta de música"
+
+#: crates/sung-app/src/files.rs
+msgid "Add songs"
+msgstr "Añadir canciones"
+
+#: crates/sung-app/src/files.rs
+msgid "Where is this song?"
+msgstr "¿Dónde está esta canción?"
+
+#: crates/sung-app/src/files.rs
+msgid "Choose a cover that moves"
+msgstr "Elige una portada animada"
+
+#: crates/sung-app/src/files.rs
+msgid "Choose a cookies.txt"
+msgstr "Elige un archivo cookies.txt"
+
+#: crates/sung-app/src/files.rs
+msgid "Choose lyrics"
+msgstr "Elige una letra"
+
+#: crates/sung-app/src/files.rs
+msgid "Choose a picture"
+msgstr "Elige una imagen"
+
+#: crates/sung-app/src/files.rs
+msgid "Sung library"
+msgstr "Biblioteca de Sung"
+
+#: crates/sung-app/src/files.rs
+msgid "Film"
+msgstr "Animación"
+
+#: crates/sung-app/src/files.rs
+msgid "Cookies"
+msgstr "Cookies"
+
+#: crates/sung-app/src/files.rs
+#: crates/sung-model/src/stage.rs
+msgid "Picture"
+msgstr "Imagen"
+
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/rebinding.rs
+msgid "Music"
+msgstr "Música"
+
+#: crates/sung-app/src/files.rs
+msgid "The desktop has no portal for files. Install one, for example xdg-desktop-portal-gtk."
+msgstr "El escritorio no tiene un portal para archivos. Instala uno, por ejemplo xdg-desktop-portal-gtk."
+
+#: crates/sung-app/src/files.rs
+msgid "The system did not open one. Try again."
+msgstr "El sistema no abrió ninguno. Inténtalo de nuevo."
+
+#: crates/sung-app/src/files.rs
+msgid "No file dialog"
+msgstr "No hay diálogo de archivos"
+
+#: crates/sung-app/src/files.rs
+msgid "Likes, playlists and pins in one file"
+msgstr "Favoritas, listas de reproducción y elementos fijados en un archivo"
+
+#: crates/sung-app/src/files.rs
+msgid "Likes, playlists, pins and settings in one file"
+msgstr "Favoritas, listas de reproducción, elementos fijados y ajustes en un archivo"
+
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/overlays.rs
+msgid "Export"
+msgstr "Exportar"
+
+#: crates/sung-app/src/files.rs
+msgid "Adds to what is here, and changes nothing"
+msgstr "Se suma a lo que ya hay, sin cambiar nada"
+
+#: crates/sung-app/src/files.rs
+#: crates/sung-app/src/pages.rs
+msgid "Import"
+msgstr "Importar"
+
+#: crates/sung-app/src/filing.rs
+msgid "Empty"
+msgstr "Vacía"
+
+#: crates/sung-app/src/filing.rs
+#: crates/sung-state/src/core/library.rs
+msgid "1 playlist"
+msgid_plural "{count} playlists"
+msgstr[0] "1 lista de reproducción"
+msgstr[1] "{count} listas de reproducción"
+
+#: crates/sung-app/src/filing.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/search.rs
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/view.rs
+#: crates/sung-app/src/words.rs
+msgid "Playlists"
+msgstr "Listas"
+
+#: crates/sung-app/src/filing.rs
+msgid "Kept in the rail"
+msgstr "En la barra lateral"
+
+#: crates/sung-app/src/filing.rs
+msgid "Take out of the rail"
+msgstr "Quitar de la barra lateral"
+
+#: crates/sung-app/src/filing.rs
+msgid "Keep in the rail"
+msgstr "Fijar en la barra lateral"
+
+#: crates/sung-app/src/filing.rs
+msgid "Move to folder"
+msgstr "Mover a una carpeta"
+
+#: crates/sung-app/src/filing.rs
+#: crates/sung-app/src/overlays.rs
+msgid "New folder"
+msgstr "Nueva carpeta"
+
+#: crates/sung-app/src/filing.rs
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/sessions.rs
+#: crates/sung-app/src/tone.rs
+msgid "Rename"
+msgstr "Cambiar nombre"
+
+#: crates/sung-app/src/filing.rs
+msgid "Delete folder"
+msgstr "Eliminar carpeta"
+
+#: crates/sung-app/src/filing.rs
+msgid "No folder"
+msgstr "Sin carpeta"
+
+#: crates/sung-app/src/filing.rs
+#: crates/sung-app/src/sources.rs
+msgid "Folders"
+msgstr "Carpetas"
+
+#: crates/sung-app/src/folders.rs
+msgid "Plays the music on this computer"
+msgstr "Reproduce la música de este equipo"
+
+#: crates/sung-app/src/folders.rs
+msgid "1 folder, {songs}"
+msgid_plural "{count} folders, {songs}"
+msgstr[0] "1 carpeta, {songs}"
+msgstr[1] "{count} carpetas, {songs}"
+
+#: crates/sung-app/src/folders.rs
+msgid "None yet"
+msgstr "Ninguna todavía"
+
+#: crates/sung-app/src/folders.rs
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sources.rs
+msgid "Music folders"
+msgstr "Carpetas de música"
+
+#: crates/sung-app/src/folders.rs
+msgid "Notice changes"
+msgstr "Detectar cambios"
+
+#: crates/sung-app/src/folders.rs
+#: crates/sung-app/src/sources.rs
+msgid "Add folder"
+msgstr "Añadir carpeta"
+
+#: crates/sung-app/src/folders.rs
+msgid "The folder is missing"
+msgstr "Falta la carpeta"
+
+#: crates/sung-app/src/folders.rs
+msgid "Remove {name}"
+msgstr "Quitar {name}"
+
+#: crates/sung-app/src/following.rs
+msgid "Following"
+msgstr "Siguiendo"
+
+#: crates/sung-app/src/following.rs
+msgid "Following {title}"
+msgstr "Siguiendo a {title}"
+
+#: crates/sung-app/src/following.rs
+msgid "Follow {title}"
+msgstr "Seguir a {title}"
+
+#: crates/sung-app/src/following.rs
+msgid "Follow"
+msgstr "Seguir"
+
+#: crates/sung-app/src/following.rs
+msgid "Stop following"
+msgstr "Dejar de seguir"
+
+#: crates/sung-app/src/following.rs
+msgid "You follow nobody yet"
+msgstr "Todavía no sigues a nadie"
+
+#: crates/sung-app/src/following.rs
+msgid "Press Follow on the page of an artist or a podcast, and Home shows what is new"
+msgstr "Pulsa Seguir en la página de un artista o un pódcast, e Inicio te mostrará sus novedades"
+
+#: crates/sung-app/src/home.rs
+msgid "Pinned"
+msgstr "Fijados"
+
+#: crates/sung-app/src/home.rs
+msgid "Your mixes"
+msgstr "Tus mezclas"
+
+#: crates/sung-app/src/home.rs
+msgid "New episodes"
+msgstr "Episodios nuevos"
+
+#: crates/sung-app/src/home.rs
+msgid "New from your artists"
+msgstr "Novedades de tus artistas"
+
+#: crates/sung-app/src/home.rs
+msgid "Feel good"
+msgstr "Buen humor"
+
+#: crates/sung-app/src/home.rs
+msgid "Focus"
+msgstr "Concentración"
+
+#: crates/sung-app/src/home.rs
+msgid "Unwind"
+msgstr "Relax"
+
+#: crates/sung-app/src/home.rs
+msgid "Energize"
+msgstr "Energía"
+
+#: crates/sung-app/src/home.rs
+#: crates/sung-app/src/tops.rs
+msgid "Jump back in"
+msgstr "Volver a escuchar"
+
+#: crates/sung-app/src/home.rs
+msgid "Moods"
+msgstr "Estados de ánimo"
+
+#: crates/sung-app/src/inside.rs
+msgid "Look inside"
+msgstr "Ver el contenido"
+
+#: crates/sung-app/src/inside.rs
+msgid "Inside {title}"
+msgstr "Contenido de {title}"
+
+#: crates/sung-app/src/inside.rs
+msgid "Open the page"
+msgstr "Abrir la página"
+
+#: crates/sung-app/src/inside.rs
+#: crates/sung-app/src/pages.rs
+msgid "No songs yet"
+msgstr "Todavía no hay canciones"
+
+#: crates/sung-app/src/keeping.rs
+msgid "Keep playing when the window is closed"
+msgstr "Seguir reproduciendo al cerrar la ventana"
+
+#: crates/sung-app/src/keeping.rs
+msgid "The menu bar brings the window back, or the Dock"
+msgstr "La ventana vuelve desde la barra de menús o el Dock"
+
+#: crates/sung-app/src/keeping.rs
+msgid "The tray brings the window back, or starting Sung again"
+msgstr "La ventana vuelve desde la bandeja del sistema o al iniciar Sung otra vez"
+
+#: crates/sung-app/src/keeping.rs
+msgid "Ask before closing while music plays"
+msgstr "Preguntar antes de cerrar si suena música"
+
+#: crates/sung-app/src/keeping.rs
+msgid "Keep the computer awake while playing"
+msgstr "Mantener el equipo activo durante la reproducción"
+
+#: crates/sung-app/src/keeping.rs
+msgid "Save power on battery"
+msgstr "Ahorrar energía con batería"
+
+#: crates/sung-app/src/keeping.rs
+msgid "Show the song on Discord"
+msgstr "Mostrar la canción en Discord"
+
+#: crates/sung-app/src/keeping.rs
+msgid "Your Discord profile shows the song and artist while music plays, unless private listening is on"
+msgstr "Tu perfil de Discord muestra la canción y el artista mientras suena música, salvo en escucha privada"
+
+#: crates/sung-app/src/keeping.rs
+msgid "The screen may still turn off"
+msgstr "La pantalla sí puede apagarse"
+
+#: crates/sung-app/src/keeping.rs
+msgid "Covers, stages, the weather and the bar do not move for show"
+msgstr "Las portadas, los escenarios, el clima y la barra no se mueven solo de adorno"
+
+#: crates/sung-app/src/keeping.rs
+#: crates/sung-app/src/sections.rs
+msgid "Desktop"
+msgstr "Escritorio"
+
+#: crates/sung-app/src/keeping.rs
+msgid "The music stops then."
+msgstr "La música se detendrá."
+
+#: crates/sung-app/src/keeping.rs
+msgid "Close Sung?"
+msgstr "¿Cerrar Sung?"
+
+#: crates/sung-app/src/level.rs
+msgid "Solid, as the system asks"
+msgstr "Opaco, como pide el sistema"
+
+#: crates/sung-app/src/level.rs
+msgid "Solid while the contrast is high"
+msgstr "Opaco mientras el contraste es alto"
+
+#: crates/sung-app/src/level.rs
+#: crates/sung-app/src/settings.rs
+msgid "Liquid glass"
+msgstr "Vidrio líquido"
+
+#: crates/sung-app/src/lifting.rs
+msgid "Lift covers under the pointer"
+msgstr "Elevar portadas al señalarlas"
+
+#: crates/sung-app/src/lyrics.rs
+#: crates/sung-app/src/verses.rs
+msgid "No lyrics for this song"
+msgstr "Esta canción no tiene letra"
+
+#: crates/sung-app/src/lyrics.rs
+msgid "Pause in the singing"
+msgstr "Pausa en la voz"
+
+#: crates/sung-app/src/lyrics.rs
+msgid "From a file"
+msgstr "De un archivo"
+
+#: crates/sung-app/src/lyrics.rs
+msgid "From your server"
+msgstr "De tu servidor"
+
+#: crates/sung-app/src/lyrics.rs
+msgid "From YouTube Music"
+msgstr "De YouTube Music"
+
+#: crates/sung-app/src/lyrics.rs
+msgid "From lrclib.net"
+msgstr "De lrclib.net"
+
+#: crates/sung-app/src/main.rs
+msgid "There is no home directory to keep a library in."
+msgstr "No hay una carpeta personal donde guardar la biblioteca."
+
+#: crates/sung-app/src/main.rs
+msgid "The proxy cannot be used: {error}."
+msgstr "No se puede usar el proxy: {error}."
+
+#: crates/sung-app/src/main.rs
+msgid "{error}. The library is in {place}."
+msgstr "{error}. La biblioteca está en {place}."
+
+#: crates/sung-app/src/marking.rs
+msgid "Copy this line"
+msgstr "Copiar esta línea"
+
+#: crates/sung-app/src/marking.rs
+msgid "Copy 1 line"
+msgid_plural "Copy {count} lines"
+msgstr[0] "Copiar 1 línea"
+msgstr[1] "Copiar {count} líneas"
+
+#: crates/sung-app/src/marking.rs
+msgid "Mark up to here"
+msgstr "Marcar hasta aquí"
+
+#: crates/sung-app/src/marking.rs
+msgid "Mark from here"
+msgstr "Marcar desde aquí"
+
+#: crates/sung-app/src/marking.rs
+msgid "Take marks away"
+msgstr "Quitar las marcas"
+
+#: crates/sung-app/src/marking.rs
+#: crates/sung-app/src/verses.rs
+msgid "Copy all lyrics"
+msgstr "Copiar toda la letra"
+
+#: crates/sung-app/src/menus.rs
+msgid "Menu"
+msgstr "Menú"
+
+#: crates/sung-app/src/mini.rs
+#: crates/sung-desktop/src/sign.rs
+msgid "Nothing is playing"
+msgstr "No suena nada"
+
+#: crates/sung-app/src/mini.rs
+#: crates/sung-app/src/mini/shapes.rs
+#: crates/sung-app/src/player.rs
+msgid "Player"
+msgstr "Reproductor"
+
+#: crates/sung-app/src/mini.rs
+#: crates/sung-app/src/mini/shapes.rs
+msgid "Show the whole window"
+msgstr "Mostrar la ventana completa"
+
+#: crates/sung-app/src/mini/shapes.rs
+msgid "Shape"
+msgstr "Forma"
+
+#: crates/sung-app/src/needs.rs
+msgid "{others} and {last}"
+msgstr "{others} y {last}"
+
+#: crates/sung-app/src/needs.rs
+msgid "No song plays without it"
+msgstr "Sin este programa no se reproduce ninguna canción"
+
+#: crates/sung-app/src/needs.rs
+msgid "No song plays without them"
+msgstr "Sin estos programas no se reproduce ninguna canción"
+
+#: crates/sung-app/src/needs.rs
+msgid "Songs on the web need it"
+msgstr "Las canciones de internet lo necesitan"
+
+#: crates/sung-app/src/needs.rs
+msgid "Songs on the web need them"
+msgstr "Las canciones de internet los necesitan"
+
+#: crates/sung-app/src/needs.rs
+msgid "Install {names}"
+msgstr "Instala {names}"
+
+#: crates/sung-app/src/needs.rs
+msgid "Install"
+msgstr "Instalar"
+
+#: crates/sung-app/src/needs.rs
+#: crates/sung-app/src/verses.rs
+msgid "Look again"
+msgstr "Buscar de nuevo"
+
+#: crates/sung-app/src/notice.rs
+#: crates/sung-app/src/speaking.rs
+#: crates/sung-model/src/keys.rs
+msgid "Undo"
+msgstr "Deshacer"
+
+#: crates/sung-app/src/notice.rs
+msgid "Dismiss"
+msgstr "Descartar"
+
+#: crates/sung-app/src/offers.rs
+msgid "Suggestions"
+msgstr "Sugerencias"
+
+#: crates/sung-app/src/others.rs
+msgid "lrclib.net has no other lyrics for this song."
+msgstr "lrclib.net no tiene otra letra para esta canción."
+
+#: crates/sung-app/src/others.rs
+msgid "Use these"
+msgstr "Usar esta"
+
+#: crates/sung-app/src/others.rs
+#: crates/sung-app/src/verses.rs
+msgid "Other lyrics"
+msgstr "Otras letras"
+
+#: crates/sung-app/src/others.rs
+msgid "Lyrics there are"
+msgstr "Letras disponibles"
+
+#: crates/sung-app/src/others.rs
+msgid "These lyrics"
+msgstr "Esta letra"
+
+#: crates/sung-app/src/others.rs
+msgid "word by word"
+msgstr "palabra por palabra"
+
+#: crates/sung-app/src/others.rs
+msgid "with times"
+msgstr "con tiempos"
+
+#: crates/sung-app/src/others.rs
+msgid "without times"
+msgstr "sin tiempos"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/rebinding.rs
+#: crates/sung-app/src/sizing.rs
+msgid "Interface size"
+msgstr "Tamaño de la interfaz"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Tone for this output"
+msgstr "Tono para esta salida"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/player.rs
+msgid "Output"
+msgstr "Salida"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/resting.rs
+#: crates/sung-app/src/tuning.rs
+msgid "Sleep timer"
+msgstr "Temporizador"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sounds.rs
+#: crates/sung-app/src/tops.rs
+msgid "Sound"
+msgstr "Sonido"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Rating"
+msgstr "Valoración"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Play similar"
+msgstr "Reproducir similares"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Play now"
+msgstr "Reproducir ahora"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/player.rs
+msgid "Like"
+msgstr "Marcar como favorita"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Go to album"
+msgstr "Ir al álbum"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Go to artist"
+msgstr "Ir al artista"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Tone and more"
+msgstr "Tono y más"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Visualiser"
+msgstr "Visualizador"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Show cover"
+msgstr "Mostrar portada"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Copy link"
+msgstr "Copiar enlace"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Unpin from Home"
+msgstr "Quitar de Inicio"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Pin to Home"
+msgstr "Fijar en Inicio"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Delete {title}"
+msgstr "Eliminar {title}"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/rules.rs
+msgid "Edit rules"
+msgstr "Editar reglas"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Change cover"
+msgstr "Cambiar portada"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Remove cover"
+msgstr "Quitar portada"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/tending.rs
+msgid "Clean up"
+msgstr "Limpiar"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/tending.rs
+msgid "Earlier versions"
+msgstr "Versiones anteriores"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Clear what is next"
+msgstr "Vaciar lo que sigue"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Save as playlist"
+msgstr "Guardar como lista"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Spread artists"
+msgstr "Separar artistas"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/tops.rs
+msgid "New playlist"
+msgstr "Nueva lista"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/rules.rs
+msgid "New smart playlist"
+msgstr "Nueva lista inteligente"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/tops.rs
+msgid "Statistics"
+msgstr "Estadísticas"
+
+#: crates/sung-app/src/overlays.rs
+msgid "System default"
+msgstr "Del sistema"
+
+#: crates/sung-app/src/overlays.rs
+msgid "New on {name}"
+msgstr "Nueva en {name}"
+
+#: crates/sung-app/src/overlays.rs
+msgid "{title}, on {name}"
+msgstr "{title}, en {name}"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/rules.rs
+msgid "Create"
+msgstr "Crear"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Rename playlist"
+msgstr "Cambiar nombre de la lista"
+
+#: crates/sung-app/src/overlays.rs
+#: crates/sung-app/src/sessions.rs
+msgid "Save queue"
+msgstr "Guardar cola"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Rename saved queue"
+msgstr "Cambiar nombre de la cola guardada"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Save curve"
+msgstr "Guardar curva"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Rename curve"
+msgstr "Cambiar nombre de la curva"
+
+#: crates/sung-app/src/overlays.rs
+msgid "Rename folder"
+msgstr "Cambiar nombre de la carpeta"
+
+#: crates/sung-app/src/pages.rs
+msgid "Find something to play"
+msgstr "Busca algo que escuchar"
+
+#: crates/sung-app/src/pages.rs
+msgid "What you play stands here the next time"
+msgstr "Lo que reproduzcas aparecerá aquí la próxima vez"
+
+#: crates/sung-app/src/pages.rs
+msgid "The heart of a song puts it here"
+msgstr "El corazón de una canción la pone aquí"
+
+#: crates/sung-app/src/pages.rs
+msgid "The menu of a song adds it to a playlist"
+msgstr "El menú de una canción permite añadirla a una lista de reproducción"
+
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/speaking.rs
+msgid "Copy"
+msgstr "Copiar"
+
+#: crates/sung-app/src/pages.rs
+msgid "Not now"
+msgstr "Ahora no"
+
+#: crates/sung-app/src/pages.rs
+msgid "Copy your likes, playlists and history from the old Sung?"
+msgstr "¿Copiar tus favoritas, listas de reproducción e historial del Sung anterior?"
+
+#: crates/sung-app/src/pages.rs
+msgid "This link cannot be opened"
+msgstr "Este enlace no se puede abrir"
+
+#: crates/sung-app/src/pages.rs
+msgid "Sung opens songs, albums, artists and playlists of YouTube and YouTube Music."
+msgstr "Sung abre canciones, álbumes, artistas y listas de reproducción de YouTube y YouTube Music."
+
+#: crates/sung-app/src/pages.rs
+msgid "Open the album of this link"
+msgstr "Abrir el álbum de este enlace"
+
+#: crates/sung-app/src/pages.rs
+msgid "Open the artist of this link"
+msgstr "Abrir el artista de este enlace"
+
+#: crates/sung-app/src/pages.rs
+msgid "Open the playlist of this link"
+msgstr "Abrir la lista de reproducción de este enlace"
+
+#: crates/sung-app/src/pages.rs
+msgid "Play the song of this link"
+msgstr "Reproducir la canción de este enlace"
+
+#: crates/sung-app/src/pages.rs
+msgid "From a link"
+msgstr "De un enlace"
+
+#: crates/sung-app/src/pages.rs
+msgid "Playlists, albums and artists of yours"
+msgstr "Listas de reproducción, álbumes y artistas tuyos"
+
+#: crates/sung-app/src/pages.rs
+msgid "Songs of yours"
+msgstr "Canciones tuyas"
+
+#: crates/sung-app/src/pages.rs
+msgid "In your library"
+msgstr "En tu biblioteca"
+
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/sources.rs
+msgid "Online"
+msgstr "En línea"
+
+#: crates/sung-app/src/pages.rs
+msgid "Search for a song, an album or an artist"
+msgstr "Busca una canción, un álbum o un artista"
+
+#: crates/sung-app/src/pages.rs
+msgid "The address of a song or a playlist works too"
+msgstr "También vale la dirección de una canción o de una lista de reproducción"
+
+#: crates/sung-app/src/pages.rs
+msgid "Forget {words}"
+msgstr "Olvidar {words}"
+
+#: crates/sung-app/src/pages.rs
+msgid "Recent"
+msgstr "Recientes"
+
+#: crates/sung-app/src/pages.rs
+msgid "Recent searches"
+msgstr "Búsquedas recientes"
+
+#: crates/sung-app/src/pages.rs
+msgid "Nothing found for “{query}”"
+msgstr "No se encontró nada para “{query}”"
+
+#: crates/sung-app/src/pages.rs
+msgid "Try fewer words, or look somewhere else"
+msgstr "Prueba con menos palabras o busca en otro sitio"
+
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/search.rs
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/statistics.rs
+#: crates/sung-app/src/tops.rs
+#: crates/sung-app/src/words.rs
+msgid "Albums"
+msgstr "Álbumes"
+
+#: crates/sung-app/src/pages.rs
+msgid "Best match: {group}"
+msgstr "Mejor resultado: {group}"
+
+#: crates/sung-app/src/pages.rs
+msgid "albums"
+msgstr "álbumes"
+
+#: crates/sung-app/src/pages.rs
+msgid "No albums yet"
+msgstr "Todavía no hay álbumes"
+
+#: crates/sung-app/src/pages.rs
+msgid "artists"
+msgstr "artistas"
+
+#: crates/sung-app/src/pages.rs
+msgid "No artists yet"
+msgstr "Todavía no hay artistas"
+
+#: crates/sung-app/src/pages.rs
+msgid "No playlists yet"
+msgstr "Todavía no hay listas de reproducción"
+
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/welcome.rs
+msgid "Liked"
+msgstr "Favoritas"
+
+#: crates/sung-app/src/pages.rs
+msgctxt "of songs"
+msgid "Played"
+msgstr "Escuchadas"
+
+#: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/statistics.rs
+msgid "Nothing played yet"
+msgstr "Todavía no has escuchado nada"
+
+#: crates/sung-app/src/pages.rs
+msgid "What you play is kept here"
+msgstr "Lo que reproduces se guarda aquí"
+
+#: crates/sung-app/src/pages.rs
+msgid "No liked songs yet"
+msgstr "Todavía no hay canciones favoritas"
+
+#: crates/sung-app/src/pages.rs
+msgid "genres"
+msgstr "géneros"
+
+#: crates/sung-app/src/pages.rs
+msgid "They come from your liked songs, playlists and folders"
+msgstr "Salen de tus canciones favoritas, listas de reproducción y carpetas"
+
+#: crates/sung-app/src/pages.rs
+msgid "and {rest} more"
+msgstr "y {rest} más"
+
+#: crates/sung-app/src/pages.rs
+msgid "Popular"
+msgstr "Populares"
+
+#: crates/sung-app/src/parts.rs
+#: crates/sung-app/src/sources.rs
+msgid "Try again"
+msgstr "Reintentar"
+
+#: crates/sung-app/src/parts.rs
+#: crates/sung-app/src/renewing.rs
+msgid "Update"
+msgstr "Actualizar"
+
+#: crates/sung-app/src/parts.rs
+msgid "Play {title}"
+msgstr "Reproducir {title}"
+
+#: crates/sung-app/src/parts.rs
+msgid "Look inside {title}"
+msgstr "Ver el contenido de {title}"
+
+#: crates/sung-app/src/parts.rs
+#: crates/sung-app/src/sessions.rs
+msgid "More for {title}"
+msgstr "Más opciones de {title}"
+
+#: crates/sung-app/src/parts.rs
+msgid "Move {title}"
+msgstr "Mover {title}"
+
+#: crates/sung-app/src/parts.rs
+msgid "Show all of {title}"
+msgstr "Mostrar todo de {title}"
+
+#: crates/sung-app/src/picking.rs
+msgid "Hue"
+msgstr "Tono"
+
+#: crates/sung-app/src/picking.rs
+msgid "{colour}, {degrees} degrees"
+msgstr "{colour}, {degrees} grados"
+
+#: crates/sung-app/src/picking.rs
+msgid "Brightness"
+msgstr "Brillo"
+
+#: crates/sung-app/src/picking.rs
+#: crates/sung-app/src/player.rs
+msgid "{percent} percent"
+msgstr "{percent} por ciento"
+
+#: crates/sung-app/src/picking.rs
+msgid "Six digits"
+msgstr "Seis dígitos"
+
+#: crates/sung-app/src/picking.rs
+msgid "0 to 9 and A to F"
+msgstr "De 0 a 9 y de A a F"
+
+#: crates/sung-app/src/picking.rs
+msgid "Last chosen"
+msgstr "Últimos elegidos"
+
+#: crates/sung-app/src/player.rs
+msgid "{song}, private listening"
+msgstr "{song}, escucha privada"
+
+#: crates/sung-app/src/player.rs
+msgid "Opens the now playing page"
+msgstr "Abre la página de reproducción"
+
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/settings.rs
+msgid "Private listening"
+msgstr "Escucha privada"
+
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/taste.rs
+msgid "Rate"
+msgstr "Valorar"
+
+#: crates/sung-app/src/player.rs
+msgid "Repeat all"
+msgstr "Repetir todo"
+
+#: crates/sung-app/src/player.rs
+msgid "Repeat one song"
+msgstr "Repetir una canción"
+
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/playing.rs
+msgid "Previous"
+msgstr "Anterior"
+
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/welcome.rs
+msgid "Next"
+msgstr "Siguiente"
+
+#: crates/sung-app/src/player.rs
+msgid "Volume"
+msgstr "Volumen"
+
+#: crates/sung-app/src/player.rs
+msgid "Unmute"
+msgstr "Activar el sonido"
+
+#: crates/sung-app/src/player.rs
+msgid "{at} of {all}"
+msgstr "{at} de {all}"
+
+#: crates/sung-app/src/player.rs
+msgid "Seek"
+msgstr "Posición en la canción"
+
+#: crates/sung-app/src/player.rs
+msgid "Navigation, {place}"
+msgstr "Navegación, {place}"
+
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/view.rs
+msgid "Navigation"
+msgstr "Navegación"
+
+#: crates/sung-app/src/playing.rs
+#: crates/sung-app/src/tops.rs
+msgid "More"
+msgstr "Más"
+
+#: crates/sung-app/src/podcasts.rs
+#: crates/sung-app/src/search.rs
+#: crates/sung-app/src/words.rs
+msgid "Podcasts"
+msgstr "Pódcasts"
+
+#: crates/sung-app/src/podcasts.rs
+msgid "Episodes"
+msgstr "Episodios"
+
+#: crates/sung-app/src/podcasts.rs
+msgid "Heard"
+msgstr "Escuchado"
+
+#: crates/sung-app/src/podcasts.rs
+msgid "{left} left"
+msgstr "Quedan {left}"
+
+#: crates/sung-app/src/podcasts.rs
+msgid "About this episode"
+msgstr "Sobre este episodio"
+
+#: crates/sung-app/src/podcasts.rs
+msgid "1 episode"
+msgid_plural "{count} episodes"
+msgstr[0] "1 episodio"
+msgstr[1] "{count} episodios"
+
+#: crates/sung-app/src/podcasts.rs
+msgid "The latest {count} episodes"
+msgstr "Los últimos {count} episodios"
+
+#: crates/sung-app/src/proxy.rs
+msgid "Proxy"
+msgstr "Proxy"
+
+#: crates/sung-app/src/proxy.rs
+msgid "None: every request goes straight"
+msgstr "Ninguno: cada petición va directa"
+
+#: crates/sung-app/src/proxy.rs
+msgid "This is no address, so nothing is asked of the internet"
+msgstr "Esto no es una dirección, así que no se pide nada a internet"
+
+#: crates/sung-app/src/proxy.rs
+msgid "{address} for every request"
+msgstr "{address} para todas las peticiones"
+
+#: crates/sung-app/src/proxy.rs
+#: crates/sung-app/src/rebinding.rs
+#: crates/sung-app/src/sources.rs
+msgid "Change"
+msgstr "Cambiar"
+
+#: crates/sung-app/src/proxy.rs
+msgid "As in socks5://10.0.0.2:1080, or nothing for none. From the next start of Sung."
+msgstr "Por ejemplo, socks5://10.0.0.2:1080, o vacío para ninguno. Desde el próximo inicio de Sung."
+
+#: crates/sung-app/src/queue.rs
+msgid "More for the queue"
+msgstr "Más opciones de la cola"
+
+#: crates/sung-app/src/queue.rs
+msgid "1 song left"
+msgid_plural "{count} songs left"
+msgstr[0] "Queda 1 canción"
+msgstr[1] "Quedan {count} canciones"
+
+#: crates/sung-app/src/queue.rs
+msgid "{facts}, until {time}"
+msgstr "{facts}, hasta las {time}"
+
+#: crates/sung-app/src/queue.rs
+msgid "Added by you"
+msgstr "Añadidas por ti"
+
+#: crates/sung-app/src/queue.rs
+msgid "Continuing"
+msgstr "Continuación"
+
+#: crates/sung-app/src/queue.rs
+msgid "Added for you"
+msgstr "Añadidas para ti"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Shift+Space, Shift+Up, Down"
+msgstr "Mayús+Espacio o flechas"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Ctrl+Space, Shift+Up, Down"
+msgstr "Ctrl+Espacio, Mayús+flechas"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Go to a tenth of the song"
+msgstr "Ir a una décima parte de la canción"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "0 to 9"
+msgstr "De 0 a 9"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Ctrl+Plus, Minus, 0"
+msgstr "Ctrl+Más, Menos, 0"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Go through the records, play one"
+msgstr "Recorrer los discos y reproducir uno"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Left, Right, Enter"
+msgstr "Flechas, Enter"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Go to a title in a list"
+msgstr "Ir a un título de una lista"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Its first letters"
+msgstr "Sus primeras letras"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Look inside an album or a playlist"
+msgstr "Ver el contenido de un álbum o una lista"
+
+#: crates/sung-app/src/rebinding.rs
+#: crates/sung-model/src/keys.rs
+msgid "Space"
+msgstr "Espacio"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Choose songs"
+msgstr "Seleccionar canciones"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Move a song"
+msgstr "Mover una canción"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Alt+Up, Alt+Down"
+msgstr "Alt+Arriba, Alt+Abajo"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Ctrl+Enter"
+msgstr "Ctrl+Enter"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Shift+Enter"
+msgstr "Mayús+Enter"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Mark lines of lyrics, copy them"
+msgstr "Marcar líneas de la letra y copiarlas"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Shift+Click, Ctrl+C"
+msgstr "Mayús+Clic, Ctrl+C"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Views"
+msgstr "Vistas"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Everything else"
+msgstr "Todo lo demás"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "No key"
+msgstr "Sin tecla"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "{one} or {other}"
+msgstr "{one} o {other}"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Press the keys"
+msgstr "Pulsa las teclas"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Add a second"
+msgstr "Añadir una segunda"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "In place of {keys}"
+msgstr "En lugar de {keys}"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "That key cannot be used"
+msgstr "Esa tecla no se puede usar"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "{keys} is the key for “{action}”"
+msgstr "{keys} es la tecla de “{action}”"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Use it here"
+msgstr "Usarla aquí"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Usual key"
+msgstr "Tecla habitual"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "The system may keep that for itself"
+msgstr "Puede que el sistema se la quede"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "That is needed for writing"
+msgstr "Esa hace falta para escribir"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "That does something else already"
+msgstr "Esa ya hace otra cosa"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Always the same"
+msgstr "Siempre iguales"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "All usual keys"
+msgstr "Todas las teclas habituales"
+
+#: crates/sung-app/src/rebinding.rs
+msgid "Change keys"
+msgstr "Cambiar teclas"
+
+#: crates/sung-app/src/renewing.rs
+msgid "Updating"
+msgstr "Actualizando"
+
+#: crates/sung-app/src/renewing.rs
+msgid "Reading YouTube"
+msgstr "Lectura de YouTube"
+
+#: crates/sung-app/src/renewing.rs
+msgid "When songs from there stop playing, the newest yt-dlp often helps"
+msgstr "Cuando las canciones de allí dejan de sonar, el yt-dlp más nuevo suele ayudar"
+
+#: crates/sung-app/src/resting.rs
+msgid "Minutes, or a time of day"
+msgstr "Minutos o una hora del día"
+
+#: crates/sung-app/src/resting.rs
+msgid "The music stops at {time}"
+msgstr "La música se detendrá a las {time}"
+
+#: crates/sung-app/src/resting.rs
+msgid "The music stops in 1 minute"
+msgid_plural "The music stops in {count} minutes"
+msgstr[0] "La música se detendrá en 1 minuto"
+msgstr[1] "La música se detendrá en {count} minutos"
+
+#: crates/sung-app/src/resting.rs
+msgid "As in 45 or 23:30"
+msgstr "Por ejemplo, 45 o 23:30"
+
+#: crates/sung-app/src/resting.rs
+msgid "Set"
+msgstr "Programar"
+
+#: crates/sung-app/src/rules.rs
+msgid "Words in the title"
+msgstr "Palabras del título"
+
+#: crates/sung-app/src/rules.rs
+msgid "Words in the artist"
+msgstr "Palabras del artista"
+
+#: crates/sung-app/src/rules.rs
+msgid "Words in the album"
+msgstr "Palabras del álbum"
+
+#: crates/sung-app/src/rules.rs
+msgid "From year"
+msgstr "Desde el año"
+
+#: crates/sung-app/src/rules.rs
+msgid "To year"
+msgstr "Hasta el año"
+
+#: crates/sung-app/src/rules.rs
+msgid "From minutes"
+msgstr "Desde (minutos)"
+
+#: crates/sung-app/src/rules.rs
+msgid "To minutes"
+msgstr "Hasta (minutos)"
+
+#: crates/sung-app/src/rules.rs
+msgid "Words in the genre"
+msgstr "Palabras del género"
+
+#: crates/sung-app/src/rules.rs
+msgid "Played at least"
+msgstr "Mínimo de escuchas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Played at most"
+msgstr "Máximo de escuchas"
+
+#: crates/sung-app/src/rules.rs
+msgid "At most so many songs"
+msgstr "Número máximo de canciones"
+
+#: crates/sung-app/src/rules.rs
+msgid "Four digits, as in 1994"
+msgstr "Cuatro dígitos, como 1994"
+
+#: crates/sung-app/src/rules.rs
+msgid "Minutes, as in 4 or 3:30"
+msgstr "Minutos, como 4 o 3:30"
+
+#: crates/sung-app/src/rules.rs
+msgid "A number up to 65,535"
+msgstr "Un número hasta 65 535"
+
+#: crates/sung-app/src/rules.rs
+msgid "One at least"
+msgstr "Al menos uno"
+
+#: crates/sung-app/src/rules.rs
+msgid "Before the first year"
+msgstr "Anterior al primer año"
+
+#: crates/sung-app/src/rules.rs
+msgid "Less than the shortest"
+msgstr "Menos que la duración mínima"
+
+#: crates/sung-app/src/rules.rs
+msgid "Less than the least"
+msgstr "Menos que el mínimo"
+
+#: crates/sung-app/src/rules.rs
+msgid "Any"
+msgstr "Cualquiera"
+
+#: crates/sung-app/src/rules.rs
+msgid "All of these"
+msgstr "Todas estas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Any of these"
+msgstr "Alguna de estas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Songs have"
+msgstr "Las canciones cumplen"
+
+#: crates/sung-app/src/rules.rs
+msgid "7 days"
+msgstr "7 días"
+
+#: crates/sung-app/src/rules.rs
+msgid "30 days"
+msgstr "30 días"
+
+#: crates/sung-app/src/rules.rs
+msgid "90 days"
+msgstr "90 días"
+
+#: crates/sung-app/src/rules.rs
+msgid "A year"
+msgstr "Un año"
+
+#: crates/sung-app/src/rules.rs
+msgid "Never heard"
+msgstr "Nunca escuchadas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Not heard for"
+msgstr "Sin escuchar desde hace"
+
+#: crates/sung-app/src/rules.rs
+msgid "Any time"
+msgstr "Cualquier fecha"
+
+#: crates/sung-app/src/rules.rs
+msgid "Added in the last"
+msgstr "Añadidas hace menos de"
+
+#: crates/sung-app/src/rules.rs
+#: crates/sung-app/src/words.rs
+msgid "1 star"
+msgid_plural "{count} stars"
+msgstr[0] "1 estrella"
+msgstr[1] "{count} estrellas"
+
+#: crates/sung-app/src/rules.rs
+msgid "2 stars"
+msgstr "2 estrellas"
+
+#: crates/sung-app/src/rules.rs
+msgid "3 stars"
+msgstr "3 estrellas"
+
+#: crates/sung-app/src/rules.rs
+msgid "4 stars"
+msgstr "4 estrellas"
+
+#: crates/sung-app/src/rules.rs
+msgid "5 stars"
+msgstr "5 estrellas"
+
+#: crates/sung-app/src/rules.rs
+msgid "At least"
+msgstr "Al menos"
+
+#: crates/sung-app/src/rules.rs
+msgid "Added last"
+msgstr "Últimas añadidas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Played most"
+msgstr "Más reproducidas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Heard last"
+msgstr "Últimas escuchadas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Not heard for longest"
+msgstr "Más tiempo sin escuchar"
+
+#: crates/sung-app/src/rules.rs
+msgid "Newest"
+msgstr "Más nuevas"
+
+#: crates/sung-app/src/rules.rs
+msgid "Most stars"
+msgstr "Más estrellas"
+
+#: crates/sung-app/src/rules.rs
+msgid "By chance, new each day"
+msgstr "Al azar, distintas cada día"
+
+#: crates/sung-app/src/rules.rs
+msgid "In this order"
+msgstr "En este orden"
+
+#: crates/sung-app/src/rules.rs
+msgid "Only liked songs"
+msgstr "Solo canciones favoritas"
+
+#: crates/sung-app/src/search.rs
+#: crates/sung-app/src/statistics.rs
+msgid "All"
+msgstr "Todo"
+
+#: crates/sung-app/src/sections.rs
+#: crates/sung-app/src/settings.rs
+msgid "Appearance"
+msgstr "Apariencia"
+
+#: crates/sung-app/src/sections.rs
+#: crates/sung-app/src/settings.rs
+msgid "Playback"
+msgstr "Reproducción"
+
+#: crates/sung-app/src/sections.rs
+#: crates/sung-app/src/sources.rs
+msgid "Sources"
+msgstr "Fuentes"
+
+#: crates/sung-app/src/sections.rs
+#: crates/sung-app/src/storage.rs
+msgid "Storage"
+msgstr "Almacenamiento"
+
+#: crates/sung-app/src/sections.rs
+msgid "Sections"
+msgstr "Secciones"
+
+#: crates/sung-app/src/sessions.rs
+#: crates/sung-app/src/tops.rs
+msgid "Save this queue"
+msgstr "Guardar esta cola"
+
+#: crates/sung-app/src/sessions.rs
+msgid "No saved queues"
+msgstr "No hay colas guardadas"
+
+#: crates/sung-app/src/sessions.rs
+msgid "Save the queue to go on with it another day"
+msgstr "Guarda la cola para seguir con ella otro día"
+
+#: crates/sung-app/src/sessions.rs
+#: crates/sung-app/src/tops.rs
+msgid "Saved queues"
+msgstr "Colas guardadas"
+
+#: crates/sung-app/src/sessions.rs
+msgid "{songs}, {title} at {time}"
+msgstr "{songs}, {title} en {time}"
+
+#: crates/sung-app/src/sessions.rs
+msgid "Replace with the queue"
+msgstr "Reemplazar por la cola"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/themes.rs
+msgid "Theme"
+msgstr "Tema"
+
+#: crates/sung-app/src/settings.rs
+msgid "Compact rows"
+msgstr "Filas compactas"
+
+#: crates/sung-app/src/settings.rs
+msgid "High contrast"
+msgstr "Alto contraste"
+
+#: crates/sung-app/src/settings.rs
+msgid "Reduce motion"
+msgstr "Reducir el movimiento"
+
+#: crates/sung-app/src/settings.rs
+msgid "Moving covers"
+msgstr "Portadas animadas"
+
+#: crates/sung-app/src/settings.rs
+msgid "Album covers for music videos"
+msgstr "Portadas de álbum para los videos musicales"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Stage"
+msgstr "Escenario"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Backdrop"
+msgstr "Fondo"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Open filling the screen"
+msgstr "Abrir a pantalla completa"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Glow behind the cover"
+msgstr "Resplandor detrás de la portada"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Wave follows the music"
+msgstr "La onda sigue la música"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Songs fly to their place"
+msgstr "Las canciones vuelan a su sitio"
+
+#: crates/sung-app/src/settings.rs
+msgid "Bold text"
+msgstr "Texto en negrita"
+
+#: crates/sung-app/src/settings.rs
+msgid "Always show the focus"
+msgstr "Mostrar siempre el foco"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Weather"
+msgstr "Clima"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sliders.rs
+msgid "Backdrop darkness"
+msgstr "Oscuridad del fondo"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sliders.rs
+msgid "Backdrop colours"
+msgstr "Colores del fondo"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Behind every page"
+msgstr "Detrás de todas las páginas"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/shelving.rs
+msgid "Start page"
+msgstr "Página inicial"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/shelving.rs
+msgid "Shelves"
+msgstr "Estantes"
+
+#: crates/sung-app/src/settings.rs
+msgid "Quality"
+msgstr "Calidad"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sounds.rs
+msgid "Even loudness"
+msgstr "Volumen uniforme"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sliders.rs
+msgid "Crossfade"
+msgstr "Fundido cruzado"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sounds.rs
+msgid "Blend by ear"
+msgstr "Mezclar de oído"
+
+#: crates/sung-app/src/settings.rs
+msgid "Keep playing"
+msgstr "Seguir reproduciendo"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/tuning.rs
+msgid "Speed"
+msgstr "Velocidad"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/tuning.rs
+msgid "Volume step"
+msgstr "Paso del volumen"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/tuning.rs
+msgid "Fade out before sleep"
+msgstr "Bajar el volumen antes del apagado"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/tuning.rs
+msgid "Pause when the output disconnects"
+msgstr "Pausar si se desconecta la salida"
+
+#: crates/sung-app/src/settings.rs
+msgid "Resume long recordings"
+msgstr "Retomar grabaciones largas"
+
+#: crates/sung-app/src/settings.rs
+msgid "Announce songs"
+msgstr "Anunciar canciones"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/verses.rs
+msgid "Find lyrics online"
+msgstr "Buscar letras en línea"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sliders.rs
+msgid "Text size"
+msgstr "Tamaño del texto"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/verses.rs
+msgid "Hide lines that were sung"
+msgstr "Ocultar las líneas ya cantadas"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/verses.rs
+msgid "Poster style"
+msgstr "Estilo de cartel"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sources.rs
+msgid "YouTube cookies"
+msgstr "Cookies de YouTube"
+
+#: crates/sung-app/src/settings.rs
+msgid "Copy from the old Sung"
+msgstr "Copiar del Sung anterior"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/storage.rs
+msgid "Keep songs for playing offline"
+msgstr "Canciones sin conexión"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/storage.rs
+msgid "Kept songs"
+msgstr "Canciones guardadas"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/storage.rs
+msgid "Played lately"
+msgstr "Escuchadas hace poco"
+
+#: crates/sung-app/src/settings.rs
+msgid "No settings with these words"
+msgstr "No hay ajustes con esas palabras"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/tops.rs
+msgid "Find a setting"
+msgstr "Buscar un ajuste"
+
+#: crates/sung-app/src/settings.rs
+msgid "No settings"
+msgstr "Ningún ajuste"
+
+#: crates/sung-app/src/settings.rs
+msgid "1 setting"
+msgid_plural "{count} settings"
+msgstr[0] "1 ajuste"
+msgstr[1] "{count} ajustes"
+
+#: crates/sung-app/src/settings.rs
+msgid "Also after a click, on what was clicked"
+msgstr "También después de un clic, en lo que se pulsó"
+
+#: crates/sung-app/src/settings.rs
+msgid "From a file beside the music, or from Apple Music"
+msgstr "De un archivo junto a la música o de Apple Music"
+
+#: crates/sung-app/src/settings.rs
+msgid "Looked up at Apple Music"
+msgstr "Se buscan en Apple Music"
+
+#: crates/sung-app/src/settings.rs
+msgid "Best"
+msgstr "Máxima"
+
+#: crates/sung-app/src/settings.rs
+msgid "Data saver"
+msgstr "Ahorro"
+
+#: crates/sung-app/src/settings.rs
+#: crates/sung-app/src/sounds.rs
+msgid "Quiet and loud songs play about equally loud"
+msgstr "Las canciones suaves y las fuertes suenan más o menos igual"
+
+#: crates/sung-app/src/settings.rs
+msgid "Similar songs follow when the queue ends"
+msgstr "Cuando la cola termina, siguen canciones similares"
+
+#: crates/sung-app/src/settings.rs
+msgid "Those of 20 minutes or more go on where they stopped"
+msgstr "Las de 20 minutos o más siguen donde se quedaron"
+
+#: crates/sung-app/src/settings.rs
+msgid "The system shows each song as it begins"
+msgstr "El sistema muestra cada canción cuando empieza"
+
+#: crates/sung-app/src/settings.rs
+msgid "No history, statistics or reports until Sung closes"
+msgstr "Sin historial, estadísticas ni registros hasta que Sung se cierre"
+
+#: crates/sung-app/src/settings.rs
+msgid "Likes, playlists and history"
+msgstr "Favoritas, listas de reproducción e historial"
+
+#: crates/sung-app/src/shelving.rs
+#: crates/sung-app/src/tuning.rs
+msgid "Reset"
+msgstr "Restablecer"
+
+#: crates/sung-app/src/shelving.rs
+msgid "Arrange Home"
+msgstr "Organizar Inicio"
+
+#: crates/sung-app/src/shelving.rs
+msgid "Arrange"
+msgstr "Organizar"
+
+#: crates/sung-app/src/sizing.rs
+msgid "This window has room for {size}"
+msgstr "En esta ventana cabe {size}"
+
+#: crates/sung-app/src/sizing.rs
+msgid "The system asks for {size}"
+msgstr "El sistema pide {size}"
+
+#: crates/sung-app/src/sizing.rs
+#: crates/sung-app/src/themes.rs
+msgid "System"
+msgstr "Sistema"
+
+#: crates/sung-app/src/sizing.rs
+msgid "Larger interface"
+msgstr "Interfaz más grande"
+
+#: crates/sung-app/src/sizing.rs
+msgid "Smaller interface"
+msgstr "Interfaz más pequeña"
+
+#: crates/sung-app/src/sizing.rs
+msgid "Ctrl+Plus"
+msgstr "Ctrl+Más"
+
+#: crates/sung-app/src/sizing.rs
+msgid "Ctrl+Minus"
+msgstr "Ctrl+Menos"
+
+#: crates/sung-app/src/sizing.rs
+msgid "Usual interface size"
+msgstr "Tamaño habitual de la interfaz"
+
+#: crates/sung-app/src/sizing.rs
+msgid "Ctrl+0"
+msgstr "Ctrl+0"
+
+#: crates/sung-app/src/sliders.rs
+msgid "Backdrop softness"
+msgstr "Suavidad del fondo"
+
+#: crates/sung-app/src/sliders.rs
+msgid "Window transparency"
+msgstr "Transparencia de la ventana"
+
+#: crates/sung-app/src/sliders.rs
+msgid "Soft"
+msgstr "Suave"
+
+#: crates/sung-app/src/sliders.rs
+msgid "Vivid"
+msgstr "Vivo"
+
+#: crates/sung-app/src/sliders.rs
+msgid "Songs are blended by ear"
+msgstr "Las canciones se mezclan de oído"
+
+#: crates/sung-app/src/sliders.rs
+msgid "Not with a backdrop behind every page"
+msgstr "No con un fondo detrás de todas las páginas"
+
+#: crates/sung-app/src/songs.rs
+msgid "Disc {disc}"
+msgstr "Disco {disc}"
+
+#: crates/sung-app/src/sounds.rs
+#: crates/sung-app/src/tone.rs
+msgid "Tone"
+msgstr "Tono"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Equaliser"
+msgstr "Ecualizador"
+
+#: crates/sung-app/src/sounds.rs
+#: crates/sung-model/src/sound.rs
+msgid "Bass"
+msgstr "Graves"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Treble"
+msgstr "Agudos"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Room"
+msgstr "Sala"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Hall"
+msgstr "Auditorio"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Radio"
+msgstr "Radio"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Slowed"
+msgstr "Ralentizada"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Sped up"
+msgstr "Acelerada"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Headphones like speakers"
+msgstr "Auriculares como altavoces"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Quieter singer"
+msgstr "Voz más baja"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Karaoke"
+msgstr "Karaoke"
+
+#: crates/sung-app/src/sounds.rs
+msgid "How loud"
+msgstr "Intensidad"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Highest volume"
+msgstr "Volumen máximo"
+
+#: crates/sung-app/src/sounds.rs
+msgid "As it is"
+msgstr "Tal cual"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Wide echo"
+msgstr "Eco amplio"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Next door"
+msgstr "Habitación de al lado"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Old radio"
+msgstr "Radio antigua"
+
+#: crates/sung-app/src/sounds.rs
+#: crates/sung-model/src/stage.rs
+msgid "Quiet"
+msgstr "Suave"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Usual"
+msgstr "Normal"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Loud"
+msgstr "Fuerte"
+
+#: crates/sung-app/src/sounds.rs
+msgid "How much of the room"
+msgstr "Cantidad de sala"
+
+#: crates/sung-app/src/sounds.rs
+msgid "How much quieter"
+msgstr "Cuánto más baja"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Slowed or sped up"
+msgstr "Ralentizar o acelerar"
+
+#: crates/sung-app/src/sounds.rs
+msgid "As they are"
+msgstr "Tal cual"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Slowed and wide"
+msgstr "Ralentizada y amplia"
+
+#: crates/sung-app/src/sounds.rs
+msgid "This song is played outside Sung. What is chosen here is for all others."
+msgstr "Esta canción se reproduce fuera de Sung. Lo que elijas aquí vale para todas las demás."
+
+#: crates/sung-app/src/sounds.rs
+msgid "Song"
+msgstr "Canción"
+
+#: crates/sung-app/src/sounds.rs
+msgctxt "of an effect"
+msgid "Light"
+msgstr "Suave"
+
+#: crates/sung-app/src/sounds.rs
+#: crates/sung-app/src/verses.rs
+#: crates/sung-model/src/stage.rs
+msgid "Wide"
+msgstr "Amplio"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Not with this song, which is in mono"
+msgstr "No con esta canción, que está en mono"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Say what the sound is"
+msgstr "Mostrar los datos del sonido"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Its codec, its bit rate and what is done to it"
+msgstr "Su códec, su tasa de bits y lo que se le aplica"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Tone, rooms, headphones and more"
+msgstr "Tono, salas, auriculares y más"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Open"
+msgstr "Abrir"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Open Sound"
+msgstr "Abrir Sonido"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Two songs overlap for as long as the one fades and the other begins"
+msgstr "Dos canciones se solapan mientras una se apaga y la otra empieza"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Not for this song"
+msgstr "No para esta canción"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Not in mono"
+msgstr "No en mono"
+
+#: crates/sung-app/src/sounds.rs
+msgid "{first} and {count} more"
+msgstr "{first} y {count} más"
+
+#: crates/sung-app/src/sounds.rs
+msgid "Like speakers"
+msgstr "Como altavoces"
+
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/tops.rs
+msgid "Genres"
+msgstr "Géneros"
+
+#: crates/sung-app/src/sources.rs
+msgid "Chart"
+msgstr "Éxitos"
+
+#: crates/sung-app/src/sources.rs
+msgid "A hundred by chance"
+msgstr "Cien al azar"
+
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/tending.rs
+msgid "The file is missing"
+msgstr "Falta el archivo"
+
+#: crates/sung-app/src/sources.rs
+msgid "{name} is not connected"
+msgstr "{name} no está conectado"
+
+#: crates/sung-app/src/sources.rs
+msgid "Add a folder"
+msgstr "Añadir una carpeta"
+
+#: crates/sung-app/src/sources.rs
+msgid "No music folders"
+msgstr "No hay carpetas de música"
+
+#: crates/sung-app/src/sources.rs
+msgid "Songs in a folder you add are found and kept up to date"
+msgstr "Las canciones de una carpeta que añades se encuentran y se mantienen al día"
+
+#: crates/sung-app/src/sources.rs
+msgid "Stop"
+msgstr "Detener"
+
+#: crates/sung-app/src/sources.rs
+msgid "No liked songs there"
+msgstr "No hay canciones favoritas allí"
+
+#: crates/sung-app/src/sources.rs
+msgid "No songs here"
+msgstr "Aquí no hay canciones"
+
+#: crates/sung-app/src/sources.rs
+msgid "No albums here"
+msgstr "Aquí no hay álbumes"
+
+#: crates/sung-app/src/sources.rs
+msgid "No artists here"
+msgstr "Aquí no hay artistas"
+
+#: crates/sung-app/src/sources.rs
+msgid "No genres here"
+msgstr "Aquí no hay géneros"
+
+#: crates/sung-app/src/sources.rs
+msgid "No folders here"
+msgstr "Aquí no hay carpetas"
+
+#: crates/sung-app/src/sources.rs
+msgid "Search in"
+msgstr "Buscar en"
+
+#: crates/sung-app/src/sources.rs
+msgid "Added {ago}"
+msgstr "Añadidas {ago}"
+
+#: crates/sung-app/src/sources.rs
+msgid "For songs that need an account"
+msgstr "Para canciones que necesitan una cuenta"
+
+#: crates/sung-app/src/sources.rs
+msgid "Remove YouTube cookies"
+msgstr "Quitar las cookies de YouTube"
+
+#: crates/sung-app/src/sources.rs
+msgid "Add"
+msgstr "Añadir"
+
+#: crates/sung-app/src/sources.rs
+msgid "Add YouTube cookies"
+msgstr "Añadir cookies de YouTube"
+
+#: crates/sung-app/src/sources.rs
+msgid "Add music folders"
+msgstr "Añadir carpetas de música"
+
+#: crates/sung-app/src/sources.rs
+msgid "Change music folders"
+msgstr "Cambiar las carpetas de música"
+
+#: crates/sung-app/src/sources.rs
+msgid "Connect {name}"
+msgstr "Conectar {name}"
+
+#: crates/sung-app/src/sources.rs
+msgid "Change {name}"
+msgstr "Cambiar {name}"
+
+#: crates/sung-app/src/sources.rs
+msgid "Connection"
+msgstr "Conexión"
+
+#: crates/sung-app/src/sources.rs
+msgid "Stop looking"
+msgstr "Dejar de buscar"
+
+#: crates/sung-app/src/sources.rs
+msgid "Look for changes"
+msgstr "Buscar cambios"
+
+#: crates/sung-app/src/sources.rs
+msgid "Add files"
+msgstr "Añadir archivos"
+
+#: crates/sung-app/src/sources.rs
+msgid "Remove missing"
+msgstr "Quitar las que faltan"
+
+#: crates/sung-app/src/sources.rs
+msgid "Everything"
+msgstr "Todo"
+
+#: crates/sung-app/src/sources.rs
+msgid "Keep the queue there"
+msgstr "Guardar la cola allí"
+
+#: crates/sung-app/src/sources.rs
+msgid "Go on with its queue"
+msgstr "Seguir con su cola"
+
+#: crates/sung-app/src/sources.rs
+msgid "Find the file"
+msgstr "Buscar el archivo"
+
+#: crates/sung-app/src/sources.rs
+msgid "Remove this song"
+msgstr "Quitar esta canción"
+
+#: crates/sung-app/src/sources.rs
+#: crates/sung-app/src/taste.rs
+msgid "No rating"
+msgstr "Sin valoración"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Language"
+msgstr "Idioma"
+
+#: crates/sung-app/src/speaking.rs
+msgctxt "a language"
+msgid "System default"
+msgstr "Del sistema"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Cut"
+msgstr "Cortar"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Paste"
+msgstr "Pegar"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Select All"
+msgstr "Seleccionar todo"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Redo"
+msgstr "Rehacer"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Edit"
+msgstr "Edición"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Window"
+msgstr "Ventana"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Minimize"
+msgstr "Minimizar"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Maximize"
+msgstr "Maximizar"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Restore"
+msgstr "Restaurar"
+
+#: crates/sung-app/src/speaking.rs
+msgctxt "a window"
+msgid "Zoom"
+msgstr "Ampliar o reducir"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Bring All to Front"
+msgstr "Traer todo al frente"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Start Dictation…"
+msgstr "Iniciar dictado…"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Emoji & Symbols"
+msgstr "Emojis y símbolos"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Spelling and Grammar"
+msgstr "Ortografía y gramática"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Check Spelling While Typing"
+msgstr "Revisar ortografía al escribir"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Substitutions"
+msgstr "Sustituciones"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Smart Quotes"
+msgstr "Comillas tipográficas"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Smart Dashes"
+msgstr "Guiones tipográficos"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Text Replacement"
+msgstr "Sustitución de texto"
+
+#: crates/sung-app/src/speaking.rs
+msgid "About {name}"
+msgstr "Acerca de {name}"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Services"
+msgstr "Servicios"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Hide {name}"
+msgstr "Ocultar {name}"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Hide Others"
+msgstr "Ocultar otros"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Show All"
+msgstr "Mostrar todo"
+
+#: crates/sung-app/src/speaking.rs
+msgid "Quit {name}"
+msgstr "Salir de {name}"
+
+#: crates/sung-app/src/speaking.rs
+#: crates/sung-ui/src/loading.rs
+msgid "Loading"
+msgstr "Cargando"
+
+#: crates/sung-app/src/stage/records.rs
+msgid "{number} of {count}: {title}, {artist}"
+msgstr "{number} de {count}: {title}, {artist}"
+
+#: crates/sung-app/src/stage/records.rs
+#: crates/sung-model/src/stage.rs
+msgid "Records"
+msgstr "Discos"
+
+#: crates/sung-app/src/stage/records.rs
+msgid "Plays with Enter"
+msgstr "Se reproduce con Enter"
+
+#: crates/sung-app/src/stage/screening.rs
+msgid "Video of {title}"
+msgstr "Video de {title}"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Give the screen back"
+msgstr "Salir de pantalla completa"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Fill the screen"
+msgstr "Pantalla completa"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "The backdrop goes on behind Home and the lists while the window is in use"
+msgstr "El fondo sigue detrás de Inicio y de las listas mientras se usa la ventana"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "The now playing page, without the desktop around it"
+msgstr "La página de reproducción, sin el escritorio alrededor"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "The wave of the seek bar is as high as the song is loud"
+msgstr "La onda de la barra de progreso es tan alta como fuerte suena la canción"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "A song you like or queue sends its cover there"
+msgstr "Al marcar una canción como favorita o ponerla en la cola, su portada vuela hasta allí"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Rests while another window is in use"
+msgstr "Descansa mientras se usa otra ventana"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Takes more of the processor while a song plays"
+msgstr "Usa más el procesador mientras suena una canción"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Moving cover in the mini player"
+msgstr "Portada animada en el minirreproductor"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Watch the video"
+msgstr "Ver el video"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Stage: {name}"
+msgstr "Escenario: {name}"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Weather: {name}"
+msgstr "Clima: {name}"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Mini player: {name}"
+msgstr "Minirreproductor: {name}"
+
+#: crates/sung-app/src/stage/sheet.rs
+msgid "Backdrop: {name}"
+msgstr "Fondo: {name}"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Week"
+msgstr "Semana"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Month"
+msgstr "Mes"
+
+#: crates/sung-app/src/statistics.rs
+msgid "What you listen to is counted here"
+msgstr "Aquí se cuenta lo que escuchas"
+
+#: crates/sung-app/src/statistics.rs
+msgctxt "of the statistics"
+msgid "Time"
+msgstr "Periodo"
+
+#: crates/sung-app/src/statistics.rs
+msgid "In 7 days"
+msgstr "En 7 días"
+
+#: crates/sung-app/src/statistics.rs
+msgid "In 30 days"
+msgstr "En 30 días"
+
+#: crates/sung-app/src/statistics.rs
+msgid "In 365 days"
+msgstr "En 365 días"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Since the beginning"
+msgstr "Desde el principio"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Mon"
+msgstr "lun"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Tue"
+msgstr "mar"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Wed"
+msgstr "mié"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Thu"
+msgstr "jue"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Fri"
+msgstr "vie"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Sat"
+msgstr "sáb"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Sun"
+msgstr "dom"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Jan"
+msgstr "ene"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Feb"
+msgstr "feb"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Mar"
+msgstr "mar"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Apr"
+msgstr "abr"
+
+#: crates/sung-app/src/statistics.rs
+msgctxt "shortened"
+msgid "May"
+msgstr "may"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Jun"
+msgstr "jun"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Jul"
+msgstr "jul"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Aug"
+msgstr "ago"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Sep"
+msgstr "sep"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Oct"
+msgstr "oct"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Nov"
+msgstr "nov"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Dec"
+msgstr "dic"
+
+#: crates/sung-app/src/statistics.rs
+msgid "{weekday} {day} {month} {year}"
+msgstr "{weekday} {day} {month} {year}"
+
+#: crates/sung-app/src/statistics.rs
+msgid "{day} {month} {year}"
+msgstr "{day} {month} {year}"
+
+#: crates/sung-app/src/statistics.rs
+msgid "{when}, nothing played"
+msgstr "{when}, nada reproducido"
+
+#: crates/sung-app/src/statistics.rs
+msgid "Listening by day. {day}"
+msgstr "Escucha por días. {day}"
+
+#: crates/sung-app/src/statistics.rs
+msgid "No days with music yet"
+msgstr "Todavía no hay días con música"
+
+#: crates/sung-app/src/statistics.rs
+msgid "1 day in a row at most"
+msgid_plural "{count} days in a row at most"
+msgstr[0] "Racha más larga: 1 día"
+msgstr[1] "Racha más larga: {count} días"
+
+#: crates/sung-app/src/statistics.rs
+msgid "1 day in a row, more than ever"
+msgid_plural "{count} days in a row, more than ever"
+msgstr[0] "Racha de 1 día, la más larga hasta ahora"
+msgstr[1] "Racha de {count} días, la más larga hasta ahora"
+
+#: crates/sung-app/src/statistics.rs
+msgid "1 day in a row, {longest} at most"
+msgid_plural "{count} days in a row, {longest} at most"
+msgstr[0] "Racha de 1 día, {longest} como máximo"
+msgstr[1] "Racha de {count} días, {longest} como máximo"
+
+#: crates/sung-app/src/storage.rs
+msgid "½ GB"
+msgstr "½ GB"
+
+#: crates/sung-app/src/storage.rs
+msgid "1 GB"
+msgstr "1 GB"
+
+#: crates/sung-app/src/storage.rs
+msgid "4 GB"
+msgstr "4 GB"
+
+#: crates/sung-app/src/storage.rs
+msgid "16 GB"
+msgstr "16 GB"
+
+#: crates/sung-app/src/taste.rs
+msgid "Give songs stars"
+msgstr "Dar estrellas a las canciones"
+
+#: crates/sung-app/src/taste.rs
+msgid "Mark explicit songs"
+msgstr "Señalar las canciones explícitas"
+
+#: crates/sung-app/src/taste.rs
+msgid "Not for me"
+msgstr "No es para mí"
+
+#: crates/sung-app/src/taste.rs
+msgid "Songs and artists you leave out never play by themselves"
+msgstr "Las canciones y los artistas que excluyes nunca suenan por sí solos"
+
+#: crates/sung-app/src/taste.rs
+msgid "1 song or artist is left out"
+msgid_plural "{count} songs and artists are left out"
+msgstr[0] "1 canción o artista excluido"
+msgstr[1] "{count} canciones y artistas excluidos"
+
+#: crates/sung-app/src/taste.rs
+msgid "From 1 to 5, beside the heart and for smart playlists"
+msgstr "De 1 a 5, junto al corazón y para las listas inteligentes"
+
+#: crates/sung-app/src/taste.rs
+msgid "With an E beside their name, where the source says so"
+msgstr "Con una E junto al nombre, cuando la fuente lo indica"
+
+#: crates/sung-app/src/taste.rs
+msgid "Let it play by itself again"
+msgstr "Dejar que vuelva a sonar por sí sola"
+
+#: crates/sung-app/src/taste.rs
+msgid "Rate the song: {stars}"
+msgstr "Valorar la canción: {stars}"
+
+#: crates/sung-app/src/taste.rs
+msgid "Nothing is left out any more"
+msgstr "Ya no queda nada excluido"
+
+#: crates/sung-app/src/taste.rs
+msgid "Let {name} play by itself again"
+msgstr "Dejar que {name} vuelva a sonar por sí solo"
+
+#: crates/sung-app/src/tending.rs
+msgid "In the playlist already"
+msgstr "Ya está en la lista"
+
+#: crates/sung-app/src/tending.rs
+msgid "No song is there twice, and no file is missing."
+msgstr "Ninguna canción está repetida y no falta ningún archivo."
+
+#: crates/sung-app/src/tending.rs
+msgid "Songs to remove"
+msgstr "Canciones que se quitarán"
+
+#: crates/sung-app/src/tending.rs
+msgid "Remove {songs}"
+msgstr "Quitar {songs}"
+
+#: crates/sung-app/src/tending.rs
+msgid "{songs}, called “{title}”"
+msgstr "{songs} con el título “{title}”"
+
+#: crates/sung-app/src/tending.rs
+msgid "One is kept each time this playlist changes."
+msgstr "Se guarda una cada vez que cambia esta lista de reproducción."
+
+#: crates/sung-app/src/themes.rs
+msgid "Light"
+msgstr "Claro"
+
+#: crates/sung-app/src/themes.rs
+msgid "Dark"
+msgstr "Oscuro"
+
+#: crates/sung-app/src/tone.rs
+msgid "For this output"
+msgstr "Para esta salida"
+
+#: crates/sung-app/src/tone.rs
+msgid "For {output}"
+msgstr "Para {output}"
+
+#: crates/sung-app/src/tone.rs
+msgid "For headphones, {output}"
+msgstr "Para auriculares, {output}"
+
+#: crates/sung-app/src/tone.rs
+msgid "Curves"
+msgstr "Curvas"
+
+#: crates/sung-app/src/tone.rs
+msgid "Hold to hear the original"
+msgstr "Mantén pulsado para oír el original"
+
+#: crates/sung-app/src/tops.rs
+msgid "Page"
+msgstr "Página"
+
+#: crates/sung-app/src/tops.rs
+msgid "Shuffle liked songs"
+msgstr "Reproducir favoritas en orden aleatorio"
+
+#: crates/sung-app/src/tops.rs
+msgid "Clear statistics"
+msgstr "Borrar estadísticas"
+
+#: crates/sung-app/src/tops.rs
+msgid "Search {source}"
+msgstr "Buscar en {source}"
+
+#: crates/sung-app/src/tops.rs
+msgctxt "kinds of things"
+msgid "Show"
+msgstr "Mostrar"
+
+#: crates/sung-app/src/tops.rs
+msgid "Songs, albums, artists"
+msgstr "Canciones, álbumes, artistas"
+
+#: crates/sung-app/src/tops.rs
+msgid "1 result"
+msgid_plural "{count} results"
+msgstr[0] "1 resultado"
+msgstr[1] "{count} resultados"
+
+#: crates/sung-app/src/tops.rs
+msgid "No results"
+msgstr "Ningún resultado"
+
+#: crates/sung-app/src/tops.rs
+msgid "Lists"
+msgstr "Listas"
+
+#: crates/sung-app/src/tuning.rs
+msgid "{seconds} s earlier"
+msgstr "{seconds} s antes"
+
+#: crates/sung-app/src/tuning.rs
+msgid "{seconds} s later"
+msgstr "{seconds} s después"
+
+#: crates/sung-app/src/tuning.rs
+#: crates/sung-app/src/words.rs
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+#: crates/sung-app/src/tuning.rs
+msgid "End of song"
+msgstr "Fin de la canción"
+
+#: crates/sung-app/src/tuning.rs
+msgid "End of queue"
+msgstr "Fin de la cola"
+
+#: crates/sung-app/src/tuning.rs
+msgid "Turn off"
+msgstr "Desactivar"
+
+#: crates/sung-app/src/tuning.rs
+msgid "{minutes} minutes"
+msgstr "{minutes} minutos"
+
+#: crates/sung-app/src/tuning.rs
+msgid "Another time"
+msgstr "Otro tiempo"
+
+#: crates/sung-app/src/tuning.rs
+#: crates/sung-app/src/verses.rs
+msgid "Timing"
+msgstr "Desfase"
+
+#: crates/sung-app/src/tuning.rs
+msgid "Speeds"
+msgstr "Velocidades"
+
+#: crates/sung-app/src/tuning.rs
+msgid "Keep the pitch"
+msgstr "Mantener el tono"
+
+#: crates/sung-app/src/tuning.rs
+msgid "Speed, {speed}"
+msgstr "Velocidad, {speed}"
+
+#: crates/sung-app/src/tuning.rs
+msgid "The last 30 seconds of the sleep timer"
+msgstr "Los últimos 30 segundos del temporizador de apagado"
+
+#: crates/sung-app/src/tuning.rs
+msgid "When headphones are pulled out, for example"
+msgstr "Al desenchufar los auriculares, por ejemplo"
+
+#: crates/sung-app/src/verses.rs
+msgid "More for the lyrics"
+msgstr "Más opciones de la letra"
+
+#: crates/sung-app/src/verses.rs
+msgid "Find a line"
+msgstr "Buscar una línea"
+
+#: crates/sung-app/src/verses.rs
+msgid "Use the original"
+msgstr "Usar la original"
+
+#: crates/sung-app/src/verses.rs
+msgid "You chose no lyrics for this song"
+msgstr "Elegiste que esta canción no tenga letra"
+
+#: crates/sung-app/src/verses.rs
+#: crates/sung-model/src/stage.rs
+msgid "Words"
+msgstr "Letra"
+
+#: crates/sung-app/src/verses.rs
+msgid "No lines"
+msgstr "Ninguna línea"
+
+#: crates/sung-app/src/verses.rs
+msgid "1 line"
+msgid_plural "{count} lines"
+msgstr[0] "1 línea"
+msgstr[1] "{count} líneas"
+
+#: crates/sung-app/src/verses.rs
+msgid "No line has these words"
+msgstr "Ninguna línea tiene esas palabras"
+
+#: crates/sung-app/src/verses.rs
+msgid "Lines"
+msgstr "Líneas"
+
+#: crates/sung-app/src/verses.rs
+msgid "Light up word by word"
+msgstr "Iluminar palabra por palabra"
+
+#: crates/sung-app/src/verses.rs
+msgid "Centre the lines"
+msgstr "Centrar las líneas"
+
+#: crates/sung-app/src/verses.rs
+msgid "Fade lines that are far"
+msgstr "Atenuar las líneas lejanas"
+
+#: crates/sung-app/src/verses.rs
+msgid "Times beside the pointer"
+msgstr "Tiempos junto al puntero"
+
+#: crates/sung-app/src/verses.rs
+msgid "Latin letters underneath"
+msgstr "Alfabeto latino debajo"
+
+#: crates/sung-app/src/verses.rs
+msgid "Second voices underneath"
+msgstr "Segundas voces debajo"
+
+#: crates/sung-app/src/verses.rs
+msgid "Lines follow one another"
+msgstr "Las líneas se siguen unas a otras"
+
+#: crates/sung-app/src/verses.rs
+msgid "Light on the sung line"
+msgstr "Luz en la línea cantada"
+
+#: crates/sung-app/src/verses.rs
+msgid "The sung word rises"
+msgstr "La palabra cantada se eleva"
+
+#: crates/sung-app/src/verses.rs
+msgid "Space between lines"
+msgstr "Espacio entre líneas"
+
+#: crates/sung-app/src/verses.rs
+msgid "Asks lrclib.net when a song brings none"
+msgstr "Consulta lrclib.net cuando una canción no trae letra"
+
+#: crates/sung-app/src/verses.rs
+msgid "For Korean, Russian, Greek and Japanese without kanji"
+msgstr "Para coreano, ruso, griego y japonés sin kanji"
+
+#: crates/sung-app/src/verses.rs
+msgid "The words in round brackets, a size smaller"
+msgstr "Las palabras entre paréntesis, un tamaño más pequeñas"
+
+#: crates/sung-app/src/verses.rs
+msgid "Where words have times of their own"
+msgstr "Donde las palabras tienen sus propios tiempos"
+
+#: crates/sung-app/src/verses.rs
+msgid "Normal"
+msgstr "Normal"
+
+#: crates/sung-app/src/verses.rs
+msgid "Wider"
+msgstr "Más amplio"
+
+#: crates/sung-app/src/view.rs
+msgid "Close the navigation"
+msgstr "Cerrar la navegación"
+
+#: crates/sung-app/src/view.rs
+msgid "Open the navigation"
+msgstr "Abrir la navegación"
+
+#: crates/sung-app/src/viewer.rs
+msgid "Cover of {title}"
+msgstr "Portada de {title}"
+
+#: crates/sung-app/src/viewer.rs
+msgid "{percent}, show all"
+msgstr "{percent}, mostrar todo"
+
+#: crates/sung-app/src/viewer.rs
+msgid "Zoom out"
+msgstr "Alejar"
+
+#: crates/sung-app/src/viewer.rs
+msgid "Zoom in"
+msgstr "Acercar"
+
+#: crates/sung-app/src/volume.rs
+msgid "Volume in percent"
+msgstr "Volumen en porcentaje"
+
+#: crates/sung-app/src/volume.rs
+msgid "Volume {now}, type another"
+msgstr "Volumen {now}, escribe otro"
+
+#: crates/sung-app/src/welcome.rs
+msgid "Where is your music?"
+msgstr "¿Dónde está tu música?"
+
+#: crates/sung-app/src/welcome.rs
+msgid "How should Sung look?"
+msgstr "¿Qué aspecto debe tener Sung?"
+
+#: crates/sung-app/src/welcome.rs
+msgid "Where should Sung open?"
+msgstr "¿Dónde debe abrirse Sung?"
+
+#: crates/sung-app/src/welcome.rs
+msgid "Files"
+msgstr "Archivos"
+
+#: crates/sung-app/src/welcome.rs
+msgid "Server"
+msgstr "Servidor"
+
+#: crates/sung-app/src/welcome.rs
+msgid "First steps"
+msgstr "Primeros pasos"
+
+#: crates/sung-app/src/welcome.rs
+msgid "Songs on the web need no setup. Just search."
+msgstr "Las canciones de internet no necesitan configuración. Solo busca."
+
+#: crates/sung-app/src/welcome.rs
+msgid "Skip"
+msgstr "Omitir"
+
+#: crates/sung-app/src/welcome.rs
+msgid "Step {number} of {count}"
+msgstr "Paso {number} de {count}"
+
+#: crates/sung-app/src/widening.rs
+msgid "Width of the lyrics"
+msgstr "Ancho de la letra"
+
+#: crates/sung-app/src/widening.rs
+msgid "Width of the queue"
+msgstr "Ancho de la cola"
+
+#: crates/sung-app/src/widening.rs
+msgid "{count} points"
+msgstr "{count} puntos"
+
+#: crates/sung-app/src/wishes.rs
+msgid "The system asks for this"
+msgstr "El sistema lo pide"
+
+#: crates/sung-app/src/words.rs
+msgid "{seconds} seconds"
+msgstr "{seconds} segundos"
+
+#: crates/sung-app/src/words.rs
+msgid "1 minute {seconds}"
+msgstr "1 minuto {seconds}"
+
+#: crates/sung-app/src/words.rs
+msgid "{minutes} minutes {seconds}"
+msgstr "{minutes} minutos {seconds}"
+
+#: crates/sung-app/src/words.rs
+msgid "January"
+msgstr "enero"
+
+#: crates/sung-app/src/words.rs
+msgid "February"
+msgstr "febrero"
+
+#: crates/sung-app/src/words.rs
+msgid "March"
+msgstr "marzo"
+
+#: crates/sung-app/src/words.rs
+msgid "April"
+msgstr "abril"
+
+#: crates/sung-app/src/words.rs
+msgid "May"
+msgstr "mayo"
+
+#: crates/sung-app/src/words.rs
+msgid "June"
+msgstr "junio"
+
+#: crates/sung-app/src/words.rs
+msgid "July"
+msgstr "julio"
+
+#: crates/sung-app/src/words.rs
+msgid "August"
+msgstr "agosto"
+
+#: crates/sung-app/src/words.rs
+msgid "September"
+msgstr "septiembre"
+
+#: crates/sung-app/src/words.rs
+msgid "October"
+msgstr "octubre"
+
+#: crates/sung-app/src/words.rs
+msgid "November"
+msgstr "noviembre"
+
+#: crates/sung-app/src/words.rs
+msgid "December"
+msgstr "diciembre"
+
+#: crates/sung-app/src/words.rs
+msgid "{day} {month} {year}, {time}"
+msgstr "{day} de {month} de {year}, {time}"
+
+#: crates/sung-app/src/words.rs
+msgid "am"
+msgstr "a. m."
+
+#: crates/sung-app/src/words.rs
+msgid "pm"
+msgstr "p. m."
+
+#: crates/sung-app/src/words.rs
+msgid "{hours} h"
+msgstr "{hours} h"
+
+#: crates/sung-app/src/words.rs
+msgid "{hours} h {minutes} min"
+msgstr "{hours} h {minutes} min"
+
+#: crates/sung-app/src/words.rs
+msgid "once"
+msgid_plural "{count} times"
+msgstr[0] "una vez"
+msgstr[1] "{count} veces"
+
+#: crates/sung-app/src/words.rs
+msgid "just now"
+msgstr "ahora mismo"
+
+#: crates/sung-app/src/words.rs
+msgid "1 minute ago"
+msgid_plural "{count} minutes ago"
+msgstr[0] "hace 1 minuto"
+msgstr[1] "hace {count} minutos"
+
+#: crates/sung-app/src/words.rs
+msgid "1 hour ago"
+msgid_plural "{count} hours ago"
+msgstr[0] "hace 1 hora"
+msgstr[1] "hace {count} horas"
+
+#: crates/sung-app/src/words.rs
+msgid "1 day ago"
+msgid_plural "{count} days ago"
+msgstr[0] "hace 1 día"
+msgstr[1] "hace {count} días"
+
+#: crates/sung-app/src/words.rs
+msgid "1 week ago"
+msgid_plural "{count} weeks ago"
+msgstr[0] "hace 1 semana"
+msgstr[1] "hace {count} semanas"
+
+#: crates/sung-app/src/words.rs
+msgid "1 month ago"
+msgid_plural "{count} months ago"
+msgstr[0] "hace 1 mes"
+msgstr[1] "hace {count} meses"
+
+#: crates/sung-app/src/words.rs
+msgid "1 year ago"
+msgid_plural "{count} years ago"
+msgstr[0] "hace 1 año"
+msgstr[1] "hace {count} años"
+
+#: crates/sung-app/src/words.rs
+msgid "No connection"
+msgstr "Sin conexión"
+
+#: crates/sung-app/src/words.rs
+msgid "Your library is still here."
+msgstr "Tu biblioteca sigue aquí."
+
+#: crates/sung-app/src/words.rs
+msgid "This needs an account"
+msgstr "Esto necesita una cuenta"
+
+#: crates/sung-app/src/words.rs
+msgid "This is not available any more"
+msgstr "Esto ya no está disponible"
+
+#: crates/sung-app/src/words.rs
+msgid "This did not load"
+msgstr "Esto no se cargó"
+
+#: crates/sung-app/src/words.rs
+msgid "Needs an account"
+msgstr "Necesita una cuenta"
+
+#: crates/sung-app/src/words.rs
+msgid "Not available"
+msgstr "No disponible"
+
+#: crates/sung-app/src/words.rs
+msgid "{name} does not understand YouTube any more"
+msgstr "{name} ya no entiende YouTube"
+
+#: crates/sung-app/src/words.rs
+msgid "{name} is not installed"
+msgstr "{name} no está instalado"
+
+#: crates/sung-app/src/words.rs
+msgid "Looking for music"
+msgstr "Buscando música"
+
+#: crates/sung-app/src/words.rs
+msgid "Looking for music, {files} so far"
+msgstr "Buscando música, {files} hasta ahora"
+
+#: crates/sung-app/src/words.rs
+msgid "Reading {done} of {files}"
+msgstr "Leyendo {done} de {files}"
+
+#: crates/sung-app/src/words.rs
+msgid "1 file"
+msgid_plural "{count} files"
+msgstr[0] "1 archivo"
+msgstr[1] "{count} archivos"
+
+#: crates/sung-app/src/words.rs
+msgid "Single"
+msgstr "Sencillo"
+
+#: crates/sung-app/src/words.rs
+msgid "EP"
+msgstr "EP"
+
+#: crates/sung-app/src/words.rs
+msgid "Podcast"
+msgstr "Pódcast"
+
+#: crates/sung-app/src/words.rs
+msgid "1 album"
+msgid_plural "{count} albums"
+msgstr[0] "1 álbum"
+msgstr[1] "{count} álbumes"
+
+#: crates/sung-app/src/words.rs
+msgid "Singles and EPs"
+msgstr "Sencillos y EP"
+
+#: crates/sung-app/src/words.rs
+msgid "Featured on"
+msgstr "Aparece en"
+
+#: crates/sung-app/src/words.rs
+msgid "Playlists by them"
+msgstr "Sus listas de reproducción"
+
+#: crates/sung-app/src/words.rs
+msgid "Similar artists"
+msgstr "Artistas similares"
+
+#: crates/sung-audio/src/lib.rs
+#: crates/sung-catalog/src/error.rs
+#: crates/sung-process/src/lib.rs
+#: crates/sung-state/src/core.rs
+msgid "{program} is not installed"
+msgstr "{program} no está instalado"
+
+#: crates/sung-audio/src/lib.rs
+msgid "cannot be decoded: {error}"
+msgstr "no se puede decodificar: {error}"
+
+#: crates/sung-audio/src/lib.rs
+msgid "the download stopped"
+msgstr "la descarga se detuvo"
+
+#: crates/sung-audio/src/lib.rs
+msgid "no sound output: {error}"
+msgstr "no hay salida de sonido: {error}"
+
+#: crates/sung-catalog/src/error.rs
+msgid "no connection to the catalogue"
+msgstr "no hay conexión con el catálogo"
+
+#: crates/sung-catalog/src/error.rs
+msgid "the catalogue wants a login"
+msgstr "el catálogo pide iniciar sesión"
+
+#: crates/sung-catalog/src/error.rs
+msgid "not available"
+msgstr "no disponible"
+
+#: crates/sung-catalog/src/error.rs
+msgid "not available in your country"
+msgstr "no disponible en tu país"
+
+#: crates/sung-catalog/src/error.rs
+msgid "YouTube refuses for now. Try again later"
+msgstr "YouTube lo rechaza por ahora. Inténtalo más tarde"
+
+#: crates/sung-catalog/src/error.rs
+msgid "{program} does not understand the catalogue. A newer version of it may help"
+msgstr "{program} no entiende el catálogo. Una versión más nueva puede ayudar"
+
+#: crates/sung-cider/src/connection.rs
+msgid "Cider does not answer. Open it, and turn on its API under Settings, Connectivity"
+msgstr "Cider no responde. Ábrelo y activa su API en Settings, Connectivity"
+
+#: crates/sung-cider/src/connection.rs
+msgid "Cider does not accept the token"
+msgstr "Cider no acepta el token"
+
+#: crates/sung-cider/src/connection.rs
+msgid "Apple Music does not answer through Cider. Is it signed in there?"
+msgstr "Apple Music no responde a través de Cider. ¿Has iniciado sesión allí?"
+
+#: crates/sung-cider/src/connection.rs
+msgid "this address does not answer as Cider does"
+msgstr "esta dirección no responde como Cider"
+
+#: crates/sung-cider/src/connection.rs
+msgid "Apple Music does not have it any more"
+msgstr "Apple Music ya no la tiene"
+
+#: crates/sung-cider/src/connection.rs
+msgid "Cider did not start the song. Is Apple Music signed in there?"
+msgstr "Cider no empezó la canción. ¿Has iniciado sesión en Apple Music allí?"
+
+#: crates/sung-covers/src/film.rs
+msgid "the file is not there"
+msgstr "el archivo no está ahí"
+
+#: crates/sung-covers/src/film.rs
+msgid "only GIF, WebP, MP4 and WebM files can move a cover"
+msgstr "solo los archivos GIF, WebP, MP4 y WebM pueden animar una portada"
+
+#: crates/sung-covers/src/film.rs
+msgid "the file is a picture that does not move"
+msgstr "el archivo es una imagen que no se mueve"
+
+#: crates/sung-covers/src/film.rs
+msgid "moving WebP files need FFmpeg 9.0 or newer"
+msgstr "los archivos WebP animados necesitan FFmpeg 9.0 o posterior"
+
+#: crates/sung-covers/src/film.rs
+msgid "a cover may have 128 MB and 4096 pixels a side at most"
+msgstr "una portada puede tener como máximo 128 MB y 4096 píxeles por lado"
+
+#: crates/sung-covers/src/reel.rs
+msgid "the video cannot be read"
+msgstr "el video no se puede leer"
+
+#: crates/sung-desktop/src/linux/power.rs
+#: crates/sung-desktop/src/others/presence.rs
+msgid "Music is playing"
+msgstr "Está sonando música"
+
+#: crates/sung-desktop/src/sign.rs
+msgid "Open {name}"
+msgstr "Abrir {name}"
+
+#: crates/sung-desktop/src/sign.rs
+#: crates/sung-model/src/keys.rs
+msgid "Quit"
+msgstr "Salir"
+
+#. How a number of four digits is written. If there is nothing between its digits, nothing is put there.
+#: crates/sung-language/src/numbers.rs
+msgid "1,234"
+msgstr "1234"
+
+#. How a longer number is written: what stands every three digits, and before a fraction.
+#: crates/sung-language/src/numbers.rs
+msgid "12,345.6"
+msgstr "12 345,6"
+
+#: crates/sung-model/src/finds.rs
+msgid "Worldwide"
+msgstr "Todo el mundo"
+
+#: crates/sung-model/src/finds.rs
+msgid "Argentina"
+msgstr "Argentina"
+
+#: crates/sung-model/src/finds.rs
+msgid "Australia"
+msgstr "Australia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Austria"
+msgstr "Austria"
+
+#: crates/sung-model/src/finds.rs
+msgid "Belgium"
+msgstr "Bélgica"
+
+#: crates/sung-model/src/finds.rs
+msgid "Bolivia"
+msgstr "Bolivia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Brazil"
+msgstr "Brasil"
+
+#: crates/sung-model/src/finds.rs
+msgid "Canada"
+msgstr "Canadá"
+
+#: crates/sung-model/src/finds.rs
+msgid "Chile"
+msgstr "Chile"
+
+#: crates/sung-model/src/finds.rs
+msgid "Colombia"
+msgstr "Colombia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Costa Rica"
+msgstr "Costa Rica"
+
+#: crates/sung-model/src/finds.rs
+msgid "Czechia"
+msgstr "Chequia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Denmark"
+msgstr "Dinamarca"
+
+#: crates/sung-model/src/finds.rs
+msgid "Dominican Republic"
+msgstr "República Dominicana"
+
+#: crates/sung-model/src/finds.rs
+msgid "Ecuador"
+msgstr "Ecuador"
+
+#: crates/sung-model/src/finds.rs
+msgid "Egypt"
+msgstr "Egipto"
+
+#: crates/sung-model/src/finds.rs
+msgid "El Salvador"
+msgstr "El Salvador"
+
+#: crates/sung-model/src/finds.rs
+msgid "Estonia"
+msgstr "Estonia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Finland"
+msgstr "Finlandia"
+
+#: crates/sung-model/src/finds.rs
+msgid "France"
+msgstr "Francia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Germany"
+msgstr "Alemania"
+
+#: crates/sung-model/src/finds.rs
+msgid "Guatemala"
+msgstr "Guatemala"
+
+#: crates/sung-model/src/finds.rs
+msgid "Honduras"
+msgstr "Honduras"
+
+#: crates/sung-model/src/finds.rs
+msgid "Hong Kong"
+msgstr "Hong Kong"
+
+#: crates/sung-model/src/finds.rs
+msgid "Hungary"
+msgstr "Hungría"
+
+#: crates/sung-model/src/finds.rs
+msgid "Iceland"
+msgstr "Islandia"
+
+#: crates/sung-model/src/finds.rs
+msgid "India"
+msgstr "India"
+
+#: crates/sung-model/src/finds.rs
+msgid "Indonesia"
+msgstr "Indonesia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Ireland"
+msgstr "Irlanda"
+
+#: crates/sung-model/src/finds.rs
+msgid "Israel"
+msgstr "Israel"
+
+#: crates/sung-model/src/finds.rs
+msgid "Italy"
+msgstr "Italia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Japan"
+msgstr "Japón"
+
+#: crates/sung-model/src/finds.rs
+msgid "Kenya"
+msgstr "Kenia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Luxembourg"
+msgstr "Luxemburgo"
+
+#: crates/sung-model/src/finds.rs
+msgid "Malaysia"
+msgstr "Malasia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Mexico"
+msgstr "México"
+
+#: crates/sung-model/src/finds.rs
+msgid "Netherlands"
+msgstr "Países Bajos"
+
+#: crates/sung-model/src/finds.rs
+msgid "New Zealand"
+msgstr "Nueva Zelanda"
+
+#: crates/sung-model/src/finds.rs
+msgid "Nicaragua"
+msgstr "Nicaragua"
+
+#: crates/sung-model/src/finds.rs
+msgid "Nigeria"
+msgstr "Nigeria"
+
+#: crates/sung-model/src/finds.rs
+msgid "Norway"
+msgstr "Noruega"
+
+#: crates/sung-model/src/finds.rs
+msgid "Panama"
+msgstr "Panamá"
+
+#: crates/sung-model/src/finds.rs
+msgid "Paraguay"
+msgstr "Paraguay"
+
+#: crates/sung-model/src/finds.rs
+msgid "Peru"
+msgstr "Perú"
+
+#: crates/sung-model/src/finds.rs
+msgid "Philippines"
+msgstr "Filipinas"
+
+#: crates/sung-model/src/finds.rs
+msgid "Poland"
+msgstr "Polonia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Portugal"
+msgstr "Portugal"
+
+#: crates/sung-model/src/finds.rs
+msgid "Romania"
+msgstr "Rumania"
+
+#: crates/sung-model/src/finds.rs
+msgid "Russia"
+msgstr "Rusia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Saudi Arabia"
+msgstr "Arabia Saudita"
+
+#: crates/sung-model/src/finds.rs
+msgid "Serbia"
+msgstr "Serbia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Singapore"
+msgstr "Singapur"
+
+#: crates/sung-model/src/finds.rs
+msgid "South Africa"
+msgstr "Sudáfrica"
+
+#: crates/sung-model/src/finds.rs
+msgid "South Korea"
+msgstr "Corea del Sur"
+
+#: crates/sung-model/src/finds.rs
+msgid "Spain"
+msgstr "España"
+
+#: crates/sung-model/src/finds.rs
+msgid "Sweden"
+msgstr "Suecia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Switzerland"
+msgstr "Suiza"
+
+#: crates/sung-model/src/finds.rs
+msgid "Taiwan"
+msgstr "Taiwán"
+
+#: crates/sung-model/src/finds.rs
+msgid "Tanzania"
+msgstr "Tanzania"
+
+#: crates/sung-model/src/finds.rs
+msgid "Thailand"
+msgstr "Tailandia"
+
+#: crates/sung-model/src/finds.rs
+msgid "Turkey"
+msgstr "Turquía"
+
+#: crates/sung-model/src/finds.rs
+msgid "Uganda"
+msgstr "Uganda"
+
+#: crates/sung-model/src/finds.rs
+msgid "Ukraine"
+msgstr "Ucrania"
+
+#: crates/sung-model/src/finds.rs
+msgid "United Arab Emirates"
+msgstr "Emiratos Árabes Unidos"
+
+#: crates/sung-model/src/finds.rs
+msgid "United Kingdom"
+msgstr "Reino Unido"
+
+#: crates/sung-model/src/finds.rs
+msgid "United States"
+msgstr "Estados Unidos"
+
+#: crates/sung-model/src/finds.rs
+msgid "Uruguay"
+msgstr "Uruguay"
+
+#: crates/sung-model/src/finds.rs
+msgid "Vietnam"
+msgstr "Vietnam"
+
+#: crates/sung-model/src/finds.rs
+msgid "Zimbabwe"
+msgstr "Zimbabue"
+
+#: crates/sung-model/src/keys.rs
+msgid "Cmd"
+msgstr "Cmd"
+
+#: crates/sung-model/src/keys.rs
+msgid "Ctrl"
+msgstr "Ctrl"
+
+#: crates/sung-model/src/keys.rs
+msgid "Option"
+msgstr "Option"
+
+#: crates/sung-model/src/keys.rs
+msgid "Alt"
+msgstr "Alt"
+
+#: crates/sung-model/src/keys.rs
+msgid "Shift"
+msgstr "Mayús"
+
+#: crates/sung-model/src/keys.rs
+msgid "Plus"
+msgstr "Más"
+
+#: crates/sung-model/src/keys.rs
+msgid "Minus"
+msgstr "Menos"
+
+#: crates/sung-model/src/keys.rs
+msgid "Left"
+msgstr "Izquierda"
+
+#: crates/sung-model/src/keys.rs
+msgid "Right"
+msgstr "Derecha"
+
+#: crates/sung-model/src/keys.rs
+msgid "Up"
+msgstr "Arriba"
+
+#: crates/sung-model/src/keys.rs
+msgid "Down"
+msgstr "Abajo"
+
+#: crates/sung-model/src/keys.rs
+msgid "Play or pause"
+msgstr "Reproducir o pausar"
+
+#: crates/sung-model/src/keys.rs
+msgid "Back 10 seconds"
+msgstr "Retroceder 10 segundos"
+
+#: crates/sung-model/src/keys.rs
+msgid "Forward 10 seconds"
+msgstr "Avanzar 10 segundos"
+
+#: crates/sung-model/src/keys.rs
+msgid "Back 0.1 seconds"
+msgstr "Retroceder 0,1 segundos"
+
+#: crates/sung-model/src/keys.rs
+msgid "Forward 0.1 seconds"
+msgstr "Avanzar 0,1 segundos"
+
+#: crates/sung-model/src/keys.rs
+msgid "Louder"
+msgstr "Subir el volumen"
+
+#: crates/sung-model/src/keys.rs
+msgid "Quieter"
+msgstr "Bajar el volumen"
+
+#: crates/sung-model/src/keys.rs
+msgid "Like the song"
+msgstr "Marcar la canción como favorita"
+
+#: crates/sung-model/src/keys.rs
+msgid "Visualiser, on the playing page"
+msgstr "Visualizador, en la página de reproducción"
+
+#: crates/sung-model/src/keys.rs
+msgid "Next stage, or shape of the mini player"
+msgstr "Siguiente escenario, o forma del minirreproductor"
+
+#: crates/sung-model/src/keys.rs
+msgid "Next backdrop, on the playing page"
+msgstr "Siguiente fondo, en la página de reproducción"
+
+#: crates/sung-model/src/keys.rs
+msgid "Fill the screen, on the playing page"
+msgstr "Pantalla completa, en la página de reproducción"
+
+#: crates/sung-model/src/keys.rs
+msgid "Find a setting, in Settings"
+msgstr "Buscar un ajuste, en Ajustes"
+
+#: crates/sung-model/src/keys.rs
+msgid "Go to Home"
+msgstr "Ir a Inicio"
+
+#: crates/sung-model/src/keys.rs
+msgid "Go to Search"
+msgstr "Ir a Buscar"
+
+#: crates/sung-model/src/keys.rs
+msgid "Go to Library"
+msgstr "Ir a Biblioteca"
+
+#: crates/sung-model/src/keys.rs
+msgid "Go to Discover"
+msgstr "Ir a Descubrir"
+
+#: crates/sung-model/src/keys.rs
+msgid "Go to Settings"
+msgstr "Ir a Ajustes"
+
+#: crates/sung-model/src/keys.rs
+msgid "Choose all songs"
+msgstr "Seleccionar todas las canciones"
+
+#: crates/sung-model/src/keys.rs
+msgid "All keys"
+msgstr "Todas las teclas"
+
+#: crates/sung-model/src/sound.rs
+msgid "Flat"
+msgstr "Plano"
+
+#: crates/sung-model/src/sound.rs
+msgid "Warm"
+msgstr "Cálido"
+
+#: crates/sung-model/src/sound.rs
+msgid "Voice"
+msgstr "Voz"
+
+#: crates/sung-model/src/sound.rs
+msgid "Bright"
+msgstr "Brillante"
+
+#: crates/sung-model/src/sound.rs
+msgid "Quiet evenings"
+msgstr "Noches tranquilas"
+
+#: crates/sung-model/src/sound.rs
+msgid "Small speakers"
+msgstr "Altavoces pequeños"
+
+#: crates/sung-model/src/sound.rs
+msgid "Lively"
+msgstr "Animado"
+
+#: crates/sung-model/src/stage.rs
+msgid "Horizon"
+msgstr "Horizonte"
+
+#: crates/sung-model/src/stage.rs
+msgid "Video"
+msgstr "Video"
+
+#: crates/sung-model/src/stage.rs
+msgid "Drift"
+msgstr "Deriva"
+
+#: crates/sung-model/src/stage.rs
+msgid "Black"
+msgstr "Negro"
+
+#: crates/sung-model/src/stage.rs
+msgid "By season"
+msgstr "Estacional"
+
+#: crates/sung-model/src/stage.rs
+msgid "Snow"
+msgstr "Nieve"
+
+#: crates/sung-model/src/stage.rs
+msgid "Petals"
+msgstr "Pétalos"
+
+#: crates/sung-model/src/stage.rs
+msgid "Fireflies"
+msgstr "Luciérnagas"
+
+#: crates/sung-model/src/stage.rs
+msgid "Leaves"
+msgstr "Hojas"
+
+#: crates/sung-model/src/stage.rs
+msgid "Card"
+msgstr "Tarjeta"
+
+#: crates/sung-model/src/stage.rs
+msgid "Square"
+msgstr "Cuadrado"
+
+#: crates/sung-model/src/stage.rs
+msgid "Strip"
+msgstr "Tira"
+
+#: crates/sung-model/src/table.rs
+msgid "Added"
+msgstr "Añadida"
+
+#: crates/sung-model/src/table.rs
+msgid "Plays"
+msgstr "Escuchas"
+
+#: crates/sung-model/src/table.rs
+msgid "Last heard"
+msgstr "Última vez"
+
+#: crates/sung-model/src/table.rs
+msgid "Stars"
+msgstr "Estrellas"
+
+#: crates/sung-net/src/error.rs
+msgid "no connection: {error}"
+msgstr "no hay conexión: {error}"
+
+#: crates/sung-net/src/error.rs
+msgid "the server answered {code}"
+msgstr "el servidor respondió {code}"
+
+#: crates/sung-net/src/error.rs
+msgid "the answer is larger than {count} bytes"
+msgstr "la respuesta ocupa más de {count} bytes"
+
+#: crates/sung-net/src/error.rs
+msgid "not a usable request: {error}"
+msgstr "la petición no es válida: {error}"
+
+#: crates/sung-net/src/error.rs
+msgid "unexpected answer: {error}"
+msgstr "respuesta inesperada: {error}"
+
+#: crates/sung-net/src/error.rs
+msgid "could not write the download: {error}"
+msgstr "no se pudo escribir la descarga: {error}"
+
+#: crates/sung-process/src/lib.rs
+msgid "could not start {name}: {error}"
+msgstr "no se pudo iniciar {name}: {error}"
+
+#: crates/sung-server/src/connection.rs
+msgid "the music server does not answer"
+msgstr "el servidor de música no responde"
+
+#: crates/sung-server/src/connection.rs
+msgid "the music server does not accept the name and password"
+msgstr "el servidor de música no acepta el nombre y la contraseña"
+
+#: crates/sung-server/src/connection.rs
+msgid "this account cannot be used with a password by other apps"
+msgstr "otras aplicaciones no pueden usar esta cuenta con una contraseña"
+
+#: crates/sung-server/src/connection.rs
+msgid "your account on the music server does not allow this"
+msgstr "tu cuenta en el servidor de música no lo permite"
+
+#: crates/sung-server/src/connection.rs
+msgid "the music server needs a Premium licence for this"
+msgstr "el servidor de música necesita una licencia Premium para esto"
+
+#: crates/sung-server/src/connection.rs
+msgid "the version of the music server does not fit"
+msgstr "la versión del servidor de música no es compatible"
+
+#: crates/sung-server/src/connection.rs
+msgid "the music server is at another address now. Enter that one"
+msgstr "el servidor de música está ahora en otra dirección. Escribe esa"
+
+#: crates/sung-server/src/connection.rs
+msgid "this address does not answer as a music server does"
+msgstr "esta dirección no responde como un servidor de música"
+
+#: crates/sung-server/src/connection.rs
+msgid "the music server does not have it any more"
+msgstr "el servidor de música ya no la tiene"
+
+#: crates/sung-server/src/connection.rs
+msgid "it is on a music server that is not connected"
+msgstr "está en un servidor de música que no está conectado"
+
+#: crates/sung-server/src/connection.rs
+msgid "the playlist was changed elsewhere, so nothing was done"
+msgstr "la lista de reproducción se cambió en otro sitio, así que no se hizo nada"
+
+#: crates/sung-server/src/connection.rs
+msgid "it is too much for the music server at once"
+msgstr "es demasiado de una vez para el servidor de música"
+
+#: crates/sung-server/src/connection.rs
+msgid "this kind of music server cannot do that"
+msgstr "este tipo de servidor de música no puede hacerlo"
+
+#: crates/sung-server/src/connection.rs
+msgid "the music server could not do it"
+msgstr "el servidor de música no pudo hacerlo"
+
+#: crates/sung-state/src/cider.rs
+#: crates/sung-state/src/listens.rs
+#: crates/sung-state/src/server.rs
+msgid "that is not an address"
+msgstr "eso no es una dirección"
+
+#: crates/sung-state/src/cider.rs
+#: crates/sung-state/src/listens.rs
+#: crates/sung-state/src/server.rs
+msgid "it cannot be saved: {error}"
+msgstr "no se puede guardar: {error}"
+
+#: crates/sung-state/src/colours.rs
+msgid "it is too large"
+msgstr "es demasiado grande"
+
+#: crates/sung-state/src/colours.rs
+msgid "{file} is not used as it is now, {why}"
+msgstr "{file} no se usa tal como está: {why}"
+
+#: crates/sung-state/src/cookies.rs
+msgid "The cookies cannot be saved: {error}"
+msgstr "No se pueden guardar las cookies: {error}"
+
+#: crates/sung-state/src/cookies.rs
+msgid "The cookies cannot be removed: {error}"
+msgstr "No se pueden quitar las cookies: {error}"
+
+#: crates/sung-state/src/cookies.rs
+msgid "the file is larger than 2 MB"
+msgstr "el archivo ocupa más de 2 MB"
+
+#: crates/sung-state/src/cookies.rs
+msgid "there are none of YouTube in the file"
+msgstr "en el archivo no hay ninguna de YouTube"
+
+#: crates/sung-state/src/cookies.rs
+msgid "the file is not in the format of Netscape, often called cookies.txt"
+msgstr "el archivo no tiene el formato de Netscape, a menudo llamado cookies.txt"
+
+#: crates/sung-state/src/core.rs
+msgid "Playing next"
+msgstr "Sonará a continuación"
+
+#: crates/sung-state/src/core.rs
+msgid "Added to the queue"
+msgstr "Añadido a la cola"
+
+#: crates/sung-state/src/core.rs
+msgid "Artists spread out"
+msgstr "Artistas separados"
+
+#: crates/sung-state/src/core.rs
+msgid "Queue cleared"
+msgstr "Cola vaciada"
+
+#: crates/sung-state/src/core.rs
+msgid "Curve deleted"
+msgstr "Curva eliminada"
+
+#: crates/sung-state/src/core.rs
+msgid "The settings are as they were then"
+msgstr "Los ajustes están como entonces"
+
+#: crates/sung-state/src/core.rs
+msgid "All settings are back to the usual"
+msgstr "Todos los ajustes vuelven a ser los habituales"
+
+#: crates/sung-state/src/core.rs
+msgid "You follow {count} already, which is as many as there can be"
+msgstr "Ya sigues a {count}, el máximo posible"
+
+#: crates/sung-state/src/core.rs
+msgid "Queue replaced"
+msgstr "Cola reemplazada"
+
+#: crates/sung-state/src/core.rs
+msgid "Removed from the queue"
+msgstr "Quitada de la cola"
+
+#: crates/sung-state/src/core.rs
+msgid "Removed {count} songs from the queue"
+msgstr "{count} canciones quitadas de la cola"
+
+#: crates/sung-state/src/core.rs
+#: crates/sung-state/src/core/found.rs
+msgid "There are no songs in it"
+msgstr "No contiene canciones"
+
+#: crates/sung-state/src/core.rs
+msgid "Could not play it: {why}"
+msgstr "No se pudo reproducir: {why}"
+
+#: crates/sung-state/src/core.rs
+msgid "Could not load more: {why}"
+msgstr "No se pudo cargar más: {why}"
+
+#: crates/sung-state/src/core.rs
+msgid "Output disconnected. The music is paused."
+msgstr "Se desconectó la salida. La música está en pausa."
+
+#: crates/sung-state/src/core.rs
+msgid "Cider plays something else now"
+msgstr "Cider reproduce ahora otra cosa"
+
+#: crates/sung-state/src/core.rs
+msgid "Sleep timer ended"
+msgstr "El temporizador de apagado ha terminado"
+
+#: crates/sung-state/src/core.rs
+msgid "No similar songs: {why}"
+msgstr "No hay canciones similares: {why}"
+
+#: crates/sung-state/src/core.rs
+msgid "Skipped “{title}”: {why}"
+msgstr "Se omitió “{title}”: {why}"
+
+#: crates/sung-state/src/core.rs
+msgid "no connection"
+msgstr "no hay conexión"
+
+#: crates/sung-state/src/core.rs
+msgid "it needs a login"
+msgstr "necesita iniciar sesión"
+
+#: crates/sung-state/src/core.rs
+msgid "it is not available"
+msgstr "no está disponible"
+
+#: crates/sung-state/src/core.rs
+msgid "{program} does not understand YouTube any more"
+msgstr "{program} ya no entiende YouTube"
+
+#: crates/sung-state/src/core.rs
+msgid "Copied {liked} liked songs, {playlists} playlists and {plays} plays"
+msgstr "Se copiaron {liked} canciones favoritas, {playlists} listas de reproducción y {plays} reproducciones"
+
+#: crates/sung-state/src/core.rs
+msgid "{count} rows were left out"
+msgstr "{count} filas se quedaron fuera"
+
+#: crates/sung-state/src/core/found.rs
+msgid "There is nothing to play yet"
+msgstr "Todavía no hay nada que reproducir"
+
+#: crates/sung-state/src/core/found.rs
+msgid "Nothing was found"
+msgstr "No se encontró nada"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Library saved as “{file}”"
+msgstr "Biblioteca guardada como “{file}”"
+
+#: crates/sung-state/src/core/library.rs
+#: crates/sung-state/src/core/server.rs
+msgid "Deleted “{title}”"
+msgstr "Se eliminó “{title}”"
+
+#: crates/sung-state/src/core/library.rs
+msgid "“{name}” will not play by itself any more"
+msgstr "“{name}” ya no sonará por sí solo"
+
+#: crates/sung-state/src/core/library.rs
+#: crates/sung-state/src/core/server.rs
+msgid "It is in “{title}” already"
+msgstr "Ya está en “{title}”"
+
+#: crates/sung-state/src/core/library.rs
+#: crates/sung-state/src/core/server.rs
+msgid "They are in “{title}” already"
+msgstr "Ya están en “{title}”"
+
+#: crates/sung-state/src/core/library.rs
+#: crates/sung-state/src/core/server.rs
+msgid "Added to “{title}”"
+msgstr "Añadida a “{title}”"
+
+#: crates/sung-state/src/core/library.rs
+msgid "“{title}” is as it was before"
+msgstr "“{title}” está como antes"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Added whom you follow"
+msgstr "Se añadieron los artistas y pódcasts que sigues"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Everything in it was here already"
+msgstr "Ya estaba aquí todo lo que contiene"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Added {songs} and {playlists}"
+msgstr "Se añadieron {songs} y {playlists}"
+
+#: crates/sung-state/src/core/library.rs
+msgid "1 liked song"
+msgid_plural "{count} liked songs"
+msgstr[0] "1 canción favorita"
+msgstr[1] "{count} canciones favoritas"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Removed 1 song from your files"
+msgid_plural "Removed {count} songs from your files"
+msgstr[0] "1 canción quitada de tus archivos"
+msgstr[1] "{count} canciones quitadas de tus archivos"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Playlist saved as “{file}”"
+msgstr "Lista de reproducción guardada como “{file}”"
+
+#: crates/sung-state/src/core/library.rs
+msgid "1 song is not a file on this computer"
+msgid_plural "{count} songs are not files on this computer"
+msgstr[0] "1 canción no es un archivo de este equipo"
+msgstr[1] "{count} canciones no son archivos de este equipo"
+
+#: crates/sung-state/src/core/library.rs
+msgid "There are no music files of this computer in it"
+msgstr "No contiene archivos de música de este equipo"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Added “{title}” with 1 song"
+msgid_plural "Added “{title}” with {count} songs"
+msgstr[0] "Se añadió “{title}” con 1 canción"
+msgstr[1] "Se añadió “{title}” con {count} canciones"
+
+#: crates/sung-state/src/core/library.rs
+msgid "1 song could not be found"
+msgid_plural "{count} songs could not be found"
+msgstr[0] "1 canción no se encontró"
+msgstr[1] "{count} canciones no se encontraron"
+
+#: crates/sung-state/src/core/library.rs
+msgid "yt-dlp {version} is the newest there is"
+msgstr "yt-dlp {version} es la versión más nueva"
+
+#: crates/sung-state/src/core/library.rs
+msgid "yt-dlp {version} is ready"
+msgstr "yt-dlp {version} está listo"
+
+#: crates/sung-state/src/core/library.rs
+msgid "The newest yt-dlp could not be fetched: {why}"
+msgstr "No se pudo descargar el yt-dlp más nuevo: {why}"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Added 1 song to “{title}”"
+msgid_plural "Added {count} songs to “{title}”"
+msgstr[0] "1 canción añadida a “{title}”"
+msgstr[1] "{count} canciones añadidas a “{title}”"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Removed 1 song from “{title}”"
+msgid_plural "Removed {count} songs from “{title}”"
+msgstr[0] "1 canción quitada de “{title}”"
+msgstr[1] "{count} canciones quitadas de “{title}”"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Liked 1 song"
+msgid_plural "Liked {count} songs"
+msgstr[0] "1 canción añadida a favoritas"
+msgstr[1] "{count} canciones añadidas a favoritas"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Removed 1 song from Liked songs"
+msgid_plural "Removed {count} songs from Liked songs"
+msgstr[0] "1 canción quitada de favoritas"
+msgstr[1] "{count} canciones quitadas de favoritas"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Add again"
+msgstr "Añadir otra vez"
+
+#: crates/sung-state/src/core/library.rs
+msgid "Add {count} again"
+msgstr "Añadir {count} otra vez"
+
+#: crates/sung-state/src/core/server.rs
+msgid "the playlist"
+msgstr "la lista de reproducción"
+
+#: crates/sung-state/src/core/server.rs
+msgid "There is nothing in the queue"
+msgstr "No hay nada en la cola"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not rate “{title}”: {why}"
+msgstr "No se pudo valorar “{title}”: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Made “{title}” on the music server"
+msgstr "Se creó “{title}” en el servidor de música"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not make “{title}”: {why}"
+msgstr "No se pudo crear “{title}”: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Queue saved on the music server"
+msgstr "Cola guardada en el servidor de música"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not save the queue: {why}"
+msgstr "No se pudo guardar la cola: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "There is no queue on the music server"
+msgstr "No hay ninguna cola en el servidor de música"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not get the queue: {why}"
+msgstr "No se pudo obtener la cola: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not like “{title}”: {why}"
+msgstr "No se pudo añadir “{title}” a favoritas: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not unlike “{title}”: {why}"
+msgstr "No se pudo quitar “{title}” de favoritas: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not like {count} songs: {why}"
+msgstr "No se pudieron añadir {count} canciones a favoritas: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not unlike {count} songs: {why}"
+msgstr "No se pudieron quitar {count} canciones de favoritas: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Nothing was added to “{title}”"
+msgstr "No se añadió nada a “{title}”"
+
+#: crates/sung-state/src/core/server.rs
+msgid "Could not change “{title}”: {why}"
+msgstr "No se pudo cambiar “{title}”: {why}"
+
+#: crates/sung-state/src/core/server.rs
+msgid "1 song is not from there"
+msgid_plural "{count} songs are not from there"
+msgstr[0] "1 canción no es de allí"
+msgstr[1] "{count} canciones no son de allí"
+
+#: crates/sung-state/src/covers.rs
+msgid "The picture could not be read: {error}"
+msgstr "No se pudo leer la imagen: {error}"
+
+#: crates/sung-state/src/covers.rs
+msgid "That is not a picture."
+msgstr "Eso no es una imagen."
+
+#: crates/sung-state/src/covers.rs
+msgid "The picture is larger than 32 MB."
+msgstr "La imagen ocupa más de 32 MB."
+
+#: crates/sung-state/src/covers.rs
+msgid "Only PNG, JPEG and WebP pictures can be used."
+msgstr "Solo se pueden usar imágenes PNG, JPEG y WebP."
+
+#: crates/sung-state/src/covers.rs
+msgid "The picture is damaged, or has more than 32 megapixels."
+msgstr "La imagen está dañada o tiene más de 32 megapíxeles."
+
+#: crates/sung-state/src/covers.rs
+msgid "The picture could not be kept: {error}"
+msgstr "No se pudo guardar la imagen: {error}"
+
+#: crates/sung-state/src/errands.rs
+msgid "Not everything could be removed: {error}"
+msgstr "No se pudo quitar todo: {error}"
+
+#: crates/sung-state/src/errands.rs
+msgid "The playlist could not be saved: {error}"
+msgstr "No se pudo guardar la lista de reproducción: {error}"
+
+#: crates/sung-state/src/errands.rs
+msgid "The cookies cannot be used: {why}"
+msgstr "No se pueden usar las cookies: {why}"
+
+#: crates/sung-state/src/errands.rs
+msgid "The playlist could not be read: {error}"
+msgstr "No se pudo leer la lista de reproducción: {error}"
+
+#: crates/sung-state/src/errands.rs
+msgid "it is larger than 4 MB"
+msgstr "ocupa más de 4 MB"
+
+#: crates/sung-state/src/fetch.rs
+msgid "the file is not there any more"
+msgstr "el archivo ya no está ahí"
+
+#: crates/sung-state/src/films.rs
+msgid "That file has a name that cannot be kept"
+msgstr "El nombre de ese archivo no se puede guardar"
+
+#: crates/sung-state/src/films.rs
+msgid "The cover stays as it is: {error}"
+msgstr "La portada se queda como está: {error}"
+
+#: crates/sung-state/src/listens.rs
+msgid "it is at another address now"
+msgstr "ahora está en otra dirección"
+
+#: crates/sung-state/src/listens.rs
+msgid "nobody there takes listens"
+msgstr "allí nadie recibe escuchas"
+
+#: crates/sung-state/src/listens.rs
+msgid "it did not understand us"
+msgstr "no nos entendió"
+
+#: crates/sung-state/src/listens.rs
+msgid "the token is missing"
+msgstr "falta el token"
+
+#: crates/sung-state/src/listens.rs
+msgid "it needs https, or others can read the token"
+msgstr "necesita https; si no, otros podrían leer el token"
+
+#: crates/sung-state/src/local.rs
+msgid "Music files cannot be read: {name} is not installed"
+msgstr "No se pueden leer archivos de música: {name} no está instalado"
+
+#: crates/sung-state/src/local.rs
+msgid "1 file could not be read"
+msgid_plural "{count} files could not be read"
+msgstr[0] "1 archivo no se pudo leer"
+msgstr[1] "{count} archivos no se pudieron leer"
+
+#: crates/sung-state/src/local.rs
+msgid "Found it again"
+msgstr "Se encontró de nuevo"
+
+#: crates/sung-state/src/local.rs
+msgid "Nothing new in the music folders"
+msgstr "No hay nada nuevo en las carpetas de música"
+
+#: crates/sung-state/src/local.rs
+msgid "Read 1 song again"
+msgid_plural "Read {count} songs again"
+msgstr[0] "1 canción leída de nuevo"
+msgstr[1] "{count} canciones leídas de nuevo"
+
+#: crates/sung-state/src/local.rs
+msgid "Added 1 song"
+msgid_plural "Added {count} songs"
+msgstr[0] "1 canción añadida"
+msgstr[1] "{count} canciones añadidas"
+
+#: crates/sung-state/src/local.rs
+msgid "There are more files than Sung looks at"
+msgstr "Hay más archivos de los que Sung revisa"
+
+#: crates/sung-state/src/local.rs
+msgid "“{name}” cannot be read: {error}"
+msgstr "“{name}” no se puede leer: {error}"
+
+#: crates/sung-state/src/local.rs
+msgid "That is not a music file"
+msgstr "Eso no es un archivo de música"
+
+#: crates/sung-state/src/local.rs
+msgid "That file could not be read: {error}"
+msgstr "No se pudo leer ese archivo: {error}"
+
+#: crates/sung-state/src/player.rs
+msgid "Cider is not connected. It is in Settings"
+msgstr "Cider no está conectado. Está en Ajustes"
+
+#: crates/sung-state/src/reading.rs
+msgid "it is not a file"
+msgstr "no es un archivo"
+
+#: crates/sung-state/src/renew.rs
+msgid "what is told about {name} is not to be understood: {error}"
+msgstr "no se entiende la información sobre {name}: {error}"
+
+#: crates/sung-state/src/renew.rs
+msgid "there is no place for it: {error}"
+msgstr "no hay sitio para ello: {error}"
+
+#: crates/sung-state/src/renew.rs
+msgid "there is no {name} for every computer"
+msgstr "no hay un {name} que sirva para todos los equipos"
+
+#: crates/sung-state/src/renew.rs
+msgid "{name} arrived damaged"
+msgstr "{name} llegó dañado"
+
+#: crates/sung-state/src/renew.rs
+msgid "they could not be kept: {error}"
+msgstr "no se pudieron guardar: {error}"
+
+#: crates/sung-state/src/renew.rs
+msgid "Python was ended"
+msgstr "Python se cerró"
+
+#: crates/sung-state/src/server.rs
+msgid "the name is missing"
+msgstr "falta el nombre"
+
+#: crates/sung-state/src/server.rs
+msgid "the password is missing"
+msgstr "falta la contraseña"
+
+#: crates/sung-state/src/words.rs
+msgid "There are no lyrics in that file"
+msgstr "No hay ninguna letra en ese archivo"
+
+#: crates/sung-state/src/words.rs
+msgid "The lyrics could not be read: {error}"
+msgstr "No se pudo leer la letra: {error}"
+
+#: crates/sung-state/src/words.rs
+msgid "it is larger than 256 KB"
+msgstr "ocupa más de 256 KB"
+
+#: crates/sung-store/src/colours.rs
+msgid "\"{text}\" is not a colour such as \"{example}\""
+msgstr "\"{text}\" no es un color como \"{example}\""
+
+#: crates/sung-store/src/colours.rs
+msgid "line {number}: {why}"
+msgstr "línea {number}: {why}"
+
+#: crates/sung-store/src/files.rs
+msgid "That folder's name cannot be kept."
+msgstr "El nombre de esa carpeta no se puede guardar."
+
+#: crates/sung-store/src/files.rs
+msgid "That folder is looked through already."
+msgstr "Esa carpeta ya se revisa."
+
+#: crates/sung-store/src/files.rs
+msgid "There can be at most 64 music folders."
+msgstr "Puede haber como máximo 64 carpetas de música."
+
+#: crates/sung-store/src/import.rs
+msgid "That library is too large to be one."
+msgstr "Ese archivo es demasiado grande para ser una biblioteca."
+
+#: crates/sung-store/src/import.rs
+#: crates/sung-store/src/share.rs
+msgid "That file is not a Sung library."
+msgstr "Ese archivo no es una biblioteca de Sung."
+
+#: crates/sung-store/src/lib.rs
+msgid "the library could not be read or saved: {error}"
+msgstr "no se pudo leer o guardar la biblioteca: {error}"
+
+#: crates/sung-store/src/lib.rs
+msgid "a row in the library is not what it should be: {error}"
+msgstr "una fila de la biblioteca no es lo que debería ser: {error}"
+
+#: crates/sung-store/src/lib.rs
+msgid "the library belongs to a newer version of Sung"
+msgstr "la biblioteca es de una versión más nueva de Sung"
+
+#: crates/sung-store/src/lib.rs
+msgid "The disk is full, so what changes now is not saved"
+msgstr "El disco está lleno, así que los cambios de ahora no se guardan"
+
+#: crates/sung-store/src/lib.rs
+msgid "That could not be saved: {error}"
+msgstr "No se pudo guardar: {error}"
+
+#: crates/sung-store/src/lib.rs
+msgid "The library could not be saved: {error}"
+msgstr "No se pudo guardar la biblioteca: {error}"
+
+#: crates/sung-store/src/lib.rs
+msgid "Damaged entries left out: {count}. The library with them is kept as {file}."
+msgstr "Entradas dañadas que se quedaron fuera: {count}. La biblioteca con ellas se conserva como {file}."
+
+#: crates/sung-store/src/own.rs
+msgid "Rediscover"
+msgstr "Redescubre"
+
+#: crates/sung-store/src/own.rs
+msgid "Not played yet"
+msgstr "Aún sin escuchar"
+
+#: crates/sung-store/src/playlists.rs
+msgid "A playlist holds at most 10,000 songs."
+msgstr "Una lista de reproducción admite como máximo 10 000 canciones."
+
+#: crates/sung-store/src/playlists.rs
+msgid "There can be at most 32 playlists that fill themselves."
+msgstr "Puede haber como máximo 32 listas inteligentes."
+
+#: crates/sung-store/src/playlists.rs
+msgid "At most 24 can be pinned."
+msgstr "Se pueden fijar como máximo 24."
+
+#: crates/sung-store/src/playlists.rs
+msgid "There can be at most 100 folders."
+msgstr "Puede haber como máximo 100 carpetas."
+
+#: crates/sung-store/src/playlists.rs
+msgid "A folder holds at most 1,000 playlists."
+msgstr "Una carpeta admite como máximo 1000 listas de reproducción."
+
+#: crates/sung-store/src/playlists.rs
+msgid "5,000 songs and artists are left out, which is all there is room for."
+msgstr "Ya hay 5000 canciones y artistas excluidos, y no caben más."
+
+#: crates/sung-store/src/playlists.rs
+msgid "At most 24 can be kept in the rail."
+msgstr "En la barra lateral caben como máximo 24."
+
+#: crates/sung-store/src/schema.rs
+msgid "The damaged library is kept as {file}. A new one was started."
+msgstr "La biblioteca dañada se conserva como {file}. Se empezó una nueva."
+
+#: crates/sung-store/src/schema.rs
+msgid "The damaged library is kept as {file}. 1 entry was saved."
+msgid_plural "The damaged library is kept as {file}. {count} entries were saved."
+msgstr[0] "La biblioteca dañada se conserva como {file}. Se salvó 1 entrada."
+msgstr[1] "La biblioteca dañada se conserva como {file}. Se salvaron {count} entradas."
+
+#: crates/sung-store/src/sessions.rs
+msgid "There can be at most 20 saved queues."
+msgstr "Puede haber como máximo 20 colas guardadas."
+
+#: crates/sung-store/src/settings.rs
+msgid "Unreadable settings are kept as {file}."
+msgstr "Los ajustes ilegibles se conservan como {file}."
+
+#: crates/sung-store/src/settings.rs
+msgid "The proxy stays."
+msgstr "El proxy se queda como está."
+
+#: crates/sung-store/src/settings.rs
+msgid "The proxy in the settings is no address, so nothing is asked of the internet. Put it right in Settings under Desktop, and start Sung again."
+msgstr "El proxy de los ajustes no es una dirección, así que no se pide nada a internet. Corrígelo en Ajustes, en Escritorio, y vuelve a iniciar Sung."
+
+#: crates/sung-store/src/share.rs
+msgid "That file is too large to be a library."
+msgstr "Ese archivo es demasiado grande para ser una biblioteca."
+
+#: crates/sung-store/src/share.rs
+msgid "That file belongs to a newer version of Sung."
+msgstr "Ese archivo es de una versión más nueva de Sung."
+
+#: crates/sung-store/src/writer.rs
+msgid "The lyrics you chose take 8 MB, which is all there is for them"
+msgstr "Las letras que elegiste ocupan 8 MB, y no caben más"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Red"
+msgstr "Rojo"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Orange"
+msgstr "Naranja"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Yellow"
+msgstr "Amarillo"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Green"
+msgstr "Verde"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Teal"
+msgstr "Verde azulado"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Blue"
+msgstr "Azul"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Purple"
+msgstr "Morado"
+
+#: crates/sung-theme/src/accents.rs
+msgid "Pink"
+msgstr "Rosa"
+
+#: crates/sung-ui/src/slider.rs
+msgid "Unknown length"
+msgstr "Duración desconocida"

@@ -2,6 +2,7 @@
 //! wants a volume no step of the keys or the wheel comes to.
 
 use rune::{Align, El, Key, KeyEvent, TextEdit, Tx, row, text, text_input};
+use sung_language::tr;
 use sung_theme::{Theme, metrics, shape, state, type_scale};
 use sung_ui::{ring, weighed};
 
@@ -46,7 +47,7 @@ pub(crate) fn number(app: &App, t: &Theme) -> El {
             .align(Align::Center)
             .color(t.on_surface)
             .caret(t.on_surface, t.tertiary_container)
-            .label("Volume in percent")
+            .label(tr!("Volume in percent"))
             .on_edit_opt(|app: &mut App| app.volume_words.as_mut())
             .on_submit(|app: &mut App, tx: &mut Tx| {
                 app.take_volume();
@@ -76,7 +77,7 @@ pub(crate) fn number(app: &App, t: &Theme) -> El {
         .key(NUMBER)
         .radius(shape::SMALL)
         .role("button")
-        .label(format!("Volume {now}, type another"))
+        .label(tr!("Volume {now}, type another", now))
         .focusable(true)
         .hover_fill(t.on_surface.alpha(state::HOVER))
         .press_fill(t.on_surface.alpha(state::PRESS))

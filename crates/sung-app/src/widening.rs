@@ -1,6 +1,7 @@
 //! The pane of the queue and the words, made wider and narrower by the handle beside it.
 
 use rune::{Drag, El, Phase, Tx};
+use sung_language::tr;
 use sung_model::{Command, Setting};
 use sung_theme::metrics;
 use sung_ui::pane_handle;
@@ -105,8 +106,8 @@ impl App {
 pub(crate) fn handle(app: &App, layout: &Layout, side: Side) -> Option<El> {
     let pane = layout.side?;
     let label = match side {
-        Side::Lyrics => "Width of the lyrics",
-        Side::Queue => "Width of the queue",
+        Side::Lyrics => tr!("Width of the lyrics"),
+        Side::Queue => tr!("Width of the queue"),
     };
     let main = layout.main.width;
     let both = main + pane.width;
@@ -116,7 +117,7 @@ pub(crate) fn handle(app: &App, layout: &Layout, side: Side) -> Option<El> {
     let handle = pane_handle(&app.theme(), "side handle", label, app.is_widening())
         .range_value(main.into(), (both - most).into(), (both - least).into())
         .range_step(metrics::PANE_STEP.into())
-        .a11y_value(format!("{:.0} points", pane.width))
+        .a11y_value(tr!("{count} points", count = format!("{:.0}", pane.width)))
         .on_drag(|app: &mut App, drag: &mut Drag, tx: &mut Tx| app.drag_side(drag, tx))
         .on_double_press(|app: &mut App| app.make_wide(0))
         .on_step(|app: &mut App, steps, _: &mut Tx| {

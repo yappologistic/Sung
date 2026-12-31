@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use sung_language::tr;
 use sung_model::{Origin, Queue, QueueItem, Session, Track, TrackId};
 
 use crate::playlists::{short, time};
@@ -68,7 +69,9 @@ pub(crate) fn save(
         return Ok(());
     };
     if all(connection)?.len() >= Session::MOST {
-        return Err(StoreError::Full("There can be at most 20 saved queues."));
+        return Err(StoreError::Full(tr!(
+            "There can be at most 20 saved queues."
+        )));
     }
     connection.execute(
         &format!("INSERT INTO session (at, body, name) VALUES ({now}, ?2, ?3)"),

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, params};
+use sung_language::tr;
 use sung_model::{
     Album, Art, Artist, ArtistRef, Collection, CollectionId, CollectionKind, Files, More,
     MusicFolder, PageBody, Playlist, Scan, SearchFilter, SearchResults, Shelf, Source, Track,
@@ -28,17 +29,23 @@ const FROM: &str = "FROM file JOIN track ON track.id = track_id WHERE NOT hidden
 /// end to them.
 pub(crate) fn add_folder(connection: &Connection, path: &Path) -> Result<(), StoreError> {
     let Some(name) = path.to_str().filter(|_| path.has_root()) else {
-        return Err(StoreError::Import("That folder's name cannot be kept."));
+        return Err(StoreError::Import(tr!(
+            "That folder's name cannot be kept."
+        )));
     };
     let folders = folders(connection)?;
     if folders.iter().any(|folder| path.starts_with(folder)) {
-        return Err(StoreError::Full("That folder is looked through already."));
+        return Err(StoreError::Full(tr!(
+            "That folder is looked through already."
+        )));
     }
     for within in folders.iter().filter(|folder| folder.starts_with(path)) {
         connection.execute("DELETE FROM folder WHERE path = ?1", [text(within)])?;
     }
     if folders.len() >= Files::FOLDERS {
-        return Err(StoreError::Full("There can be at most 64 music folders."));
+        return Err(StoreError::Full(tr!(
+            "There can be at most 64 music folders."
+        )));
     }
     connection.execute(
         "INSERT INTO folder (path, rank) SELECT ?1, coalesce(max(rank) + 1, 0) FROM folder",

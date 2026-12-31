@@ -9,6 +9,7 @@ use std::sync::Arc;
 use rune::{Edge, El, SurfaceFit, Tx, col, el, icon, row};
 use rusty_glass::Glass;
 use sung_assets::{CHEVRON, Glyph, MORE, NEXT, PAUSE, PLAY, PREVIOUS};
+use sung_language::tr;
 use sung_model::{Command, Status, Track};
 use sung_theme::{Theme, glow, metrics, motion, shape, space, state, type_scale};
 use sung_ui::{line, loading_in};
@@ -70,9 +71,9 @@ fn page(app: &App) -> Option<El> {
     let wide = layout.class.panes() > 1;
     let staged = app.is_staged();
     let all = [
-        (Face::Cover, app.scene().name()),
-        (Face::Lyrics, "Lyrics"),
-        (Face::Queue, "Queue"),
+        (Face::Cover, tr(app.scene().name())),
+        (Face::Lyrics, tr!("Lyrics")),
+        (Face::Queue, tr!("Queue")),
     ];
     // Another setting than the cover can have the page to itself on a wide window too.
     let faces = if wide && !staged { &all[1..] } else { &all };
@@ -164,7 +165,7 @@ fn page(app: &App) -> Option<El> {
         .w_full()
         .h_full()
         .role("main")
-        .label("Now playing")
+        .label(tr!("Now playing"))
         .child(
             // The spring carries the page a little past the top, so its ground reaches below it.
             el().absolute(0.0, 0.0)
@@ -180,7 +181,7 @@ fn page(app: &App) -> Option<El> {
         .children(app.scenery.sheet.then(|| {
             let beside = el()
                 .key("beside stages")
-                .label("Close")
+                .label(tr!("Close"))
                 .absolute(0.0, 0.0)
                 .w_full()
                 .h_full()
@@ -257,7 +258,7 @@ fn top(app: &App, layout: &Layout, choice: &Choice<'_>) -> El {
         .piece("close page", glass)
         .size(high, high)
         .pill()
-        .label("Close")
+        .label(tr!("Close"))
         .shown(shown)
         .on_press(App::close_full)
         .inked(icon(CHEVRON.at(metrics::GLYPH), metrics::GLYPH).rotate(std::f32::consts::FRAC_PI_2))
@@ -270,7 +271,7 @@ fn top(app: &App, layout: &Layout, choice: &Choice<'_>) -> El {
         .position(|(face, _)| *face == choice.shown);
     let faces: Vec<Face> = choice.faces.iter().map(|(face, _)| *face).collect();
     let cells = choice.cells();
-    let marks = tops::marks(app, &glass, "faces", "Show", &cells, chosen);
+    let marks = tops::marks(app, &glass, "faces", tr!("Show"), &cells, chosen);
     let marks = marks.on_choose(move |app: &mut App, i, tx: &mut Tx| {
         if let Some(face) = faces.get(i) {
             app.turn(*face, tx);
@@ -290,7 +291,7 @@ fn top(app: &App, layout: &Layout, choice: &Choice<'_>) -> El {
         .piece("playing more", glass)
         .size(high, high)
         .pill()
-        .label("More")
+        .label(tr!("More"))
         .shown(shown)
         .on_press(|app: &mut App| app.song_menu(At::Control("playing more".to_owned())))
         .inked(icon(MORE.at(metrics::GLYPH), metrics::GLYPH))
@@ -536,11 +537,11 @@ fn transport(app: &App, cover: f32) -> El {
     let back = side(
         &mut group,
         previous,
-        "Previous",
+        tr!("Previous"),
         &PREVIOUS,
         Command::Previous,
     );
-    let next = side(&mut group, following, "Next", &NEXT, Command::Next);
+    let next = side(&mut group, following, tr!("Next"), &NEXT, Command::Next);
     // Each has a key of its own: a sign that took the other's place would have no ink until the
     // glass changes its colour.
     let sign = if player.status == Status::Loading {
@@ -559,7 +560,7 @@ fn transport(app: &App, cover: f32) -> El {
             shape::full(play_h)
         })
         .shown(aboard && shown)
-        .label(if playing { "Pause" } else { "Play" })
+        .label(if playing { tr!("Pause") } else { tr!("Play") })
         .on_press(|app: &mut App| {
             app.untuck();
             app.send(Command::Toggle);

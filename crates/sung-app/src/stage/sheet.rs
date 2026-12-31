@@ -3,6 +3,7 @@
 
 use rune::{Color, El, Tx, col, el, icon, row};
 use rusty_glass::{Glass, Group};
+use sung_language::{mark, tr};
 use sung_model::{Backdrop, MiniShape, Scene, Season, Setting, Shortcut, Staged, Video};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 use sung_ui::{Item, ring_on};
@@ -45,7 +46,7 @@ pub(crate) fn button(app: &App, group: &mut Group, glass: Glass, x: f32) -> El {
         .piece(BUTTON, glass)
         .size(metrics::TARGET, metrics::TARGET)
         .pill()
-        .label("Stage")
+        .label(tr!("Stage"))
         .shown(app.has_controls())
         .on_press(|app: &mut App, tx: &mut Tx| app.toggle_stages(tx))
         .inked(icon(sung_assets::STAGE.at(metrics::GLYPH), metrics::GLYPH))
@@ -58,9 +59,9 @@ pub(crate) fn button(app: &App, group: &mut Group, glass: Glass, x: f32) -> El {
 /// What fills the screen with the page is called, and its glyph.
 fn filling(app: &App) -> (&'static str, &'static sung_assets::Glyph) {
     if app.fills() {
-        ("Give the screen back", &sung_assets::UNFILL)
+        (tr!("Give the screen back"), &sung_assets::UNFILL)
     } else {
-        ("Fill the screen", &sung_assets::FILL)
+        (tr!("Fill the screen"), &sung_assets::FILL)
     }
 }
 
@@ -115,7 +116,7 @@ pub(crate) fn panel(app: &App, group: &mut Group, glass: Glass, t: &Theme) -> El
     let layout = app.layout.get();
     let stage = &app.now.settings.stage;
     let behind = opener(app);
-    let block = |label: &'static str, cards: Vec<El>| {
+    let block = |label: &str, cards: Vec<El>| {
         let mut rows: Vec<El> = Vec::new();
         let mut cards = cards.into_iter().peekable();
         while cards.peek().is_some() {
@@ -173,9 +174,9 @@ pub(crate) fn panel(app: &App, group: &mut Group, glass: Glass, t: &Theme) -> El
         .padding(PAD)
         .gap(space::L)
         .role("dialog")
-        .label("Stage")
-        .child(block("Stage", scenes.collect()))
-        .child(block("Backdrop", backdrops.collect()));
+        .label(tr!("Stage"))
+        .child(block(tr!("Stage"), scenes.collect()))
+        .child(block(tr!("Backdrop"), backdrops.collect()));
     let content = if app.scenery.sheet {
         content
     } else {
@@ -199,6 +200,7 @@ fn hung(glass: El, layout: &crate::layout::Layout, wide: f32) -> El {
 }
 
 /// A choice as a picture with its name.
+/// One of the pictures to choose from. `name` is the English one, which its key is made of.
 fn card(t: &Theme, set: &str, name: &'static str, on: bool, size: [f32; 2], sketch: El) -> El {
     let key = format!("{set} {name}");
     let edge = if on { t.accent } else { t.outline_variant };
@@ -235,7 +237,7 @@ fn card(t: &Theme, set: &str, name: &'static str, on: bool, size: [f32; 2], sket
         .gap(space::XS)
         .items_center()
         .role("radio")
-        .label(name)
+        .label(tr(name))
         .checked(on)
         .focusable(true)
         .focus_selected(on)
@@ -247,7 +249,7 @@ fn card(t: &Theme, set: &str, name: &'static str, on: bool, size: [f32; 2], sket
                 .child(face)
                 .child(ring_on(t, &key, shape::MEDIUM)),
         )
-        .child(sung_ui::line(name, type_scale::LABEL_MEDIUM, ink))
+        .child(sung_ui::line(tr(name), type_scale::LABEL_MEDIUM, ink))
 }
 
 /// A place in a sketch, in shares of it.
@@ -480,7 +482,7 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
             .gap(GAP)
             .flex_wrap()
             .role("radiogroup")
-            .label(label)
+            .label(tr(label))
             .focus_group()
             .children(cards)
     };
@@ -551,16 +553,21 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
         )
         .on_press(move |app: &mut App| app.set_mini_shape(to))
     });
-    let shape_names: Vec<_> = MiniShape::ALL.iter().map(|one| one.name()).collect();
+    let shape_names: Vec<_> = MiniShape::ALL.iter().map(|one| tr(one.name())).collect();
     let names = |all: &[&'static str]| all.join(" ");
-    let season_names: Vec<_> = Season::ALL.iter().map(|one| one.name()).collect();
-    let scene_names: Vec<_> = Scene::ALL.iter().map(|one| one.name()).collect();
-    let backdrop_names: Vec<_> = Backdrop::ALL.iter().map(|one| one.name()).collect();
+    let season_names: Vec<_> = Season::ALL.iter().map(|one| tr(one.name())).collect();
+    let scene_names: Vec<_> = Scene::ALL.iter().map(|one| tr(one.name())).collect();
+    let backdrop_names: Vec<_> = Backdrop::ALL.iter().map(|one| tr(one.name())).collect();
     let mut rows = vec![
-        entry_over(t, "Stage", None, holder("Stage", scenes.collect()))
+        entry_over(t, mark!("Stage"), None, holder("Stage", scenes.collect()))
             .with(&[&names(&scene_names)]),
-        entry_over(t, "Backdrop", None, holder("Backdrop", backdrops.collect()))
-            .with(&[&names(&backdrop_names)]),
+        entry_over(
+            t,
+            mark!("Backdrop"),
+            None,
+            holder("Backdrop", backdrops.collect()),
+        )
+        .with(&[&names(&backdrop_names)]),
     ];
     // Only a picture of one's own can be too bright, and there is nothing to darken without one.
     if stage.backdrop == Backdrop::Picture {
@@ -571,45 +578,49 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
         rows.push(sliders::row_of(app, Slid::Strength, room));
         rows.push(settings::toggle(
             app,
-            "Behind every page",
-            Some("The backdrop goes on behind Home and the lists while the window is in use"),
+            mark!("Behind every page"),
+            Some(tr!(
+                "The backdrop goes on behind Home and the lists while the window is in use"
+            )),
             stage.everywhere,
             |on| Setting::Stage(Staged::Everywhere(on)),
         ));
     }
     rows.push(settings::toggle(
         app,
-        "Open filling the screen",
-        Some("The now playing page, without the desktop around it"),
+        mark!("Open filling the screen"),
+        Some(tr!("The now playing page, without the desktop around it")),
         stage.fill,
         |on| Setting::Stage(Staged::Fill(on)),
     ));
     rows.push(settings::toggle(
         app,
-        "Glow behind the cover",
+        mark!("Glow behind the cover"),
         None,
         stage.glow,
         |on| Setting::Stage(Staged::Glow(on)),
     ));
     rows.push(settings::toggle(
         app,
-        "Wave follows the music",
-        Some("The wave of the seek bar is as high as the song is loud"),
+        mark!("Wave follows the music"),
+        Some(tr!(
+            "The wave of the seek bar is as high as the song is loud"
+        )),
         stage.lively_wave,
         |on| Setting::Stage(Staged::LivelyWave(on)),
     ));
     rows.push(settings::toggle(
         app,
-        "Songs fly to their place",
-        Some("A song you like or queue sends its cover there"),
+        mark!("Songs fly to their place"),
+        Some(tr!("A song you like or queue sends its cover there")),
         stage.flights,
         |on| Setting::Stage(Staged::Flights(on)),
     ));
-    let why = "Rests while another window is in use";
+    let why = tr!("Rests while another window is in use");
     rows.push(
         entry_over(
             t,
-            "Weather",
+            mark!("Weather"),
             Some(why),
             holder("Weather", seasons.collect()),
         )
@@ -618,7 +629,7 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
     rows.push(
         entry_over(
             t,
-            "Mini player",
+            mark!("Mini player"),
             None,
             holder("Mini player", shapes.collect()),
         )
@@ -628,7 +639,7 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
         rows.push(settings::toggle(
             app,
             MINI_MOVES,
-            Some("Takes more of the processor while a song plays"),
+            Some(tr!("Takes more of the processor while a song plays")),
             stage.mini_moves,
             |on| Setting::Stage(Staged::MiniMoves(on)),
         ));
@@ -637,7 +648,7 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
 }
 
 /// The switch that is there only while covers may move at all.
-pub(crate) const MINI_MOVES: &str = "Moving cover in the mini player";
+pub(crate) const MINI_MOVES: &str = mark!("Moving cover in the mini player");
 
 /// What quick actions have of it: every setting, and every backdrop while the page is open.
 pub(crate) fn actions(app: &App) -> Vec<(Item, Act)> {
@@ -645,23 +656,38 @@ pub(crate) fn actions(app: &App) -> Vec<(Item, Act)> {
     // Without a song there is no page to show them on.
     let has_song = app.now.player.track.is_some();
     for scene in Scene::ALL.iter().filter(|_| has_song) {
-        let (words, glyph) = match scene {
+        let name = scene.name();
+        let (key, words, glyph) = match scene {
             // Only for a song that has one, as far as that is known.
             Scene::Film if app.now.player.video == Video::None => continue,
-            Scene::Film => ("Watch the video".to_owned(), &sung_assets::FILM),
-            _ => (format!("Stage: {}", scene.name()), &sung_assets::STAGE),
+            Scene::Film => (
+                "act Watch the video".to_owned(),
+                tr!("Watch the video").to_owned(),
+                &sung_assets::FILM,
+            ),
+            _ => (
+                format!("act Stage: {name}"),
+                tr!("Stage: {name}", name = tr(name)),
+                &sung_assets::STAGE,
+            ),
         };
-        let item = Item::new(format!("act {words}"), glyph, words);
+        let item = Item::new(key, glyph, words);
         all.push((item, Act::Stage(*scene)));
     }
     for season in Season::ALL {
-        let words = format!("Weather: {}", season.name());
-        let item = Item::new(format!("act {words}"), &sung_assets::STAGE, words);
+        let name = season.name();
+        let words = tr!("Weather: {name}", name = tr(name));
+        let item = Item::new(format!("act Weather: {name}"), &sung_assets::STAGE, words);
         all.push((item, Act::Weather(*season)));
     }
     for shape in MiniShape::ALL {
-        let words = format!("Mini player: {}", shape.name());
-        let item = Item::new(format!("act {words}"), &sung_assets::MINI, words);
+        let name = shape.name();
+        let words = tr!("Mini player: {name}", name = tr(name));
+        let item = Item::new(
+            format!("act Mini player: {name}"),
+            &sung_assets::MINI,
+            words,
+        );
         all.push((item, Act::Shape(*shape)));
     }
     if app.full.is_some() {
@@ -669,8 +695,9 @@ pub(crate) fn actions(app: &App) -> Vec<(Item, Act)> {
         let key = app.now.settings.desk.keys.told(Shortcut::FillScreen);
         all.push((Item::new("act fill", glyph, label).now(key), Act::Fill));
         for backdrop in Backdrop::ALL {
-            let words = format!("Backdrop: {}", backdrop.name());
-            let item = Item::new(format!("act {words}"), &sung_assets::STAGE, words);
+            let name = backdrop.name();
+            let words = tr!("Backdrop: {name}", name = tr(name));
+            let item = Item::new(format!("act Backdrop: {name}"), &sung_assets::STAGE, words);
             all.push((item, Act::Backdrop(*backdrop)));
         }
     }
@@ -682,10 +709,10 @@ pub(crate) fn line(app: &App) -> Vec<(Item, Act)> {
     if has_button(app) {
         return Vec::new();
     }
-    let stage = Item::new("menu stages", &sung_assets::STAGE, "Stage");
+    let stage = Item::new("menu stages", &sung_assets::STAGE, tr!("Stage"));
     let (label, glyph) = filling(app);
     vec![
-        (stage.now(app.chosen_scene().name()), Act::Stages),
+        (stage.now(tr(app.chosen_scene().name())), Act::Stages),
         (Item::new("menu fill", glyph, label), Act::Fill),
     ]
 }

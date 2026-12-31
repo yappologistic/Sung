@@ -8,6 +8,7 @@ use sung_assets::{
     HEART, HISTORY, HOME, LIBRARY, LYRICS, MINI, MOON, NEXT, PAUSE, PLAY, PREVIOUS, QUEUE, SEARCH,
     SETTINGS, SPEAKER,
 };
+use sung_language::{tr, trn};
 use sung_model::{Command, Edit, Shortcut, Source, Status, fold, has_words};
 use sung_theme::{metrics, space, type_scale};
 use sung_ui::{Button, Field, Item, Look, Row, dialog, line, message, scrolls};
@@ -85,7 +86,7 @@ fn all(app: &App) -> Vec<(Item, Act)> {
         all.push(line(
             "play",
             &PLAY,
-            "Play",
+            tr!("Play"),
             &told(Shortcut::PlayPause),
             Act::Send(Command::Toggle),
         ));
@@ -93,15 +94,15 @@ fn all(app: &App) -> Vec<(Item, Act)> {
     if let Some(track) = &player.track {
         let plays = matches!(player.status, Status::Playing | Status::Loading);
         let (glyph, words) = if plays {
-            (&PAUSE, "Pause")
+            (&PAUSE, tr!("Pause"))
         } else {
-            (&PLAY, "Play")
+            (&PLAY, tr!("Play"))
         };
         let on = app.now.likes(&track.id);
         let like = if on {
-            "Remove from liked"
+            tr!("Remove from liked")
         } else {
-            "Add to liked"
+            tr!("Add to liked")
         };
         let edit = Command::Edit(Edit::Like(std::sync::Arc::clone(track), !on));
         all.extend([
@@ -115,14 +116,14 @@ fn all(app: &App) -> Vec<(Item, Act)> {
             line(
                 "next",
                 &NEXT,
-                "Next song",
+                tr!("Next song"),
                 &told(Shortcut::Next),
                 Act::Send(Command::Next),
             ),
             line(
                 "previous",
                 &PREVIOUS,
-                "Previous song",
+                tr!("Previous song"),
                 &told(Shortcut::Previous),
                 Act::Send(Command::Previous),
             ),
@@ -130,14 +131,14 @@ fn all(app: &App) -> Vec<(Item, Act)> {
             line(
                 "full",
                 &sung_assets::EXPAND,
-                "Now playing",
+                tr!("Now playing"),
                 &told(Shortcut::NowPlaying),
                 Act::Full(Face::Cover),
             ),
         ]);
     }
     let go = |key: &str, glyph, to: Destination, keys: &str| {
-        line(key, glyph, to.name(), keys, Act::Go(to))
+        line(key, glyph, tr(to.name()), keys, Act::Go(to))
     };
     all.extend([
         go("home", &HOME, Destination::Home, &told(Shortcut::Home)),
@@ -162,46 +163,52 @@ fn all(app: &App) -> Vec<(Item, Act)> {
         line(
             "liked",
             &HEART,
-            "Liked songs",
+            tr!("Liked songs"),
             "",
             Act::Open(Page::Collection(liked())),
         ),
         line(
             "queue",
             &QUEUE,
-            "Queue",
+            tr!("Queue"),
             &told(Shortcut::Queue),
             Act::Show(Side::Queue),
         ),
         line(
             "lyrics",
             &LYRICS,
-            "Lyrics",
+            tr!("Lyrics"),
             &told(Shortcut::Lyrics),
             Act::Show(Side::Lyrics),
         ),
         line(
             "mini",
             &MINI,
-            "Mini player",
+            tr!("Mini player"),
             &told(Shortcut::MiniPlayer),
             Act::Mini,
         ),
         line(
             "settings",
             &SETTINGS,
-            "Settings",
+            tr!("Settings"),
             &told(Shortcut::Settings),
             Act::Open(Page::Settings),
         ),
-        line("keys", &HISTORY, "Keys", &told(Shortcut::Keys), Act::Keys),
+        line(
+            "keys",
+            &HISTORY,
+            tr!("Keys"),
+            &told(Shortcut::Keys),
+            Act::Keys,
+        ),
     ]);
     all.extend(crate::inside::action(app));
     all.extend(taste::actions(app));
     all.push(line(
         "sleep",
         &MOON,
-        "Sleep timer: minutes or a time of day",
+        tr!("Sleep timer: minutes or a time of day"),
         "",
         Act::Rest,
     ));
@@ -213,31 +220,35 @@ fn all(app: &App) -> Vec<(Item, Act)> {
     let devices = output_lines(app);
     if devices.len() > 2 {
         all.extend(devices.into_iter().map(|(item, act)| {
-            let words = format!("Output: {}", item.label);
+            let words = tr!("Output: {device}", device = item.label);
             (Item::new(item.key, &SPEAKER, words), act)
         }));
     }
     let playlists = app.now.library.playlists.iter();
     all.extend(playlists.map(|playlist| {
         let key = format!("act {}", id_key(&playlist.id));
-        let item = Item::new(key, &QUEUE, &*playlist.title).now("Playlist");
+        let item = Item::new(key, &QUEUE, &*playlist.title).now(tr!("Playlist"));
         (item, Act::Open(Page::Collection(playlist.id.clone())))
     }));
     all.extend(settings::titles(app).into_iter().map(|title| {
-        let item = Item::new(format!("act set {title}"), &SETTINGS, title).now("Settings");
+        let item = Item::new(format!("act set {title}"), &SETTINGS, tr(title)).now(tr!("Settings"));
         (item, Act::Setting(title))
     }));
     all.retain(|(item, _)| item.enabled && !item.leads);
     all
 }
 
-/// Those that have all the words, first those that begin with them.
+/// Those that have all the words, first those that begin with them. A setting is found by its English
+/// name as well, which is what most of what is written about Sung has.
 fn found(app: &App, words: &str) -> Vec<(Item, Act)> {
     let words = fold(words);
     let mut found: Vec<_> = all(app)
         .into_iter()
         .map(|line| (fold(&line.0.label), line))
-        .filter(|(title, _)| has_words(title, &words))
+        .filter(|(title, (_, act))| {
+            let english = matches!(act, Act::Setting(name) if has_words(&fold(name), &words));
+            english || has_words(title, &words)
+        })
         .collect();
     found.sort_by_key(|(title, _)| !title.starts_with(&words));
     found.truncate(MOST);
@@ -250,9 +261,13 @@ pub(crate) fn draw(app: &App, acting: &Acting) -> El {
     let found = found(app, &acting.edit.text);
     let mark = acting.mark().min(found.len().saturating_sub(1));
     let marked = found.get(mark).map(|(item, _)| item.key.clone());
-    let field = Field::new(t, "find action", &acting.edit, "Action or playlist")
+    let field = Field::new(t, "find action", &acting.edit, tr!("Action or playlist"))
         .glyph(&SEARCH)
-        .found(found.len(), "action")
+        .found(
+            found.len(),
+            tr!("No actions"),
+            trn!(found.len(), "1 action", "{count} actions"),
+        )
         .build(|input| {
             input
                 .autofocus()
@@ -298,13 +313,13 @@ pub(crate) fn draw(app: &App, acting: &Acting) -> El {
     // As high whatever is found, so that the field stays where it is typed in.
     let most = (app.layout.get().height * 0.5).round();
     let inside = if found.is_empty() {
-        let none = message(t, "Nothing has these words", None, None);
+        let none = message(t, tr!("Nothing has these words"), None, None);
         col().w_full().h_full().center().child(none)
     } else {
         col()
             .w_full()
             .role("listbox")
-            .label("Actions")
+            .label(tr!("Actions"))
             .children(rows)
     };
     let list = col()
@@ -318,10 +333,10 @@ pub(crate) fn draw(app: &App, acting: &Acting) -> El {
         .gap(space::M)
         .child(field)
         .child(scrolls(list));
-    let close = Button::new(t, "cancel", "Cancel", Look::Text)
+    let close = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", "Quick actions", body, vec![close])
+    dialog(t, "dialog", tr!("Quick actions"), body, vec![close])
         .modal(true, |app: &mut App| app.overlay = None)
 }
 

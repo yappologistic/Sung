@@ -1,6 +1,7 @@
 //! The keyboard, beyond what each control does with it.
 
 use rune::{Key, KeyEvent, Mods, Tx};
+use sung_language::tr;
 use sung_model::{ALT, CTRL, Chord, Command, Press, Shortcut};
 
 use crate::App;
@@ -29,9 +30,10 @@ pub(crate) fn takes_out(key: &Key) -> bool {
     *key == Key::Delete || (IS_MAC && *key == Key::Backspace)
 }
 
-/// The keys of a line that is the same for everybody, by the names they have here.
+/// The keys of a line that is the same for everybody, by the names they have here. The line is written in
+/// the language that is shown.
 pub(crate) fn named(keys: &str) -> String {
-    keys.replace("Ctrl", CTRL).replace("Alt", ALT)
+    keys.replace("Ctrl", tr(CTRL)).replace("Alt", tr(ALT))
 }
 
 /// Handles a key that nothing in focus wanted. Returns whether it meant something.

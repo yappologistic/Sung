@@ -2,6 +2,7 @@
 //! somebody notices.
 
 use rune::El;
+use sung_language::{mark, tr};
 use sung_model::{Command, Problem};
 use sung_ui::{Button, Look};
 
@@ -16,7 +17,7 @@ pub(crate) fn helps(problem: &Problem) -> bool {
 /// The button that starts it, called `label` until then.
 pub(crate) fn button(app: &App, key: &str, label: &str) -> El {
     let busy = app.now.renewing;
-    let label = if busy { "Updating" } else { label };
+    let label = if busy { tr!("Updating") } else { label };
     Button::new(&app.theme(), key, label, Look::Tonal)
         .enabled(!busy)
         .build()
@@ -27,8 +28,10 @@ pub(crate) fn button(app: &App, key: &str, label: &str) -> El {
 pub(crate) fn row_of(app: &App) -> Entry {
     entry(
         &app.theme(),
-        "Reading YouTube",
-        Some("When songs from there stop playing, the newest yt-dlp often helps"),
-        button(app, "settings renew", "Update"),
+        mark!("Reading YouTube"),
+        Some(tr!(
+            "When songs from there stop playing, the newest yt-dlp often helps"
+        )),
+        button(app, "settings renew", tr!("Update")),
     )
 }

@@ -7,6 +7,7 @@
 use rune::{El, LiveRegion, Tx, col, row, text};
 use rusty_glass::{Glass, Group};
 use sung_assets::CLOSE;
+use sung_language::tr;
 use sung_model::{Command, Notice, NoticeKind};
 use sung_theme::{metrics, motion, space, type_scale};
 use sung_ui::{Button, IconButton, Look, weighed};
@@ -158,11 +159,11 @@ fn words(app: &App, glass: &Glass, notice: &Notice, width: f32) -> El {
     if let Some(offer) = &notice.offer {
         answers.push(button("offer", &offer.label, (*offer.command).clone()));
     } else if notice.kind == NoticeKind::Undoable {
-        answers.push(button("undo", "Undo", Command::Undo));
+        answers.push(button("undo", tr!("Undo"), Command::Undo));
     }
     if stays(notice) {
         answers.push(
-            IconButton::new(t, "dismiss", &CLOSE, "Dismiss")
+            IconButton::new(t, "dismiss", &CLOSE, tr!("Dismiss"))
                 .build()
                 .on_press(move |app: &mut App| app.send(Command::Dismiss(id))),
         );

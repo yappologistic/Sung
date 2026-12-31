@@ -1,8 +1,11 @@
 //! Numbers and faults put into words.
 
+use std::borrow::Cow;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rune::{HourCycle, LocalTime};
+pub(crate) use sung_language::grouped;
+use sung_language::{Language, decimal, mark, tr, trn};
 use sung_model::{Collection, CollectionKind, Problem, Scan, Track};
 
 /// A time as a player shows it: "3:48", or "1:02:09" from an hour.
@@ -26,19 +29,15 @@ pub fn spoken(at: Duration) -> String {
     let seconds = at.as_secs();
     let (minutes, seconds) = (seconds / 60, seconds % 60);
     match minutes {
-        0 => format!("{seconds} seconds"),
-        1 => format!("1 minute {seconds}"),
-        _ => format!("{minutes} minutes {seconds}"),
+        0 => tr!("{seconds} seconds", seconds),
+        1 => tr!("1 minute {seconds}", seconds),
+        _ => tr!("{minutes} minutes {seconds}", minutes, seconds),
     }
 }
 
 /// "1 song", "24 songs".
 pub fn songs(count: usize) -> String {
-    if count == 1 {
-        "1 song".to_owned()
-    } else {
-        format!("{} songs", grouped(count))
-    }
+    trn!(count, "1 song", "{count} songs", count = grouped(count))
 }
 
 /// The time of day after some time, as the clocks of this computer show it.
@@ -52,23 +51,28 @@ pub(crate) fn clock_in(left: Duration) -> String {
 /// "24 December 2026, 21:04", by the clocks of this computer.
 pub(crate) fn day_and_time(at: LocalTime) -> String {
     const MONTHS: [&str; 12] = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
+        mark!("January"),
+        mark!("February"),
+        mark!("March"),
+        mark!("April"),
+        mark!("May"),
+        mark!("June"),
+        mark!("July"),
+        mark!("August"),
+        mark!("September"),
+        mark!("October"),
+        mark!("November"),
+        mark!("December"),
     ];
     let month = usize::try_from(at.month).unwrap_or_default();
     let month = MONTHS.get(month.saturating_sub(1)).unwrap_or(&"");
-    let clock = clock(at, rune::system_hour_cycle());
-    format!("{} {month} {}, {clock}", at.day, at.year)
+    tr!(
+        "{day} {month} {year}, {time}",
+        day = at.day,
+        month = tr(month),
+        year = at.year,
+        time = clock(at, rune::system_hour_cycle())
+    )
 }
 
 fn clock(at: LocalTime, cycle: HourCycle) -> String {
@@ -76,7 +80,7 @@ fn clock(at: LocalTime, cycle: HourCycle) -> String {
     match cycle {
         HourCycle::H24 => format!("{hour:02}:{minute:02}"),
         HourCycle::H12 => {
-            let half = if hour < 12 { "am" } else { "pm" };
+            let half = if hour < 12 { tr!("am") } else { tr!("pm") };
             format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
         }
     }
@@ -91,9 +95,9 @@ pub fn total<'a>(tracks: impl IntoIterator<Item = &'a Track>) -> Option<String> 
         .sum::<Option<Duration>>()?;
     let minutes = (sum.as_secs() + 30) / 60;
     Some(match (minutes / 60, minutes % 60) {
-        (0, minutes) => format!("{} min", minutes.max(1)),
-        (hours, 0) => format!("{hours} h"),
-        (hours, minutes) => format!("{hours} h {minutes} min"),
+        (0, minutes) => tr!("{minutes} min", minutes = minutes.max(1)),
+        (hours, 0) => tr!("{hours} h", hours),
+        (hours, minutes) => tr!("{hours} h {minutes} min", hours, minutes),
     })
 }
 
@@ -101,49 +105,47 @@ pub fn total<'a>(tracks: impl IntoIterator<Item = &'a Track>) -> Option<String> 
 pub fn listened(time: Duration) -> String {
     let minutes = time.as_secs().saturating_add(30) / 60;
     match (minutes / 60, minutes % 60) {
-        (0, 0) if time.is_zero() => "0 min".to_owned(),
-        (0, minutes) => format!("{} min", minutes.max(1)),
-        (hours @ 100.., _) => format!(
-            "{} h",
-            grouped(usize::try_from(hours).unwrap_or(usize::MAX))
+        (0, 0) if time.is_zero() => tr!("{minutes} min", minutes = 0),
+        (0, minutes) => tr!("{minutes} min", minutes = minutes.max(1)),
+        (hours @ 100.., _) => tr!(
+            "{hours} h",
+            hours = grouped(usize::try_from(hours).unwrap_or(usize::MAX))
         ),
-        (hours, 0) => format!("{hours} h"),
-        (hours, minutes) => format!("{hours} h {minutes} min"),
+        (hours, 0) => tr!("{hours} h", hours),
+        (hours, minutes) => tr!("{hours} h {minutes} min", hours, minutes),
     }
 }
 
 /// "once", "37 times".
 pub fn plays(count: u32) -> String {
-    match count {
-        1 => "once".to_owned(),
-        count => format!("{} times", grouped(count as usize)),
-    }
+    trn!(
+        count,
+        "once",
+        "{count} times",
+        count = grouped(count as usize)
+    )
 }
 
 /// How long ago something was, as roughly as it is remembered.
 pub fn ago(at: SystemTime, now: SystemTime) -> String {
     // A clock that was put back says it is still to come.
     let seconds = now.duration_since(at).unwrap_or_default().as_secs();
-    let (count, unit) = match seconds {
-        0..60 => return "just now".to_owned(),
-        60..3_600 => (seconds / 60, "minute"),
-        3_600..86_400 => (seconds / 3_600, "hour"),
-        86_400..604_800 => (seconds / 86_400, "day"),
-        604_800..2_592_000 => (seconds / 604_800, "week"),
-        2_592_000..31_536_000 => (seconds / 2_592_000, "month"),
-        _ => (seconds / 31_536_000, "year"),
-    };
-    let more = if count == 1 { "" } else { "s" };
-    format!("{count} {unit}{more} ago")
+    match seconds {
+        0..60 => tr!("just now").to_owned(),
+        60..3_600 => trn!(seconds / 60, "1 minute ago", "{count} minutes ago"),
+        3_600..86_400 => trn!(seconds / 3_600, "1 hour ago", "{count} hours ago"),
+        86_400..604_800 => trn!(seconds / 86_400, "1 day ago", "{count} days ago"),
+        604_800..2_592_000 => trn!(seconds / 604_800, "1 week ago", "{count} weeks ago"),
+        2_592_000..31_536_000 => {
+            trn!(seconds / 2_592_000, "1 month ago", "{count} months ago")
+        }
+        _ => trn!(seconds / 31_536_000, "1 year ago", "{count} years ago"),
+    }
 }
 
 /// So many stars.
 pub(crate) fn stars(stars: u8) -> String {
-    if stars == 1 {
-        "1 star".to_owned()
-    } else {
-        format!("{stars} stars")
-    }
+    trn!(stars, "1 star", "{count} stars")
 }
 
 /// So many bytes: "812 MB", "4.0 MB", "1.2 GB".
@@ -159,49 +161,36 @@ pub fn size(bytes: u64) -> String {
         (bytes / 1e3, "kB")
     };
     if value < 9.95 {
-        format!("{value:.1} {unit}")
+        format!("{} {unit}", decimal(value, 1))
     } else {
         format!("{value:.0} {unit}")
     }
-}
-
-/// A number with a comma every three digits.
-pub(crate) fn grouped(count: usize) -> String {
-    let digits = count.to_string();
-    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
 }
 
 /// What went wrong with a page: a sentence and what might help.
 pub(crate) fn page_problem(problem: &Problem) -> (String, Option<String>) {
     match problem {
         Problem::Offline => (
-            "No connection".to_owned(),
-            Some("Your library is still here.".to_owned()),
+            tr!("No connection").to_owned(),
+            Some(tr!("Your library is still here.").to_owned()),
         ),
-        Problem::SignIn => ("This needs an account".to_owned(), None),
-        Problem::Unavailable => ("This is not available any more".to_owned(), None),
+        Problem::SignIn => (tr!("This needs an account").to_owned(), None),
+        Problem::Unavailable => (tr!("This is not available any more").to_owned(), None),
         Problem::Missing(name) => (missing(name), None),
         Problem::Old(name) => (
-            "This did not load".to_owned(),
+            tr!("This did not load").to_owned(),
             Some(format!("{}.", old(name))),
         ),
-        Problem::Other(words) => ("This did not load".to_owned(), Some(sentence(words))),
+        Problem::Other(words) => (tr!("This did not load").to_owned(), Some(sentence(words))),
     }
 }
 
 /// Why a song does not play, in the room of an artist's name.
 pub(crate) fn song_problem(problem: &Problem) -> String {
     match problem {
-        Problem::Offline => "No connection".to_owned(),
-        Problem::SignIn => "Needs an account".to_owned(),
-        Problem::Unavailable => "Not available".to_owned(),
+        Problem::Offline => tr!("No connection").to_owned(),
+        Problem::SignIn => tr!("Needs an account").to_owned(),
+        Problem::Unavailable => tr!("Not available").to_owned(),
         Problem::Missing(name) => missing(name),
         Problem::Old(name) => old(name),
         Problem::Other(words) => sentence(words),
@@ -210,13 +199,13 @@ pub(crate) fn song_problem(problem: &Problem) -> String {
 
 /// YouTube has changed, and this reads it.
 fn old(name: &str) -> String {
-    format!("{name} does not understand YouTube any more")
+    tr!("{name} does not understand YouTube any more", name)
 }
 
 /// A Python module is told by the name it is imported by, `yt_dlp`. What there is to install has
 /// hyphens in that place.
 fn missing(name: &str) -> String {
-    format!("{} is not installed", name.replace('_', "-"))
+    tr!("{name} is not installed", name = name.replace('_', "-"))
 }
 
 /// The words of whatever failed begin small, because they also stand after a colon. Here they
@@ -231,57 +220,160 @@ fn sentence(words: &str) -> String {
 pub fn scan(scan: Scan) -> Option<String> {
     match scan {
         Scan::Idle => None,
-        Scan::Looking(0) => Some("Looking for music".to_owned()),
-        Scan::Looking(count) => Some(format!("Looking for music, {} so far", files(count))),
-        Scan::Reading { done, of } => Some(format!("Reading {done} of {}", files(of))),
-    }
-}
-
-fn files(count: usize) -> String {
-    if count == 1 {
-        "1 file".to_owned()
-    } else {
-        format!("{count} files")
-    }
-}
-
-/// What a group is called when it is spoken of.
-pub fn kind(kind: CollectionKind) -> &'static str {
-    match kind {
-        CollectionKind::Album => "Album",
-        CollectionKind::Artist => "Artist",
-        CollectionKind::OnlinePlaylist | CollectionKind::Playlist | CollectionKind::Liked => {
-            "Playlist"
+        Scan::Looking(0) => Some(tr!("Looking for music").to_owned()),
+        Scan::Looking(count) => Some(tr!(
+            "Looking for music, {files} so far",
+            files = files(count)
+        )),
+        Scan::Reading { done, of } => {
+            Some(tr!("Reading {done} of {files}", done, files = files(of)))
         }
     }
 }
 
-/// Whether the small line of a group says already what it is, as in "Single · Rill · 2019".
-fn says_kind(group: &Collection) -> bool {
-    let first = group.detail.split(" · ").next().unwrap_or_default();
-    first == kind(group.id.kind)
-        || (group.id.kind == CollectionKind::Album && matches!(first, "Single" | "EP"))
+fn files(count: usize) -> String {
+    trn!(count, "1 file", "{count} files")
+}
+
+/// What a group is called when it is spoken of, in English. That is also what its small line says of it.
+fn kind(kind: CollectionKind) -> &'static str {
+    match kind {
+        CollectionKind::Album => mark!("Album"),
+        CollectionKind::Artist => mark!("Artist"),
+        CollectionKind::OnlinePlaylist | CollectionKind::Playlist | CollectionKind::Liked => {
+            mark!("Playlist")
+        }
+    }
+}
+
+/// The same as it is shown.
+pub fn kind_name(of: CollectionKind) -> &'static str {
+    tr(kind(of))
+}
+
+/// What the small line of a group begins with, if that says what the group is, as in
+/// "Single · Rill · 2019", and the rest of it.
+fn said_kind(group: &Collection) -> Option<(&'static str, &str)> {
+    let detail = &*group.detail;
+    let first = detail.split(DOT).next().unwrap_or_default();
+    let known = match group.id.kind {
+        CollectionKind::Album => &[mark!("Album"), mark!("Single"), mark!("EP")][..],
+        CollectionKind::Artist => &["Artist"],
+        _ => &["Playlist", mark!("Podcast")],
+    };
+    let kind = known.iter().copied().find(|kind| *kind == first)?;
+    Some((kind, detail.get(first.len()..).unwrap_or_default()))
+}
+
+/// The name of a group. Only what Sung itself put together has one that is translated.
+pub(crate) fn title(group: &Collection) -> &str {
+    if group.id.kind == CollectionKind::Liked {
+        return tr!("Liked songs");
+    }
+    if group.id.is_mix() {
+        return tr(&group.title);
+    }
+    &group.title
+}
+
+/// The small line of a group. It is what somebody or a server wrote, beside what the group is and how
+/// many songs are in it, which the engine writes in English.
+pub(crate) fn detail(group: &Collection) -> Cow<'_, str> {
+    let detail = &*group.detail;
+    if sung_language::now() == Language::English {
+        return Cow::Borrowed(detail);
+    }
+    if let Some((kind, rest)) = said_kind(group) {
+        return Cow::Owned(format!("{}{rest}", tr(kind)));
+    }
+    // Whose list it is may stand before the number.
+    let before = detail.rfind(DOT).map_or(0, |at| at + DOT.len());
+    let (before, last) = detail.split_at(before);
+    match counted(last) {
+        Some(count) => Cow::Owned(format!("{before}{count}")),
+        None => Cow::Borrowed(detail),
+    }
+}
+
+/// Between the parts of a small line.
+const DOT: &str = " \u{b7} ";
+
+/// The same of a line that says nothing but how many there are: "1 song", "1200 songs", "3 albums".
+fn counted(line: &str) -> Option<String> {
+    let (number, what) = line.split_once(' ')?;
+    let count = number.parse().ok()?;
+    match what {
+        "song" | "songs" => Some(songs(count)),
+        "album" | "albums" => Some(trn!(
+            count,
+            "1 album",
+            "{count} albums",
+            count = grouped(count)
+        )),
+        _ => None,
+    }
+}
+
+/// With one digit after the point, or without the point where that would be a zero.
+pub(crate) fn tenths(value: f32) -> String {
+    let words = format!("{value:.1}");
+    match words.strip_suffix(".0") {
+        Some(whole) => whole.to_owned(),
+        None => decimal(value.into(), 1),
+    }
+}
+
+/// The name of a shelf. The site names its own, and those stay as they are.
+pub(crate) fn shelf(title: &str) -> &str {
+    const OWN: [&str; 11] = [
+        mark!("Albums"),
+        mark!("Singles and EPs"),
+        mark!("Featured on"),
+        mark!("Playlists by them"),
+        mark!("Similar artists"),
+        mark!("Songs"),
+        mark!("Podcasts"),
+        mark!("Playlists"),
+        mark!("Artists"),
+        mark!("New albums and singles"),
+        mark!("New videos"),
+    ];
+    let own = OWN.contains(&title) || crate::home::SHELVES.contains(&title);
+    if own || title == crate::about::VERSIONS {
+        tr(title)
+    } else {
+        title
+    }
 }
 
 /// What a group is and its small line, where it stands alone among others.
 pub(crate) fn about(group: &Collection) -> String {
-    let kind = kind(group.id.kind);
-    if group.detail.is_empty() {
+    let detail = detail(group);
+    let kind = kind_name(group.id.kind);
+    if detail.is_empty() {
         kind.to_owned()
     } else if says_kind(group) {
-        group.detail.to_string()
+        detail.into_owned()
     } else {
-        format!("{kind}, {}", group.detail)
+        format!("{kind}, {detail}")
     }
+}
+
+/// Whether the small line of a group says already what it is.
+fn says_kind(group: &Collection) -> bool {
+    said_kind(group).is_some_and(|(said, _)| {
+        said == kind(group.id.kind) || group.id.kind == CollectionKind::Album
+    })
 }
 
 /// A group as a screen reader says it.
 pub fn group(group: &Collection) -> String {
-    let kind = kind(group.id.kind);
-    if group.detail.is_empty() || &*group.detail == kind {
-        format!("{}, {kind}", group.title)
+    let (title, detail) = (title(group), detail(group));
+    let kind = kind_name(group.id.kind);
+    if detail.is_empty() || detail == kind {
+        format!("{title}, {kind}")
     } else {
-        format!("{}, {}, {kind}", group.title, group.detail)
+        format!("{title}, {detail}, {kind}")
     }
 }
 

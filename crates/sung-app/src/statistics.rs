@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::{El, Key, KeyEvent, Shape, canvas, col, el, row, text};
+use sung_language::{mark, tr, trn};
 use sung_model::{
     Calendar, Collection, Date, Day, Fact, Heard, Origin, Question, Span, Statistics, Track,
 };
@@ -18,10 +19,10 @@ use crate::sinking::sinks;
 use crate::words;
 
 const SPANS: [(Span, &str); 4] = [
-    (Span::Week, "Week"),
-    (Span::Month, "Month"),
-    (Span::Year, "Year"),
-    (Span::All, "All"),
+    (Span::Week, mark!("Week")),
+    (Span::Month, mark!("Month")),
+    (Span::Year, mark!("Year")),
+    (Span::All, mark!("All")),
 ];
 
 /// What the page was asked to show.
@@ -88,20 +89,27 @@ pub(crate) fn statistics(app: &App) -> El {
         let none = blank(
             t,
             &CHART,
-            "Nothing played yet",
-            Some("What you listen to is counted here"),
+            tr!("Nothing played yet"),
+            Some(tr!("What you listen to is counted here")),
             None,
         );
         return page(app, none);
     }
-    let spans = SPANS.map(|(_, name)| name);
+    let spans = SPANS.map(|(_, name)| tr(name));
     let chosen = app.listening.day.map_or(app.listening.span, |_| usize::MAX);
-    let choice = segmented(t, "span", "Time", &spans, chosen, |el, i| {
-        el.on_press(move |app: &mut App| {
-            app.listening.span = i;
-            app.listening.day = None;
-        })
-    });
+    let choice = segmented(
+        t,
+        "span",
+        tr!("Time"; "of the statistics"),
+        &spans,
+        chosen,
+        |el, i| {
+            el.on_press(move |app: &mut App| {
+                app.listening.span = i;
+                app.listening.day = None;
+            })
+        },
+    );
     #[expect(clippy::cast_precision_loss, reason = "four choices")]
     let choice = choice.max_w(metrics::FACES * SPANS.len() as f32);
     let head = col()
@@ -116,8 +124,8 @@ pub(crate) fn statistics(app: &App) -> El {
         .w_full()
         .child(head)
         .children(songs(app, &now.songs, margin))
-        .children(strip(app, "Albums", &now.albums, margin))
-        .children(strip(app, "Artists", &now.artists, margin));
+        .children(strip(app, mark!("Albums"), &now.albums, margin))
+        .children(strip(app, mark!("Artists"), &now.artists, margin));
     page(app, content)
 }
 
@@ -134,14 +142,14 @@ fn totals(app: &App, now: &Statistics) -> El {
     let when = match app.listening.day {
         Some(day) => date_words(day, weekday_of(app, day)),
         None => match app.listening.span() {
-            Span::Week => "In 7 days".to_owned(),
-            Span::Month => "In 30 days".to_owned(),
-            Span::Year => "In 365 days".to_owned(),
-            Span::All | Span::Day(_) => "Since the beginning".to_owned(),
+            Span::Week => tr!("In 7 days").to_owned(),
+            Span::Month => tr!("In 30 days").to_owned(),
+            Span::Year => tr!("In 365 days").to_owned(),
+            Span::All | Span::Day(_) => tr!("Since the beginning").to_owned(),
         },
     };
     let songs = if now.plays == 0 {
-        "No songs".to_owned()
+        tr!("No songs").to_owned()
     } else {
         words::songs(now.plays as usize)
     };
@@ -223,20 +231,44 @@ impl Squares {
     }
 }
 
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+const WEEKDAYS: [&str; 7] = [
+    mark!("Mon"),
+    mark!("Tue"),
+    mark!("Wed"),
+    mark!("Thu"),
+    mark!("Fri"),
+    mark!("Sat"),
+    mark!("Sun"),
 ];
-const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 fn month(date: Date) -> &'static str {
-    let at = usize::from(date.month).saturating_sub(1);
-    MONTHS.get(at).copied().unwrap_or_default()
+    match date.month {
+        1 => tr!("Jan"),
+        2 => tr!("Feb"),
+        3 => tr!("Mar"),
+        4 => tr!("Apr"),
+        5 => tr!("May"; "shortened"),
+        6 => tr!("Jun"),
+        7 => tr!("Jul"),
+        8 => tr!("Aug"),
+        9 => tr!("Sep"),
+        10 => tr!("Oct"),
+        11 => tr!("Nov"),
+        12 => tr!("Dec"),
+        _ => "",
+    }
 }
 
 /// "Thu 24 Dec 2026".
 fn date_words(date: Date, weekday: Option<&str>) -> String {
-    let day = weekday.map_or_else(String::new, |day| format!("{day} "));
-    format!("{day}{} {} {}", date.day, month(date), date.year)
+    let Date { year, day, .. } = date;
+    let month = month(date);
+    if let Some(weekday) = weekday {
+        let weekday = tr(weekday);
+        tr!("{weekday} {day} {month} {year}", weekday, day, month, year)
+    } else {
+        tr!("{day} {month} {year}", day, month, year)
+    }
 }
 
 /// The calendar begins on a Monday and leaves no day out.
@@ -252,7 +284,7 @@ fn weekday_of(app: &App, date: Date) -> Option<&'static str> {
 fn told(at: usize, day: &Day) -> String {
     let when = date_words(day.date, WEEKDAYS.get(at % 7).copied());
     if day.plays == 0 {
-        format!("{when}, nothing played")
+        tr!("{when}, nothing played", when)
     } else {
         let songs = words::songs(day.plays as usize);
         format!("{when}, {}, {songs}", words::listened(day.time))
@@ -300,7 +332,7 @@ fn days(app: &App, all: &Calendar, room: f32) -> El {
     // Every other name: they are as high as a square and a half.
     let names = WEEKDAYS.iter().enumerate().step_by(2).map(|(i, name)| {
         let [_, y] = squares.place(squares.first + i);
-        line(*name, type_scale::LABEL_MEDIUM, t.on_surface_variant)
+        line(tr(name), type_scale::LABEL_MEDIUM, t.on_surface_variant)
             .absolute(0.0, y + (side - type_scale::LABEL_MEDIUM.line_height) * 0.5)
             .a11y_hidden()
     });
@@ -330,7 +362,7 @@ fn days(app: &App, all: &Calendar, room: f32) -> El {
         .key("days")
         .size(wide, high)
         .role("listbox")
-        .label(format!("Listening by day. {said}"))
+        .label(tr!("Listening by day. {day}", day = said))
         .focusable(true)
         .no_focus_ring()
         .child(canvas(shape).size(wide, high).a11y_hidden())
@@ -378,18 +410,24 @@ fn days(app: &App, all: &Calendar, room: f32) -> El {
 
 /// How many days in a row, for as long as no day is asked for.
 fn streak(all: &Calendar) -> String {
-    let days = |count: u32| {
-        if count == 1 {
-            "1 day".to_owned()
-        } else {
-            format!("{count} days")
-        }
-    };
     match (all.streak, all.longest) {
-        (0, 0) => "No days with music yet".to_owned(),
-        (0, longest) => format!("{} in a row at most", days(longest)),
-        (now, longest) if now == longest => format!("{} in a row, more than ever", days(now)),
-        (now, longest) => format!("{} in a row, {longest} at most", days(now)),
+        (0, 0) => tr!("No days with music yet").to_owned(),
+        (0, longest) => trn!(
+            longest,
+            "1 day in a row at most",
+            "{count} days in a row at most"
+        ),
+        (now, longest) if now == longest => trn!(
+            now,
+            "1 day in a row, more than ever",
+            "{count} days in a row, more than ever"
+        ),
+        (now, longest) => trn!(
+            now,
+            "1 day in a row, {longest} at most",
+            "{count} days in a row, {longest} at most",
+            longest
+        ),
     }
 }
 
@@ -471,12 +509,13 @@ fn songs(app: &App, heard: &Arc<[Heard<Arc<Track>>]>, margin: f32) -> Option<El>
     let rows = col()
         .w_full()
         .role("list")
-        .label("Songs")
+        .label(tr!("Songs"))
         .focus_group()
         .children(rows);
-    Some(part(app, "Songs", margin).child(rows))
+    Some(part(app, mark!("Songs"), margin).child(rows))
 }
 
+/// `title` is the English one, which the keys are made of.
 fn part(app: &App, title: &str, margin: f32) -> El {
     let t = &app.theme();
     col()
@@ -488,7 +527,7 @@ fn part(app: &App, title: &str, margin: f32) -> El {
         .child(sinks(
             app,
             &format!("most {title} head"),
-            heading(title, type_scale::TITLE_LARGE, 2, t).px(margin),
+            heading(tr(title), type_scale::TITLE_LARGE, 2, t).px(margin),
         ))
 }
 
@@ -517,7 +556,7 @@ fn strip(app: &App, title: &str, heard: &Arc<[Heard<Collection>]>, margin: f32) 
                 .px(margin)
                 .gap(space::L)
                 .role("list")
-                .label(title)
+                .label(tr(title))
                 .focus_group()
                 .focus_group_memory(true)
                 .children(cards),

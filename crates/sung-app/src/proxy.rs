@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::ffi::OsString;
 
 use rune::{El, HasPopup, TextEdit, Tx};
+use sung_language::{mark, tr};
 use sung_model::{Command, DeskChoice, Setting, proxy_address};
 use sung_state::Way;
 use sung_ui::{Button, Look, TextField, dialog};
@@ -15,7 +16,7 @@ use crate::app::Overlay;
 use crate::settings::{Entry, entry};
 
 /// The name of the setting.
-pub(crate) const TITLE: &str = "Proxy";
+pub(crate) const TITLE: &str = mark!("Proxy");
 
 /// Every name under which programs look for one.
 const NAMES: [&str; 6] = [
@@ -85,16 +86,16 @@ fn plain(address: &str) -> String {
 pub(crate) fn setting(app: &App) -> Entry {
     let proxy = app.now.settings.desk.proxy.clone();
     let detail = proxy.as_deref().map_or_else(
-        || "None: every request goes straight".to_owned(),
+        || tr!("None: every request goes straight").to_owned(),
         |address| {
             // What is no address may still hold a password.
             proxy_address(address).map_or_else(
-                || "This is no address, so nothing is asked of the internet".to_owned(),
-                |address| format!("{} for every request", plain(&address)),
+                || tr!("This is no address, so nothing is asked of the internet").to_owned(),
+                |address| tr!("{address} for every request", address = plain(&address)),
             )
         },
     );
-    let change = Button::new(&app.theme(), "change proxy", "Change", Look::Tonal)
+    let change = Button::new(&app.theme(), "change proxy", tr!("Change"), Look::Tonal)
         .build()
         .has_popup(HasPopup::Dialog)
         .on_press(move |app: &mut App| {
@@ -108,9 +109,11 @@ pub(crate) fn setting(app: &App) -> Entry {
 pub(crate) fn draw(app: &App, edit: &TextEdit) -> El {
     let t = &app.theme();
     let is_sound = edit.text.trim().is_empty() || proxy_address(&edit.text).is_some();
-    let field = TextField::new(t, "proxy", "Address", edit)
+    let field = TextField::new(t, "proxy", tr!("Address"), edit)
         .first()
-        .help("As in socks5://10.0.0.2:1080, or nothing for none. From the next start of Sung.");
+        .help(tr!(
+            "As in socks5://10.0.0.2:1080, or nothing for none. From the next start of Sung."
+        ));
     let field = field.wired(|input| {
         input
             .max_len(300)
@@ -120,7 +123,7 @@ pub(crate) fn draw(app: &App, edit: &TextEdit) -> El {
             })
             .on_submit(|app: &mut App, _: &mut Tx| app.go_through())
     });
-    let save = Button::new(t, "save proxy", "Save", Look::Filled)
+    let save = Button::new(t, "save proxy", tr!("Save"), Look::Filled)
         .enabled(is_sound)
         .build();
     let save = if is_sound {
@@ -128,10 +131,10 @@ pub(crate) fn draw(app: &App, edit: &TextEdit) -> El {
     } else {
         save
     };
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", TITLE, field.build(), vec![cancel, save])
+    dialog(t, "dialog", tr(TITLE), field.build(), vec![cancel, save])
         .modal(true, |app: &mut App| app.overlay = None)
 }
 

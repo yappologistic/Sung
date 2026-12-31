@@ -12,6 +12,7 @@ md-5.workspace = true
 parking_lot.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+sung-language.workspace = true
 sung-model.workspace = true
 sung-net.workspace = true
 thiserror.workspace = true

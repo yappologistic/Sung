@@ -6,6 +6,7 @@
 use rune::{Drag, El, Phase, Tx, el, icon, row};
 use rusty_glass::Env;
 use sung_assets::{Glyph, NEXT, PAUSE, PREVIOUS};
+use sung_language::{mark, tr};
 use sung_model::{Art, Command, Setting};
 use sung_theme::{Theme, metrics, shape, space, state, type_scale};
 use sung_ui::{Slider, weighed};
@@ -84,9 +85,9 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
     // Then the glass is solid whatever is chosen here. The slider is off, and the row says why.
     let wishes = app.wishes.get();
     let why = if wishes.less_transparency {
-        Some("Solid, as the system asks")
+        Some(tr!("Solid, as the system asks"))
     } else if env.increased_contrast {
-        Some("Solid while the contrast is high")
+        Some(tr!("Solid while the contrast is high"))
     } else {
         None
     };
@@ -99,7 +100,7 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
     };
     let percent = app.level.value(f32::from(app.now.settings.glass));
     let said = app.level.say(percent);
-    let handle = Slider::new(t, "set Liquid glass", "Liquid glass", slider)
+    let handle = Slider::new(t, "set Liquid glass", tr!("Liquid glass"), slider)
         .spoken(said.clone())
         .build(&app.level.place);
     let handle = if why.is_some() {
@@ -126,9 +127,9 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
         .child(el().w(space::L))
         .child(sample(app));
     if over {
-        entry_over(t, "Liquid glass", why, control)
+        entry_over(t, mark!("Liquid glass"), why, control)
     } else {
-        entry(t, "Liquid glass", why, control)
+        entry(t, mark!("Liquid glass"), why, control)
     }
 }
 

@@ -9,6 +9,7 @@ use std::time::SystemTime;
 
 use rune::{Drag, El, HasPopup, Phase, Tx};
 use sung_assets::{CHECK, COLUMNS};
+use sung_language::{Language, tr, trn};
 use sung_model::{
     Column, Columns, Command, Fact, Known, Layout, Question, Setting, Table, Track, time_of,
 };
@@ -31,12 +32,18 @@ pub(crate) struct Cells([f32; Column::ALL.len()]);
 
 /// The least a column takes, so that a word can still be read in it and its name beside the arrow.
 fn least(column: Column) -> f32 {
+    // "Plays" and "3 weeks ago" are longer in other languages.
+    let more = match sung_language::now() {
+        Language::English => 0.0,
+        _ => space::XL,
+    };
     match column {
         Column::Title => 120.0,
         Column::Artist | Column::Album => 80.0,
-        Column::Added | Column::Heard => 96.0,
+        Column::Added | Column::Heard => 96.0 + more,
         Column::Genre | Column::Source => 72.0,
-        Column::Year | Column::Plays | Column::Stars => 64.0,
+        Column::Year | Column::Stars => 64.0,
+        Column::Plays => 64.0 + more,
         Column::Length => 0.0,
     }
 }
@@ -254,11 +261,11 @@ pub(crate) fn lines(app: &App, track: &Track, cells: &Cells, reason: Option<&str
             None => words_of(app, track, column, known),
         };
         let spoken = match column {
-            Column::Added if !words.is_empty() => Some(format!("added {words}")),
-            Column::Heard if !words.is_empty() => Some(format!("heard {words}")),
+            Column::Added if !words.is_empty() => Some(tr!("added {words}", words)),
+            Column::Heard if !words.is_empty() => Some(tr!("heard {words}", words)),
             Column::Plays if !words.is_empty() => {
-                let once = words == "1";
-                Some(format!("{words} play{}", if once { "" } else { "s" }))
+                let plays = known.map_or(0, |known| known.plays);
+                Some(trn!(plays, "1 play", "{count} plays", count = words))
             }
             Column::Stars if !words.is_empty() => Some(words::stars(words.parse().unwrap_or(0))),
             _ => None,
@@ -296,7 +303,7 @@ fn words_of(app: &App, track: &Track, column: Column, known: Option<&Known>) -> 
         }
         // A time of 0 was copied from a library that did not know it.
         Column::Heard => known.and_then(|known| known.heard).map(|at| match at {
-            0 => "some time ago".to_owned(),
+            0 => tr!("some time ago").to_owned(),
             at => ago(at),
         }),
     };
@@ -319,7 +326,7 @@ pub(crate) fn head(app: &App, list: &List, style: Style) -> Option<El> {
         (can && by == column.sort()).then_some(down)
     };
     let heads = shown.iter().map(|(column, share)| Head {
-        words: column.name().to_owned(),
+        words: tr(column.name()).to_owned(),
         share: *share,
         sorted: sorted(*column),
     });
@@ -338,7 +345,10 @@ pub(crate) fn head(app: &App, list: &List, style: Style) -> Option<El> {
         let next = shown.get(at + 1)?;
         let both = wide + next.1;
         let key = format!("edge {}", column.name());
-        let label = format!("Width of {}", column.name().to_lowercase());
+        let label = tr!(
+            "Width of {column}",
+            column = tr(column.name()).to_lowercase()
+        );
         let is_held = held.is_some_and(|(of, _)| of == column);
         let handle = column_handle(t, &key, &label, is_held)
             .range_value(
@@ -347,7 +357,7 @@ pub(crate) fn head(app: &App, list: &List, style: Style) -> Option<El> {
                 (both - least(next.0)).max(wide).into(),
             )
             .range_step(STEP.into())
-            .a11y_value(format!("{wide:.0} points"))
+            .a11y_value(tr!("{points} points", points = format!("{wide:.0}")))
             .on_drag({
                 let list = list.clone();
                 move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
@@ -397,7 +407,7 @@ pub(crate) fn button(app: &App, list: &List) -> Option<El> {
     let t = &app.theme();
     let open = matches!(&app.overlay, Some(Overlay::Columns(..)));
     let of = list.clone();
-    let button = IconButton::new(t, "columns", &COLUMNS, "Columns")
+    let button = IconButton::new(t, "columns", &COLUMNS, tr!("Columns"))
         .on(!app.columns_of(list).is_usual())
         .build()
         .has_popup(HasPopup::Menu)
@@ -420,16 +430,16 @@ pub(crate) fn choice(app: &App, list: &List) -> Vec<(Item, Act)> {
         let key = format!("menu column {}", column.name().to_lowercase());
         let on = columns.has(column);
         let mut item = if on {
-            Item::new(key, &CHECK, column.name())
+            Item::new(key, &CHECK, tr(column.name()))
         } else {
-            Item::bare(key, column.name())
+            Item::bare(key, tr(column.name()))
         };
         item.checked = on;
         (item, Act::Column(list.clone(), Some(column)))
     };
     let mut lines: Vec<_> = choices.map(line).collect();
     if !columns.is_usual() {
-        let usual = Item::bare("menu usual columns", "Usual columns").apart();
+        let usual = Item::bare("menu usual columns", tr!("Usual columns")).apart();
         lines.push((usual, Act::Column(list.clone(), None)));
     }
     lines

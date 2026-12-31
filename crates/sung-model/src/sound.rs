@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use sung_language::mark;
 
 use crate::Settings;
 
@@ -207,14 +208,14 @@ impl Shaping {
     /// rattles with and raises the octave above, from which the ear makes up the bass; "Quiet
     /// evenings" raises both ends, which the ear hears less of at a low volume (ISO 226).
     pub const PRESETS: [(&str, Tone); 8] = [
-        ("Flat", [0; TONES]),
-        ("Bass", [12, 11, 8, 3, 0, 0, 0, 0, 0, 0]),
-        ("Warm", [4, 6, 6, 4, 2, 0, -1, -3, -4, -5]),
-        ("Voice", [-8, -6, -3, 0, 3, 6, 7, 5, 1, -1]),
-        ("Bright", [-2, -1, 0, 0, 0, 1, 3, 6, 8, 9]),
-        ("Quiet evenings", [11, 9, 5, 1, -1, 0, 0, 2, 5, 8]),
-        ("Small speakers", [-18, -8, 6, 7, 3, 0, 1, 3, 4, 3]),
-        ("Lively", [8, 7, 3, -1, -3, -2, 1, 4, 6, 7]),
+        (mark!("Flat"), [0; TONES]),
+        (mark!("Bass"), [12, 11, 8, 3, 0, 0, 0, 0, 0, 0]),
+        (mark!("Warm"), [4, 6, 6, 4, 2, 0, -1, -3, -4, -5]),
+        (mark!("Voice"), [-8, -6, -3, 0, 3, 6, 7, 5, 1, -1]),
+        (mark!("Bright"), [-2, -1, 0, 0, 0, 1, 3, 6, 8, 9]),
+        (mark!("Quiet evenings"), [11, 9, 5, 1, -1, 0, 0, 2, 5, 8]),
+        (mark!("Small speakers"), [-18, -8, 6, 7, 3, 0, 1, 3, 4, 3]),
+        (mark!("Lively"), [8, 7, 3, -1, -3, -2, 1, 4, 6, 7]),
     ];
 
     /// What was chosen for an output.

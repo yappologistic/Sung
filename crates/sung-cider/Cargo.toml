@@ -11,6 +11,7 @@ publish.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sung-language.workspace = true
 sung-model.workspace = true
 sung-net.workspace = true
 thiserror.workspace = true

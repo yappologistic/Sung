@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use rune::{El, PointerPress, Tx, col, icon, row, text};
 use sung_assets::{CHEVRON_DOWN, EDIT, FOLDER, FOLDER_OPEN, FOLDER_PLUS, TRASH};
+use sung_language::{tr, trn};
 use sung_model::{
     Collection, CollectionId, CollectionKind, Command, Edit, Folder, FolderEdit, Library, fold,
 };
@@ -21,6 +22,7 @@ use crate::handing::{Handed, Over, receives, taking};
 use crate::nav::{Destination, Page};
 use crate::overlays::Act;
 use crate::parts::{cover, id_key};
+use crate::words;
 
 /// How much further in a playlist stands that is in a folder.
 const WITHIN: f32 = space::XL;
@@ -183,10 +185,10 @@ fn arrow(t: &Theme, open: bool) -> El {
 }
 
 fn count(lists: usize) -> String {
-    match lists {
-        0 => "Empty".to_owned(),
-        1 => "1 playlist".to_owned(),
-        _ => format!("{lists} playlists"),
+    if lists == 0 {
+        tr!("Empty").to_owned()
+    } else {
+        trn!(lists, "1 playlist", "{count} playlists")
     }
 }
 
@@ -247,7 +249,7 @@ pub(crate) fn rail(app: &App) -> El {
     });
     let lists = in_rail(library);
     let title = (!lists.is_empty()).then(|| {
-        text("Playlists")
+        text(tr!("Playlists"))
             .font(weighed(type_scale::LABEL_LARGE))
             .color(t.on_surface_variant)
             .px(space::S)
@@ -276,7 +278,7 @@ pub(crate) fn rail(app: &App) -> El {
             .w_full()
             .pt(space::L)
             .role("group")
-            .label("Kept in the rail")
+            .label(tr!("Kept in the rail"))
             .children(kept)
     });
     col()
@@ -305,9 +307,10 @@ fn rail_group(app: &App, group: &Collection, folder: Option<u64>) -> El {
     let takes = app.drop_at == Some(Over::List(group.id.clone()));
     let key = format!("pinned {}", group.id.id);
     let picture = cover(app, group.art.as_ref(), metrics::PINNED_COVER);
-    let face = rail_row(t, key, &group.title, picture, here)
+    let title = words::title(group);
+    let face = rail_row(t, key, title, picture, here)
         .role("link")
-        .label(&*group.title)
+        .label(title)
         .pl(margin_in(space::S, folder))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if app.nav.at() != Destination::Library {
@@ -361,9 +364,9 @@ pub(crate) fn lines(app: &App, group: &Collection) -> Vec<(Item, Act)> {
     let library = &app.now.library;
     let kept = library.rail.iter().any(|one| one.id == group.id);
     let words = if kept {
-        "Take out of the rail"
+        tr!("Take out of the rail")
     } else {
-        "Keep in the rail"
+        tr!("Keep in the rail")
     };
     let glyph = if kept {
         &sung_assets::PIN
@@ -374,7 +377,7 @@ pub(crate) fn lines(app: &App, group: &Collection) -> Vec<(Item, Act)> {
     let keep = Command::Edit(Edit::Rail(group.clone(), !kept));
     let mut lines = vec![(rail, Act::Send(keep))];
     if library.playlists.iter().any(|list| list.id == group.id) {
-        let to = Item::new("menu folder", &FOLDER, "Move to folder");
+        let to = Item::new("menu folder", &FOLDER, tr!("Move to folder"));
         lines.push((to, Act::Filing(group.id.clone())));
     }
     lines
@@ -382,14 +385,14 @@ pub(crate) fn lines(app: &App, group: &Collection) -> Vec<(Item, Act)> {
 
 /// The line that makes a folder.
 pub(crate) fn new_line() -> (Item, Act) {
-    let line = Item::new("menu new folder", &FOLDER_PLUS, "New folder");
+    let line = Item::new("menu new folder", &FOLDER_PLUS, tr!("New folder"));
     (line, Act::Name(Naming::Folder(None)))
 }
 
 /// What can be done with a folder.
 pub(crate) fn folder_lines(id: u64) -> Vec<(Item, Act)> {
-    let rename = Item::new("menu rename folder", &EDIT, "Rename");
-    let delete = Item::new("menu delete folder", &TRASH, "Delete folder");
+    let rename = Item::new("menu rename folder", &EDIT, tr!("Rename"));
+    let delete = Item::new("menu delete folder", &TRASH, tr!("Delete folder"));
     let gone = Command::Edit(Edit::Folder(FolderEdit::Delete(id)));
     vec![
         (rename, Act::Name(Naming::RenameFolder(id))),
@@ -403,7 +406,7 @@ pub(crate) fn pick(app: &App, id: &CollectionId) -> El {
     let library = &app.now.library;
     let now = folder_of(library, &id.id);
     let list = Arc::clone(&id.id);
-    let new = Row::new(t, "file new", "New folder")
+    let new = Row::new(t, "file new", tr!("New folder"))
         .dense()
         .leading(
             col()
@@ -432,21 +435,28 @@ pub(crate) fn pick(app: &App, id: &CollectionId) -> El {
         let key = format!("file {}", folder.id);
         one(key, &folder.name, Some(folder.id))
     });
-    let none = now.map(|_| one("file none".to_owned(), "No folder", None));
+    let none = now.map(|_| one("file none".to_owned(), tr!("No folder"), None));
     let most = (app.layout.get().height * 0.5).round();
     let list = col().mx(-space::XL).self_stretch().max_h(most).child(
         col()
             .w_full()
             .role("list")
-            .label("Folders")
+            .label(tr!("Folders"))
             .focus_group()
             .child(new)
             .children(none)
             .children(folders),
     );
     let close = |app: &mut App| app.overlay = None;
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .on_press(close);
-    dialog(t, "dialog", "Move to folder", scrolls(list), vec![cancel]).modal(true, close)
+    dialog(
+        t,
+        "dialog",
+        tr!("Move to folder"),
+        scrolls(list),
+        vec![cancel],
+    )
+    .modal(true, close)
 }

@@ -2,6 +2,7 @@
 //! before the first song that would not play, and in words that say what to install.
 
 use rune::El;
+use sung_language::tr;
 use sung_model::{Command, Fact, Loadable, Need, Question};
 use sung_ui::{Button, Look, segments, setting};
 
@@ -21,16 +22,18 @@ pub(crate) fn keep(app: &mut App) {
 fn words(missing: &[Need]) -> (String, &'static str) {
     let names: Vec<&str> = missing.iter().map(|need| need.name()).collect();
     let names = match names.as_slice() {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        [first @ .., last] if !first.is_empty() => {
+            tr!("{others} and {last}", others = first.join(", "), last)
+        }
         one => one.concat(),
     };
     let lost = match (missing.contains(&Need::Ffmpeg), missing.len()) {
-        (true, 1) => "No song plays without it",
-        (true, _) => "No song plays without them",
-        (false, 1) => "Songs on the web need it",
-        (false, _) => "Songs on the web need them",
+        (true, 1) => tr!("No song plays without it"),
+        (true, _) => tr!("No song plays without them"),
+        (false, 1) => tr!("Songs on the web need it"),
+        (false, _) => tr!("Songs on the web need them"),
     };
-    (format!("Install {names}"), lost)
+    (tr!("Install {names}", names), lost)
 }
 
 /// Whether Sung can fetch these itself: libraries for a Python that is there.
@@ -51,10 +54,14 @@ pub(crate) fn told(app: &App) -> Option<El> {
         Some(segments(t, vec![row]))
     };
     if can_be_fetched(&app.missing) {
-        return row(renewing::button(app, "fetch missing", "Install"));
+        return row(renewing::button(app, "fetch missing", tr!("Install")));
     }
     let looks = matches!(app.now.fact(&Question::Needs), Some(Loadable::Loading));
-    let label = if looks { "Looking" } else { "Look again" };
+    let label = if looks {
+        tr!("Looking")
+    } else {
+        tr!("Look again")
+    };
     let again = Button::new(t, "look again", label, Look::Tonal)
         .build()
         .on_press(|app: &mut App| {

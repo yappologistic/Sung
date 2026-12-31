@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::{FileDialogFilesResult, FileDialogOptions, FileDialogResult, Tx};
+use sung_language::{mark, tr};
 use sung_model::{CollectionId, Command, MovingChoice, Setting, Staged, Track, TrackId};
 use sung_ui::{Button, Look};
 
@@ -73,19 +74,20 @@ impl Purpose {
     /// The desktop's dialog for it: its title, the name to begin with, and which files it lists.
     fn dialog(&self) -> FileDialogOptions {
         let (title, name) = match self {
-            Self::Export => ("Export library", Some("Sung library.json".to_owned())),
-            Self::Import => ("Import library", None),
-            Self::ExportPlaylist(_, title) => {
-                ("Export playlist", Some(format!("{}.m3u8", plain(title))))
-            }
-            Self::ImportPlaylist => ("Import playlist", None),
-            Self::Folder => ("Add a music folder", None),
-            Self::Songs => ("Add songs", None),
-            Self::Locate(_) => ("Where is this song?", None),
-            Self::Film(_) => ("Choose a cover that moves", None),
-            Self::Cookies => ("Choose a cookies.txt", None),
-            Self::Words(_) => ("Choose lyrics", None),
-            Self::Backdrop => ("Choose a picture", None),
+            Self::Export => (tr!("Export library"), Some("Sung library.json".to_owned())),
+            Self::Import => (tr!("Import library"), None),
+            Self::ExportPlaylist(_, title) => (
+                tr!("Export playlist"),
+                Some(format!("{}.m3u8", plain(title))),
+            ),
+            Self::ImportPlaylist => (tr!("Import playlist"), None),
+            Self::Folder => (tr!("Add a music folder"), None),
+            Self::Songs => (tr!("Add songs"), None),
+            Self::Locate(_) => (tr!("Where is this song?"), None),
+            Self::Film(_) => (tr!("Choose a cover that moves"), None),
+            Self::Cookies => (tr!("Choose a cookies.txt"), None),
+            Self::Words(_) => (tr!("Choose lyrics"), None),
+            Self::Backdrop => (tr!("Choose a picture"), None),
         };
         let options = FileDialogOptions {
             title: title.to_owned(),
@@ -93,9 +95,9 @@ impl Purpose {
             ..FileDialogOptions::default()
         };
         match self {
-            Self::Export | Self::Import => options.filter("Sung library", &["json"]),
+            Self::Export | Self::Import => options.filter(tr!("Sung library"), &["json"]),
             Self::ExportPlaylist(..) | Self::ImportPlaylist => {
-                options.filter("Playlist", &["m3u8", "m3u"])
+                options.filter(tr!("Playlist"), &["m3u8", "m3u"])
             }
             // Where most people have it, under every system.
             Self::Folder => FileDialogOptions {
@@ -104,11 +106,11 @@ impl Purpose {
                     .filter(|music| music.is_dir()),
                 ..options
             },
-            Self::Film(_) => options.filter("Film", &FILM),
-            Self::Cookies => options.filter("Cookies", &["txt"]),
-            Self::Words(_) => options.filter("Lyrics", &["lrc"]),
-            Self::Backdrop => options.filter("Picture", &PICTURE),
-            Self::Songs | Self::Locate(_) => options.filter("Music", &MUSIC),
+            Self::Film(_) => options.filter(tr!("Film"), &FILM),
+            Self::Cookies => options.filter(tr!("Cookies"), &["txt"]),
+            Self::Words(_) => options.filter(tr!("Lyrics"), &["lrc"]),
+            Self::Backdrop => options.filter(tr!("Picture"), &PICTURE),
+            Self::Songs | Self::Locate(_) => options.filter(tr!("Music"), &MUSIC),
         }
     }
 }
@@ -180,11 +182,11 @@ pub(crate) fn choose(purpose: Purpose, tx: &mut Tx) {
 /// Says that there is no dialog for files.
 pub(crate) fn no_dialog(app: &mut App) {
     let why = if cfg!(target_os = "linux") {
-        "The desktop has no portal for files. Install one, for example xdg-desktop-portal-gtk."
+        tr!("The desktop has no portal for files. Install one, for example xdg-desktop-portal-gtk.")
     } else {
-        "The system did not open one. Try again."
+        tr!("The system did not open one. Try again.")
     };
-    app.overlay = Some(Overlay::Told("No file dialog", why));
+    app.overlay = Some(Overlay::Told(tr!("No file dialog"), why));
 }
 
 /// The rows in Settings.
@@ -196,22 +198,22 @@ pub(crate) fn rows(app: &App) -> Vec<Entry> {
             .on_press(move |_: &mut App, tx: &mut Tx| choose(purpose.clone(), tx))
     };
     let what = if app.now.settings.desk.bare_export {
-        "Likes, playlists and pins in one file"
+        tr!("Likes, playlists and pins in one file")
     } else {
-        "Likes, playlists, pins and settings in one file"
+        tr!("Likes, playlists, pins and settings in one file")
     };
     vec![
         entry(
             t,
-            "Export library",
+            mark!("Export library"),
             Some(what),
-            button("export library", "Export", Purpose::Export),
+            button("export library", tr!("Export"), Purpose::Export),
         ),
         entry(
             t,
-            "Import library",
-            Some("Adds to what is here, and changes nothing"),
-            button("import library", "Import", Purpose::Import),
+            mark!("Import library"),
+            Some(tr!("Adds to what is here, and changes nothing")),
+            button("import library", tr!("Import"), Purpose::Import),
         ),
     ]
 }

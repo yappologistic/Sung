@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use sung_app::{App, Bell, Board, Chat, Discord, ID, Launch, OnDesktop, Scripts, TITLE};
+use sung_language::{Language, tr};
 use sung_state::{Engine, Paths, StartError};
 
 /// What the program is called on the command line, where it is installed.
@@ -90,11 +91,11 @@ fn main() -> std::process::ExitCode {
     )]
     let paths = Paths::find(|name| std::env::var_os(name));
     let Some(paths) = paths else {
-        return stop("There is no home directory to keep a library in.");
+        return stop(|| tr!("There is no home directory to keep a library in.").to_owned());
     };
     if let Err(error) = begin_with(&paths) {
         // To go on would be to go past the proxy.
-        return stop(&format!("The proxy cannot be used: {error}."));
+        return stop(|| tr!("The proxy cannot be used: {error}.", error));
     }
     // Before anything is opened: the library is for one process. A second start hands the first
     // one its link, or has it show its window.
@@ -141,6 +142,8 @@ fn main() -> std::process::ExitCode {
     let (ring, told) = (bell.clone(), board.clone());
     let talking = chat.clone();
     let library = paths.data.clone();
+    // The settings may say another one, which the engine reads.
+    sung_language::follow_system(&rune::system_languages());
     let engine = Engine::start(paths, move |now| {
         told.put(now);
         if let Some(chat) = &talking {
@@ -150,7 +153,7 @@ fn main() -> std::process::ExitCode {
     });
     let engine = match engine {
         Ok(engine) => engine,
-        Err(error) => return stop(&reason(&error, &library)),
+        Err(error) => return stop(|| reason(&error, &library)),
     };
     let _ = ENGINE.set(engine.clone());
     // Nothing is said there from here on, and closing it is not to end the music.
@@ -268,13 +271,21 @@ fn reason(error: &StartError, library: &Path) -> String {
     let mut letters = said.chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);
     let said: String = first.chain(letters).collect();
-    format!("{said}. The library is in {}.", library.display())
+    tr!(
+        "{error}. The library is in {place}.",
+        error = said,
+        place = library.display()
+    )
 }
 
-/// Says why the program cannot start, on the desktop too.
-fn stop(why: &str) -> std::process::ExitCode {
-    let code = fail(why);
-    sung_app::did_not_start(why);
+/// Says why the program cannot start: on the terminal, where everything is English, and on the
+/// desktop in the language of that.
+fn stop(why: impl Fn() -> String) -> std::process::ExitCode {
+    sung_language::choose(Language::English);
+    let code = fail(&why());
+    sung_language::follow_system(&rune::system_languages());
+    sung_language::choose(Language::System);
+    sung_app::did_not_start(&why());
     code
 }
 

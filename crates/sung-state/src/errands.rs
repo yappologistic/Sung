@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 
 use parking_lot::Mutex;
+use sung_language::tr;
 use sung_model::{CollectionId, Crop, Tags, Track, TrackId};
 use sung_process::{Stop, StopOnDrop};
 use sung_store::{Songs, replace_file};
@@ -99,7 +100,7 @@ impl Errands {
     pub(crate) fn empty(&mut self, cache: Arc<DiskCache>) {
         self.run(move |_| match cache.empty() {
             Ok(()) => Done::Emptied,
-            Err(error) => Done::Failed(format!("Not everything could be removed: {error}")),
+            Err(error) => Done::Failed(tr!("Not everything could be removed: {error}", error)),
         });
     }
 
@@ -107,7 +108,7 @@ impl Errands {
     pub(crate) fn limit(&mut self, cache: Arc<DiskCache>, bytes: u64) {
         self.run(move |_| match cache.set_limit(bytes) {
             Ok(()) => Done::Trimmed,
-            Err(error) => Done::Failed(format!("Not everything could be removed: {error}")),
+            Err(error) => Done::Failed(tr!("Not everything could be removed: {error}", error)),
         });
     }
 
@@ -116,7 +117,7 @@ impl Errands {
             let (text, left_out) = m3u::write(&title, &songs);
             match replace_file(&file, text.as_bytes()) {
                 Ok(()) => Done::Written { file, left_out },
-                Err(error) => Done::Failed(format!("The playlist could not be saved: {error}")),
+                Err(error) => Done::Failed(tr!("The playlist could not be saved: {error}", error)),
             }
         });
     }
@@ -125,7 +126,7 @@ impl Errands {
     pub(crate) fn read_cookies(&mut self, file: PathBuf) {
         self.run(move |_| match cookies::read(&file) {
             Ok(text) => Done::Cookies(text),
-            Err(why) => Done::Failed(format!("The cookies cannot be used: {why}")),
+            Err(why) => Done::Failed(tr!("The cookies cannot be used: {why}", why)),
         });
     }
 
@@ -142,14 +143,14 @@ impl Errands {
     pub(crate) fn read_list(&mut self, file: PathBuf, known: Songs) {
         self.run(move |stop| match read_list(&file, &known, stop) {
             Ok(list) => Done::Read(list),
-            Err(error) => Done::Failed(format!("The playlist could not be read: {error}")),
+            Err(error) => Done::Failed(tr!("The playlist could not be read: {error}", error)),
         });
     }
 }
 
 fn read_list(file: &Path, known: &Songs, stop: &Stop) -> std::io::Result<List> {
     let bytes = reading::read(file, m3u::LARGEST)?;
-    let bytes = bytes.ok_or_else(|| std::io::Error::other("it is larger than 4 MB"))?;
+    let bytes = bytes.ok_or_else(|| std::io::Error::other(tr!("it is larger than 4 MB")))?;
     let whole = std::path::absolute(file)?;
     let folder = whole.parent().unwrap_or(&whole);
     let list = m3u::read(&bytes, folder);

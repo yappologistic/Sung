@@ -4,6 +4,7 @@
 //! and Rune holds everything still where the person wants less motion.
 
 use rune::{El, el};
+use sung_language::mark;
 use sung_model::{Find, Setting};
 use sung_theme::motion;
 
@@ -11,7 +12,7 @@ use crate::App;
 use crate::settings::{Entry, toggle};
 
 /// What the setting is called.
-pub(crate) const NAME: &str = "Lift covers under the pointer";
+pub(crate) const NAME: &str = mark!("Lift covers under the pointer");
 
 /// By how much one grows. The largest there is, 200 wide, takes 3 points more on either side,
 /// which the space between two of them has.

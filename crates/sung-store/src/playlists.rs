@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use sung_language::tr;
 use sung_model::{
     CollectionId, Edit, Folder, FolderEdit, Smart, Track, TrackId, Unwanted, Version,
 };
@@ -409,7 +410,9 @@ fn change(
     let mut now = before.clone();
     let what = change(&mut now);
     if now.rows.len() > ROWS && now.rows.len() > before.rows.len() {
-        return Err(StoreError::Full("A playlist holds at most 10,000 songs."));
+        return Err(StoreError::Full(tr!(
+            "A playlist holds at most 10,000 songs."
+        )));
     }
     let mut version = None;
     if now != before {
@@ -542,9 +545,9 @@ pub(crate) fn save_smart(
         id.clone()
     } else {
         if all_smart(connection)?.len() >= Smart::MOST {
-            return Err(StoreError::Full(
-                "There can be at most 32 playlists that fill themselves.",
-            ));
+            return Err(StoreError::Full(tr!(
+                "There can be at most 32 playlists that fill themselves."
+            )));
         }
         ours(format!("{}{}", CollectionId::SMART, new_id(connection)?).into())
     };
@@ -578,7 +581,7 @@ fn pin(
         return Ok(());
     }
     if there.len() >= PINS {
-        return Err(StoreError::Full("At most 24 can be pinned."));
+        return Err(StoreError::Full(tr!("At most 24 can be pinned.")));
     }
     connection.execute(
         "INSERT INTO pin (id, rank, body)
@@ -596,9 +599,9 @@ pub(crate) fn sort_into_folders(
     let mut now = before.clone();
     if !Folder::apply(&mut now, edit) {
         return Err(StoreError::Full(if matches!(edit, FolderEdit::New(..)) {
-            "There can be at most 100 folders."
+            tr!("There can be at most 100 folders.")
         } else {
-            "A folder holds at most 1,000 playlists."
+            tr!("A folder holds at most 1,000 playlists.")
         }));
     }
     // One that is only marked as deleted can still come back.
@@ -628,9 +631,9 @@ fn avoid(connection: &Connection, what: &Unwanted, avoided: bool) -> Result<(), 
         |row| row.get(0),
     )?;
     if usize::try_from(count).unwrap_or(usize::MAX) >= Unwanted::MOST {
-        return Err(StoreError::Full(
-            "5,000 songs and artists are left out, which is all there is room for.",
-        ));
+        return Err(StoreError::Full(tr!(
+            "5,000 songs and artists are left out, which is all there is room for."
+        )));
     }
     connection.execute(
         // Later than every other, even within one millisecond, because that is their order.
@@ -667,7 +670,7 @@ fn keep_in_rail(
         all.retain(|one| one.id != group.id);
     } else if !all.iter().any(|one| one.id == group.id) {
         if before >= PINS {
-            return Err(StoreError::Full("At most 24 can be kept in the rail."));
+            return Err(StoreError::Full(tr!("At most 24 can be kept in the rail.")));
         }
         all.push(group.clone());
     }

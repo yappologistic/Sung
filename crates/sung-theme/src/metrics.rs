@@ -228,6 +228,8 @@ pub const LYRICS_MAX: f32 = 640.0;
 
 /// A menu (M `/components/menus/specs`: 112 to 280) and its items.
 pub const MENU: f32 = 248.0;
+/// The widest it may be, for languages with longer words than English.
+pub const MENU_WIDE: f32 = 280.0;
 /// T `ListTokens`: 48 for a menu item, which is also the least a target may be.
 pub const MENU_ITEM: f32 = 48.0;
 /// A dialog (T `DialogTokens`: 280 to 560).
@@ -259,6 +261,8 @@ pub const SNACKBAR_WIDE: f32 = 560.0;
 pub const CHOSEN: f32 = 56.0;
 /// Room in it for "128 songs", and for "128" where there is less.
 pub const CHOSEN_COUNT: (f32, f32) = (84.0, 40.0);
+/// The width of a usual letter of that.
+pub const CHOSEN_LETTER: f32 = 8.5;
 /// The disc over the words of a page that has nothing on it yet.
 pub const BLANK: f32 = 72.0;
 /// The list of the sections beside Settings, and the narrowest pane that has room for it.

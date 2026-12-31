@@ -4,14 +4,15 @@
 
 use std::sync::Arc;
 
+use sung_language::{tr, trn};
 use sung_model::{
     CollectionId, Command, Edit, NoticeKind, Offer, Origin, PageRequest, Question, Source, Track,
     TrackId, View,
 };
 use sung_server::{Added, Change as Edited, KeptQueue, Report, Trouble};
 
-use super::library::left;
-use super::{Core, counted};
+use super::Core;
+use super::library;
 use crate::server::{Done, Event, Work};
 
 /// The most songs a queue is taken over with. A page has no more rows either.
@@ -141,7 +142,7 @@ impl Core {
             let (summary, _) = crate::pages::songs(body)?;
             Some(Arc::clone(&summary.title))
         });
-        title.unwrap_or_else(|| "the playlist".into())
+        title.unwrap_or_else(|| tr!("the playlist").into())
     }
 
     fn like_there(&mut self, tracks: Vec<Arc<Track>>, liked: bool) {
@@ -163,7 +164,7 @@ impl Core {
     pub(super) fn send_queue(&mut self) {
         let queue = self.queue.view();
         let Some(current) = queue.current else {
-            let text = "There is nothing in the queue";
+            let text = tr!("There is nothing in the queue");
             self.notices.say(NoticeKind::Problem, text);
             return;
         };
@@ -200,7 +201,11 @@ impl Core {
             }
             Work::Rate(track, _) => {
                 if let Err(trouble) = answer {
-                    self.say_problem(format!("Could not rate “{}”: {trouble}", track.title));
+                    self.say_problem(tr!(
+                        "Could not rate “{title}”: {why}",
+                        title = track.title,
+                        why = trouble
+                    ));
                 }
                 self.facts_changed(
                     |question| matches!(question, Question::Details(id) if *id == track.id),
@@ -209,11 +214,15 @@ impl Core {
             Work::Create { title, .. } => {
                 match answer {
                     Ok(added) => {
-                        let text = format!("Made “{title}” on the music server");
+                        let text = tr!("Made “{title}” on the music server", title);
                         self.say_done(text, &added);
                     }
                     Err(trouble) => {
-                        self.say_problem(format!("Could not make “{title}”: {trouble}"));
+                        self.say_problem(tr!(
+                            "Could not make “{title}”: {why}",
+                            title,
+                            why = trouble
+                        ));
                     }
                 }
                 self.lists_changed(None);
@@ -227,17 +236,21 @@ impl Core {
                 }
             },
             Work::SendQueue(_) => match answer {
-                Ok(added) => self.say_done("Queue saved on the music server".to_owned(), &added),
-                Err(trouble) => self.say_problem(format!("Could not save the queue: {trouble}")),
+                Ok(added) => {
+                    self.say_done(tr!("Queue saved on the music server").to_owned(), &added);
+                }
+                Err(trouble) => {
+                    self.say_problem(tr!("Could not save the queue: {why}", why = trouble));
+                }
             },
             Work::TakeQueue => match (answer, queue) {
                 (Ok(_), Some(queue)) if !queue.tracks.is_empty() => self.take_over(queue),
                 (Ok(_), _) => {
-                    let text = "There is no queue on the music server".to_owned();
+                    let text = tr!("There is no queue on the music server").to_owned();
                     self.say_problem(text);
                 }
                 (Err(trouble), _) => {
-                    self.say_problem(format!("Could not get the queue: {trouble}"));
+                    self.say_problem(tr!("Could not get the queue: {why}", why = trouble));
                 }
             },
         }
@@ -253,18 +266,33 @@ impl Core {
     ) {
         if let Some(trouble) = trouble {
             let rest = tracks.get(done..).unwrap_or_default();
-            let what = match rest {
-                [track] => format!("“{}”", track.title),
-                rest => counted(rest.len()),
-            };
-            let how = if liked { "like" } else { "unlike" };
-            self.say_problem(format!("Could not {how} {what}: {trouble}"));
+            self.say_problem(match (rest, liked) {
+                ([track], true) => tr!(
+                    "Could not like “{title}”: {why}",
+                    title = track.title,
+                    why = trouble
+                ),
+                ([track], false) => tr!(
+                    "Could not unlike “{title}”: {why}",
+                    title = track.title,
+                    why = trouble
+                ),
+                (rest, true) => tr!(
+                    "Could not like {count} songs: {why}",
+                    count = rest.len(),
+                    why = trouble
+                ),
+                (rest, false) => tr!(
+                    "Could not unlike {count} songs: {why}",
+                    count = rest.len(),
+                    why = trouble
+                ),
+            });
         } else if tracks.len() > 1 {
-            let songs = counted(tracks.len());
             let text = if liked {
-                format!("Liked {songs}")
+                library::liked(tracks.len())
             } else {
-                format!("Removed {songs} from Liked songs")
+                library::unliked(tracks.len())
             };
             self.notices.say(NoticeKind::Done, text);
         }
@@ -288,27 +316,24 @@ impl Core {
             Edited::Rename(_) | Edited::Move { .. } => {}
             Edited::Delete => {
                 self.pages.is_gone(id);
-                let text = format!("Deleted “{title}”");
+                let text = tr!("Deleted “{title}”", title);
                 self.notices.say(NoticeKind::Done, text);
             }
             Edited::Remove(rows) => {
-                let text = format!("Removed {} from “{title}”", counted(rows.len()));
+                let text = library::removed_from(rows.len(), title);
                 self.notices.say(NoticeKind::Done, text);
             }
             Edited::Add { .. } => {
                 let there = added.there.len();
                 let text = match (added.new, there) {
-                    (0, 0) => format!("Nothing was added to “{title}”"),
-                    (0, 1) => format!("It is in “{title}” already"),
-                    (0, _) => format!("They are in “{title}” already"),
-                    (1, _) => format!("Added to “{title}”"),
-                    (new, _) => format!("Added {} to “{title}”", counted(new)),
+                    (0, 0) => tr!("Nothing was added to “{title}”", title),
+                    (0, 1) => tr!("It is in “{title}” already", title),
+                    (0, _) => tr!("They are in “{title}” already", title),
+                    (1, _) => tr!("Added to “{title}”", title),
+                    (new, _) => library::added_to(new, title),
                 };
                 let offer = (there > 0).then(|| Offer {
-                    label: match there {
-                        1 => "Add again".into(),
-                        there => format!("Add {there} again").into(),
-                    },
+                    label: library::again(there),
                     command: Box::new(Command::Edit(Edit::AddAgain {
                         id: id.clone(),
                         tracks: added.there.clone(),
@@ -351,7 +376,11 @@ impl Core {
 
     fn not_changed(&mut self, id: &CollectionId, trouble: Trouble) {
         let title = self.title_there(id);
-        self.say_problem(format!("Could not change “{title}”: {trouble}"));
+        self.say_problem(tr!(
+            "Could not change “{title}”: {why}",
+            title,
+            why = trouble
+        ));
     }
 
     fn say_problem(&mut self, text: String) {
@@ -368,7 +397,14 @@ impl Core {
 fn with_others(text: String, added: &Added) -> String {
     match added.others {
         0 => text,
-        others => format!("{text}. {}", left(others, "is not from there")),
+        others => {
+            let left = trn!(
+                others,
+                "1 song is not from there",
+                "{count} songs are not from there"
+            );
+            format!("{text}. {left}")
+        }
     }
 }
 

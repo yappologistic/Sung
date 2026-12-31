@@ -4,16 +4,14 @@ mod found;
 mod library;
 mod server;
 
-pub(crate) use library::counted;
-
 use std::collections::HashSet;
-use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use sung_audio::Pace;
 use sung_catalog::Sound;
+use sung_language::tr;
 use sung_model::{
     Collection, CollectionId, Command, Desk, Fact, Link, NoticeKind, Origin, PageBody, PageRequest,
     Player as PlayerView, Problem, Question, QueueItem, Repeat, Scene, Setting, Settings, Shape,
@@ -477,21 +475,21 @@ impl Core {
             }
             Command::PlayNext(tracks) if !tracks.is_empty() => {
                 self.keep_search();
-                self.change_queue(Some("Playing next"), |queue| {
+                self.change_queue(Some(tr!("Playing next")), |queue| {
                     queue.insert_next(tracks);
                     true
                 });
             }
             Command::Enqueue(tracks) if !tracks.is_empty() => {
                 self.keep_search();
-                self.change_queue(Some("Added to the queue"), |queue| {
+                self.change_queue(Some(tr!("Added to the queue")), |queue| {
                     queue.append(tracks, Origin::Manual);
                     true
                 });
             }
             Command::PutAfter { row, tracks } if !tracks.is_empty() => {
                 self.keep_search();
-                self.change_queue(Some("Added to the queue"), |queue| {
+                self.change_queue(Some(tr!("Added to the queue")), |queue| {
                     queue.insert_after(Some(row), tracks);
                     true
                 });
@@ -512,10 +510,10 @@ impl Core {
                 self.change_queue(None, |queue| queue.move_to(&keys, to));
             }
             Command::Spread => {
-                self.change_queue(Some("Artists spread out"), PlayQueue::spread);
+                self.change_queue(Some(tr!("Artists spread out")), PlayQueue::spread);
             }
             Command::ClearUpcoming => {
-                self.change_queue(Some("Queue cleared"), PlayQueue::clear_upcoming);
+                self.change_queue(Some(tr!("Queue cleared")), PlayQueue::clear_upcoming);
             }
             Command::Shuffle(on) => {
                 self.queue.set_shuffled(on);
@@ -688,7 +686,7 @@ impl Core {
         if let Setting::Sound(Shape::Forget(name)) = &setting {
             let mut own = self.view.settings.sound.own.iter();
             if let Some(gone) = own.find(|own| own.name == *name).cloned() {
-                let notice = self.notices.say(NoticeKind::Undoable, "Curve deleted");
+                let notice = self.notices.say(NoticeKind::Undoable, tr!("Curve deleted"));
                 self.undo.push(Change::Tone(gone), Some(notice));
             }
         }
@@ -731,7 +729,7 @@ impl Core {
                     },
                     ..settings
                 });
-                let text = "The settings are as they were then".to_owned();
+                let text = tr!("The settings are as they were then").to_owned();
                 self.notices.say(NoticeKind::Done, text);
             }
             Err(error) => {
@@ -749,13 +747,15 @@ impl Core {
         }
         self.store.keep_settings(Arc::clone(&before));
         self.take_settings(usual);
-        let text = "All settings are back to the usual";
+        let text = tr!("All settings are back to the usual");
         let notice = self.notices.say(NoticeKind::Undoable, text);
         self.undo.push(Change::Settings(before), Some(notice));
     }
 
     /// Tells the player what was chosen.
     fn obey(&mut self, settings: &Settings) {
+        // What the engine says from here on, and the desktop too.
+        sung_language::choose(settings.language);
         let songs = self.player.songs();
         songs.set_quality(settings.quality, settings.server_quality);
         let kept = u64::from(settings.kept_songs) << 20;
@@ -868,9 +868,9 @@ impl Core {
     /// Follows somebody, or does so no more.
     fn follow(&mut self, group: Collection, on: bool) {
         if self.follows.follow(group, on) {
-            let text = format!(
-                "You follow {} already, which is as many as there can be",
-                follows::MOST
+            let text = tr!(
+                "You follow {count} already, which is as many as there can be",
+                count = follows::MOST
             );
             self.notices.say(NoticeKind::Problem, text);
             return;
@@ -932,9 +932,10 @@ impl Core {
         change(&mut self.queue);
         if let Some(current) = queue.current {
             let mut upcoming = queue.items.iter().skip(current + 1);
-            let notice = upcoming
-                .any(|item| item.origin == Origin::Manual)
-                .then(|| self.notices.say(NoticeKind::Undoable, "Queue replaced"));
+            let notice = upcoming.any(|item| item.origin == Origin::Manual).then(|| {
+                self.notices
+                    .say(NoticeKind::Undoable, tr!("Queue replaced"))
+            });
             self.undo.push(Change::Queue { before, at }, notice);
         }
     }
@@ -942,8 +943,8 @@ impl Core {
     fn remove(&mut self, keys: &HashSet<u64>) {
         let mut removed = Removed::Nothing;
         let text = match keys.len() {
-            0 | 1 => "Removed from the queue".to_owned(),
-            songs => format!("Removed {songs} songs from the queue"),
+            0 | 1 => tr!("Removed from the queue").to_owned(),
+            songs => tr!("Removed {count} songs from the queue", count = songs),
         };
         self.change_queue(Some(&text), |queue| {
             // The song before does not begin again because the last one was taken out.
@@ -1045,7 +1046,7 @@ impl Core {
         let Some((summary, songs)) = pages::songs(body).filter(|(_, songs)| !songs.is_empty())
         else {
             self.notices
-                .say(NoticeKind::Problem, "There are no songs in it");
+                .say(NoticeKind::Problem, tr!("There are no songs in it"));
             return;
         };
         self.opened(summary.clone());
@@ -1063,7 +1064,7 @@ impl Core {
     }
 
     fn not_played(&mut self, problem: &Problem) {
-        let text = format!("Could not play it: {}", reason(problem));
+        let text = tr!("Could not play it: {why}", why = reason(problem));
         self.notices.say(NoticeKind::Problem, text);
     }
 
@@ -1110,7 +1111,7 @@ impl Core {
     }
 
     fn no_more(&mut self, problem: &Problem) {
-        let text = format!("Could not load more: {}", reason(problem));
+        let text = tr!("Could not load more: {why}", why = reason(problem));
         self.notices.say(NoticeKind::Problem, text);
     }
 
@@ -1126,13 +1127,13 @@ impl Core {
             Outcome::Unplugged => {
                 if self.view.settings.pause_on_disconnect && self.player.is_going() {
                     self.player.pause();
-                    let text = "Output disconnected. The music is paused.";
+                    let text = tr!("Output disconnected. The music is paused.");
                     self.notices.say(NoticeKind::Done, text);
                 }
             }
             Outcome::Taken => {
                 self.notices
-                    .say(NoticeKind::Done, "Cider plays something else now");
+                    .say(NoticeKind::Done, tr!("Cider plays something else now"));
             }
             Outcome::Ended => self.song_ended(),
             Outcome::Failed(problem) => self.failed(&problem),
@@ -1164,7 +1165,7 @@ impl Core {
     /// The timer has stopped the music.
     fn slept(&mut self) {
         self.timer.end();
-        self.notices.say(NoticeKind::Done, "Sleep timer ended");
+        self.notices.say(NoticeKind::Done, tr!("Sleep timer ended"));
     }
 
     /// Nothing is left to play. Goes on with the radio, or rests at the start of the last song.
@@ -1207,7 +1208,7 @@ impl Core {
             Ok(songs) => songs,
             Err(error) => {
                 if by_name || self.ended {
-                    let text = format!("No similar songs: {}", reason(&error.into()));
+                    let text = tr!("No similar songs: {why}", why = reason(&error.into()));
                     self.notices.say(NoticeKind::Problem, text);
                 }
                 Vec::new()
@@ -1259,7 +1260,7 @@ impl Core {
             .track()
             .map_or_else(String::new, |track| track.title.to_string());
         if self.queue.skip() {
-            let text = format!("Skipped “{title}”: {}", reason(problem));
+            let text = tr!("Skipped “{title}”: {why}", title, why = reason(problem));
             self.notices.say(NoticeKind::Problem, text);
             self.play_current(false);
         }
@@ -1461,26 +1462,37 @@ impl Core {
 /// A problem as the end of a sentence.
 fn reason(problem: &Problem) -> String {
     match problem {
-        Problem::Offline => "no connection".to_owned(),
-        Problem::SignIn => "it needs a login".to_owned(),
-        Problem::Unavailable => "it is not available".to_owned(),
+        Problem::Offline => tr!("no connection").to_owned(),
+        Problem::SignIn => tr!("it needs a login").to_owned(),
+        Problem::Unavailable => tr!("it is not available").to_owned(),
         // A module of Python is imported by another name than it is installed by.
-        Problem::Missing(name) => format!("{} is not installed", name.replace('_', "-")),
-        Problem::Old(name) => format!("{name} does not understand YouTube any more"),
+        Problem::Missing(name) => tr!(
+            "{program} is not installed",
+            program = name.replace('_', "-")
+        ),
+        Problem::Old(name) => {
+            tr!(
+                "{program} does not understand YouTube any more",
+                program = name
+            )
+        }
         Problem::Other(text) => text.to_string(),
     }
 }
 
 /// Says what an import brought.
 fn copied(report: &Report) -> String {
-    let mut text = format!(
-        "Copied {} liked songs, {} playlists and {} plays",
-        report.liked, report.playlists, report.plays
+    let text = tr!(
+        "Copied {liked} liked songs, {playlists} playlists and {plays} plays",
+        liked = report.liked,
+        playlists = report.playlists,
+        plays = report.plays
     );
-    if report.skipped > 0 {
-        let _ = write!(text, ". {} rows were left out", report.skipped);
+    if report.skipped == 0 {
+        return text;
     }
-    text
+    let left = tr!("{count} rows were left out", count = report.skipped);
+    format!("{text}. {left}")
 }
 
 #[cfg(test)]

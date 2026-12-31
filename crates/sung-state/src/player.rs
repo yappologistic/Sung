@@ -18,6 +18,7 @@ use sung_audio::{
 };
 use sung_catalog::Sound;
 use sung_cider::{Event as Afar, Remote};
+use sung_language::tr;
 use sung_model::{
     Clock, Device, Loudness, Origin, Outlet, Problem, QueueItem, Settings, Source, Status, Track,
     TrackId,
@@ -798,7 +799,7 @@ impl Player {
         });
         let (fetch, problem) = match begun {
             Ok(Fetch::Afar) if self.remote.is_none() => {
-                let text = "Cider is not connected. It is in Settings";
+                let text = tr!("Cider is not connected. It is in Settings");
                 (Fetch::Failed, Some(Problem::Other(text.into())))
             }
             Ok(fetch) => (fetch, None),

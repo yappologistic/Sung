@@ -2,6 +2,7 @@
 
 use rune::{Color, El, col, icon, row};
 use sung_assets::{DISC, FILE, MINI};
+use sung_language::{mark, tr};
 use sung_model::{Colour, Command, Setting};
 use sung_theme::hct::Rgb;
 use sung_theme::{ACCENTS, Theme, metrics, shape, space, type_scale};
@@ -72,14 +73,14 @@ pub(crate) fn wear(app: &App, theme: &Theme, cover: Option<Rgb>) -> Theme {
 /// What a choice is called.
 fn name(colour: Colour) -> &'static str {
     match colour {
-        Colour::Plain => "None",
-        Colour::Cover => "From the cover, for play and the seek bar",
-        Colour::Desktop => "From the system",
-        Colour::File => "From your colours.toml",
+        Colour::Plain => tr!("None"; "of the colours"),
+        Colour::Cover => tr!("From the cover, for play and the seek bar"),
+        Colour::Desktop => tr!("From the system"),
+        Colour::File => tr!("From your colours.toml"),
         Colour::Own(rgb) => ACCENTS
             .iter()
-            .find_map(|(name, one)| (*one == rgb).then_some(*name))
-            .unwrap_or("Your own"),
+            .find_map(|(name, one)| (*one == rgb).then_some(tr(name)))
+            .unwrap_or(tr!("Your own")),
     }
 }
 
@@ -155,7 +156,7 @@ fn swatches(app: &App) -> El {
         // The discs stand on the margin, not their targets.
         .mx((metrics::BUTTON - metrics::TARGET) * 0.5)
         .role("radiogroup")
-        .label("Colour")
+        .label(tr!("Colour"))
         .focus_group()
         .children(discs)
         .child(picking::button(t))
@@ -172,9 +173,9 @@ pub(crate) fn setting(app: &App) -> Entry {
         .child(words)
         .child(swatches(app));
     Entry::new(
-        "Colour",
+        mark!("Colour"),
         Some(now),
-        sung_ui::setting_over(t, "Colour", None, body).key(row_key("Colour")),
+        sung_ui::setting_over(t, tr!("Colour"), None, body).key(row_key(mark!("Colour"))),
     )
-    .with(&["Any colour"])
+    .with(&[tr!("Any colour")])
 }

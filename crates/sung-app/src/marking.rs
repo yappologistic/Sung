@@ -7,6 +7,7 @@ use std::ops::RangeInclusive;
 
 use rune::Tx;
 use sung_assets::{CHECK, CLOSE, COPY};
+use sung_language::{tr, trn};
 use sung_model::Lyrics;
 use sung_ui::Item;
 
@@ -50,8 +51,8 @@ pub(crate) fn menu(app: &App, line: usize) -> Lines {
         let chosen = marked.map_or(line..=line, Marked::lines);
         let count = chosen.clone().count();
         let copy = match count {
-            1 => "Copy this line".to_owned(),
-            count => format!("Copy {count} lines"),
+            1 => tr!("Copy this line").to_owned(),
+            count => trn!(count, "Copy 1 line", "Copy {count} lines"),
         };
         lines.push((
             Item::new("line copy", &COPY, copy),
@@ -59,23 +60,23 @@ pub(crate) fn menu(app: &App, line: usize) -> Lines {
         ));
         if marked.is_none() {
             let to = if app.marked.is_some() {
-                "Mark up to here"
+                tr!("Mark up to here")
             } else {
-                "Mark from here"
+                tr!("Mark from here")
             };
             lines.push((Item::new("line mark", &CHECK, to), Act::Mark(Some(line))));
         }
         if app.marked.is_some() {
-            let none = Item::new("line unmark", &CLOSE, "Take marks away");
+            let none = Item::new("line unmark", &CLOSE, tr!("Take marks away"));
             lines.push((none, Act::Mark(None)));
         }
         lines.push((
-            Item::new("line copy all", &COPY, "Copy all lyrics").apart(),
+            Item::new("line copy all", &COPY, tr!("Copy all lyrics")).apart(),
             Act::Copy(all(words)),
         ));
     }
     Lines {
-        title: Title::named("Lyrics"),
+        title: Title::named(tr!("Lyrics")),
         lines,
     }
 }

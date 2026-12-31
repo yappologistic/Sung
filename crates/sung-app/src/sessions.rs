@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use rune::{El, HasPopup, PointerPress, Tx, col};
 use sung_assets::{MORE, PLAY, PLUS, QUEUE, REFRESH, SETTINGS, TRASH};
+use sung_language::tr;
 use sung_model::{Command, Session};
 use sung_theme::{metrics, space};
 use sung_ui::{Button, IconButton, Item, Look, Row, blank};
@@ -26,7 +27,7 @@ pub(crate) fn sessions(app: &App) -> El {
     let can = can_save(app);
     if all.is_empty() {
         let first = can.then(|| {
-            Button::new(t, "first session", "Save this queue", Look::Tonal)
+            Button::new(t, "first session", tr!("Save this queue"), Look::Tonal)
                 .glyph(&PLUS)
                 .build()
                 .on_press(|app: &mut App| app.ask_name(Naming::Session))
@@ -34,8 +35,8 @@ pub(crate) fn sessions(app: &App) -> El {
         let none = blank(
             t,
             &QUEUE,
-            "No saved queues",
-            Some("Save the queue to go on with it another day"),
+            tr!("No saved queues"),
+            Some(tr!("Save the queue to go on with it another day")),
             first,
         );
         return page(app, none);
@@ -46,7 +47,7 @@ pub(crate) fn sessions(app: &App) -> El {
         .w_full()
         .pt(space::S)
         .role("list")
-        .label("Saved queues")
+        .label(tr!("Saved queues"))
         .focus_group()
         .children(rows);
     page(app, list)
@@ -61,24 +62,34 @@ fn line_of(app: &App, session: &Session, margin: f32, now: SystemTime) -> El {
     let art = session.track.as_ref().and_then(|track| track.art.as_ref());
     let mut detail = words::songs(session.songs);
     if let Some(track) = &session.track {
-        detail = format!("{detail}, {} at {}", track.title, words::time(session.at));
+        detail = tr!(
+            "{songs}, {title} at {time}",
+            songs = detail,
+            title = track.title,
+            time = words::time(session.at)
+        );
     }
     let asks = matches!(&app.overlay, Some(Overlay::Session { id: open, .. }) if *open == id);
-    let button = IconButton::new(t, &*more, &MORE, format!("More for {}", session.name))
-        .ink(t.on_surface_variant)
-        .quiet()
-        .build()
-        .focus_group_item(false)
-        .focusable(app.is_near(&key))
-        .has_popup(HasPopup::Menu)
-        .on_press({
-            let key = key.clone();
-            move |app: &mut App| {
-                app.come_near(&key);
-                let at = At::Control(more.clone());
-                app.overlay = Some(Overlay::Session { id, at });
-            }
-        });
+    let button = IconButton::new(
+        t,
+        &*more,
+        &MORE,
+        tr!("More for {title}", title = session.name),
+    )
+    .ink(t.on_surface_variant)
+    .quiet()
+    .build()
+    .focus_group_item(false)
+    .focusable(app.is_near(&key))
+    .has_popup(HasPopup::Menu)
+    .on_press({
+        let key = key.clone();
+        move |app: &mut App| {
+            app.come_near(&key);
+            let at = At::Control(more.clone());
+            app.overlay = Some(Overlay::Session { id, at });
+        }
+    });
     let ago = sung_ui::line(
         words::ago(session.saved, now),
         sung_theme::type_scale::LABEL_MEDIUM,
@@ -117,21 +128,21 @@ pub(crate) fn lines(app: &App, id: u64) -> Vec<(Item, Act)> {
     let (replace, act) = line(
         "replace",
         &REFRESH,
-        "Replace with the queue",
+        tr!("Replace with the queue"),
         Act::Ask(Asking::update(session)),
     );
     let (delete, gone) = line(
         "delete",
         &TRASH,
-        "Delete",
+        tr!("Delete"),
         Act::Ask(Asking::delete(session)),
     );
     vec![
-        line("play", &PLAY, "Play", Act::Session(id)),
+        line("play", &PLAY, tr!("Play"), Act::Session(id)),
         line(
             "rename",
             &SETTINGS,
-            "Rename",
+            tr!("Rename"),
             Act::Name(Naming::RenameSession(id)),
         ),
         (replace.enabled(queue), act),
@@ -141,13 +152,13 @@ pub(crate) fn lines(app: &App, id: u64) -> Vec<(Item, Act)> {
 
 /// The lines about them in the menu of the queue.
 pub(crate) fn queue_lines(app: &App) -> Vec<(Item, Act)> {
-    let save = Item::new("menu save queue", &PLUS, "Save queue").enabled(can_save(app));
+    let save = Item::new("menu save queue", &PLUS, tr!("Save queue")).enabled(can_save(app));
     vec![(save, Act::Name(Naming::Session)), saved_line()]
 }
 
 /// The line that leads to all of them.
 pub(crate) fn saved_line() -> (Item, Act) {
-    let line = Item::new("menu saved queues", &QUEUE, "Saved queues");
+    let line = Item::new("menu saved queues", &QUEUE, tr!("Saved queues"));
     (line, Act::Open(Page::Sessions))
 }
 

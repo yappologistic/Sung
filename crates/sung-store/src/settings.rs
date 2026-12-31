@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use sung_language::tr;
 use sung_model::{Settings, proxy_address};
 use toml_edit::DocumentMut;
 
@@ -177,9 +178,9 @@ impl SettingsFile {
             Ok((settings, document)) => (settings, Self { path, document }),
             Err(error) => {
                 let aside = schema::set_aside(&path)?;
-                let mut said = format!(
-                    "Unreadable settings are kept as {}.",
-                    schema::name_of(&aside)
+                let mut said = tr!(
+                    "Unreadable settings are kept as {file}.",
+                    file = schema::name_of(&aside)
                 );
                 let settings = rescued(&text, earlier);
                 let document = DocumentMut::new();
@@ -190,7 +191,8 @@ impl SettingsFile {
                         let _ = fs::rename(&aside, &file.path);
                         return Err(error);
                     }
-                    said.push_str(" The proxy stays.");
+                    said.push(' ');
+                    said.push_str(tr!("The proxy stays."));
                 }
                 // Last, for a notice shows two lines and cuts the rest.
                 let _ = write!(said, " ({})", error.message());
@@ -200,9 +202,10 @@ impl SettingsFile {
         };
         if Way::of(&settings) == Way::Blocked {
             trouble.push(
-                "The proxy in the settings is no address, so nothing is asked of the internet. \
-                 Put it right in Settings under Desktop, and start Sung again."
-                    .to_owned(),
+                tr!(
+                    "The proxy in the settings is no address, so nothing is asked of the internet. Put it right in Settings under Desktop, and start Sung again."
+                )
+                .to_owned(),
             );
         }
         Ok((settings, file))

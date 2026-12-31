@@ -12,6 +12,7 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sung_covers::{Album, Film, Places, Projector, Screen, Shop, Song, Unusable};
+use sung_language::tr;
 use sung_model::{Art, Frame, Moving, MovingChoice, Source, Track, TrackId};
 use sung_net::{Cancel, CancelOnDrop, Client, Error};
 use sung_process::{Stop, StopOnDrop};
@@ -453,7 +454,7 @@ impl Films {
                 let file = std::path::absolute(file).ok();
                 let file = file.and_then(|file| file.into_os_string().into_string().ok());
                 let Some(file) = file else {
-                    return Err("That file has a name that cannot be kept".into());
+                    return Err(tr!("That file has a name that cannot be kept").into());
                 };
                 let stop = Stop::new();
                 self.choosing = Some(stop.on_drop());
@@ -475,7 +476,7 @@ impl Films {
     pub(crate) fn chosen(&mut self, chosen: Chosen, store: &Store) -> Result<(), String> {
         self.choosing = None;
         let Chosen { track, file, film } = chosen;
-        film.map_err(|error| format!("The cover stays as it is: {error}"))?;
+        film.map_err(|error| tr!("The cover stays as it is: {error}", error))?;
         let is_new = self.choices.put(&track.id, Some(Some(file)));
         self.chose(&track.id, is_new, store);
         Ok(())

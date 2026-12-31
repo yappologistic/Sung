@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use sung_cider::{Account, Connection, Remote, address};
+use sung_language::tr;
 use sung_model::{Cider as View, Link, Problem, Secret};
 use sung_net::Client;
 use sung_store::{Secrets, StoreError};
@@ -115,9 +116,8 @@ impl Cider {
     ) -> Result<(), Problem> {
         let before = self.kept.clone();
         let address = match typed.filter(|typed| !typed.trim().is_empty()) {
-            Some(typed) => {
-                address(typed).ok_or_else(|| Problem::Other("that is not an address".into()))?
-            }
+            Some(typed) => address(typed)
+                .ok_or_else(|| Problem::Other(tr!("that is not an address").into()))?,
             None => before
                 .as_ref()
                 .map_or_else(|| View::ADDRESS.into(), |kept| kept.address.as_str().into()),
@@ -189,6 +189,6 @@ impl Cider {
 }
 
 fn not_kept(error: &StoreError) -> Problem {
-    let text: Arc<str> = format!("it cannot be saved: {error}").into();
+    let text: Arc<str> = tr!("it cannot be saved: {error}", error).into();
     Problem::Other(text)
 }

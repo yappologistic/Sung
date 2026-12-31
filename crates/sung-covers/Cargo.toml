@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 parking_lot.workspace = true
 serde_json.workspace = true
+sung-language.workspace = true
 sung-model.workspace = true
 sung-net.workspace = true
 sung-process.workspace = true

@@ -5,6 +5,7 @@ use std::io::{BufReader, Read as _};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
+use sung_language::{tr, trn};
 
 use crate::{StoreError, mend};
 
@@ -166,15 +167,19 @@ pub(crate) fn begin_anew(path: &Path, trouble: &mut Vec<String>) -> Result<Conne
         let _ = std::fs::remove_file(named(path, end));
     }
     std::fs::rename(&new, path)?;
-    let what = match saved {
-        0 => "A new one was started".to_owned(),
-        1 => "1 entry was saved".to_owned(),
-        rows => format!("{rows} entries were saved"),
-    };
-    trouble.push(format!(
-        "The damaged library is kept as {}. {what}.",
-        name_of(&aside)
-    ));
+    let file = name_of(&aside);
+    trouble.push(match saved {
+        0 => tr!(
+            "The damaged library is kept as {file}. A new one was started.",
+            file
+        ),
+        rows => trn!(
+            rows,
+            "The damaged library is kept as {file}. 1 entry was saved.",
+            "The damaged library is kept as {file}. {count} entries were saved.",
+            file
+        ),
+    });
     prepare(path)
 }
 

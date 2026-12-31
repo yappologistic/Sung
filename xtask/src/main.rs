@@ -9,11 +9,15 @@
 //! with the same words takes it away again. Both are for Linux: what others install is made by the
 //! scripts in `packaging`.
 //!
+//! `cargo xtask languages [CODE]` brings the words that are marked in the source into the catalogue of
+//! every language, or into that of one, which is made if there is none yet.
+//!
 //! `cargo xtask licences FILE [DIR]...` writes the licences of everything in the program, and of what
 //! goes along with it, one in each file of the directories.
 
 #[cfg(target_os = "linux")]
 mod install;
+mod languages;
 mod licences;
 mod packaging;
 mod tidy;
@@ -44,6 +48,12 @@ fn main() -> anyhow::Result<ExitCode> {
             install::uninstall(&install::Target::read(&rest, std::env::home_dir())?)?;
             true
         }
+        "languages" => {
+            for told in languages::update(root, rest.first().map(String::as_str))? {
+                report(&told);
+            }
+            true
+        }
         "licences" => {
             let mut places = rest.iter().map(Path::new);
             let to = places.next().context("licences needs a file to write to")?;
@@ -52,7 +62,8 @@ fn main() -> anyhow::Result<ExitCode> {
             true
         }
         _ => bail!(
-            "usage: cargo xtask tidy | check [-p <crate>]... | licences FILE [DIR]... \
+            "usage: cargo xtask tidy | check [-p <crate>]... | languages [CODE] \
+             | licences FILE [DIR]... \
              | install [--prefix DIR] [--destdir DIR] | uninstall [--prefix DIR] [--destdir DIR]"
         ),
     };

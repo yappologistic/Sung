@@ -326,6 +326,25 @@ It is cleared when the music pauses, while *Private listening* is on, and when S
 only to the Discord on this computer. Covers of YouTube Music and Apple Music go along as their
 address; songs of your own files and servers go without a picture.
 
+## Languages
+
+Sung speaks English and Spanish. It follows the system, or Settings, Appearance, *Language*. Titles,
+names and the words on the command line stay as they are.
+
+The words of each language are one file, such as `crates/sung-language/languages/es.po`, which any
+editor for gettext opens (Poedit, for one) and any other editor too. To make one better, change what
+stands behind `msgstr`. What is in braces, as in `{count}`, stays as it is.
+
+To add a language, French for example:
+
+1. `cargo xtask languages fr` makes `fr.po` with everything there is to translate. Put the rule for its
+   plurals behind `Plural-Forms` at the top.
+2. Translate it. `cargo xtask tidy` says what is still missing.
+3. Add a line for it under `languages!` in `crates/sung-language/src/lib.rs`.
+
+In the code, words for the screen are written as `tr!("Next song")`, and `cargo xtask languages` puts new
+ones into every file.
+
 ## Working on it
 
 `ARCHITECTURE.md` is a map of the code. `cargo xtask check` is the gate for a change; it needs

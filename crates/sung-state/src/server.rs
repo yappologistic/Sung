@@ -12,6 +12,7 @@ use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use sung_language::tr;
 use sung_model::{
     Collection, CollectionId, Link, Problem, Secret, Server as View, Source, Track, TrackId,
 };
@@ -312,9 +313,9 @@ impl Server {
             ..View::default()
         };
         let missing = match (&place, password) {
-            (None, _) => "that is not an address",
-            (Some(_), _) if user.is_empty() => "the name is missing",
-            (Some(_), None) => "the password is missing",
+            (None, _) => tr!("that is not an address"),
+            (Some(_), _) if user.is_empty() => tr!("the name is missing"),
+            (Some(_), None) => tr!("the password is missing"),
             (Some(address), Some(password)) => {
                 let device = self.kept.as_ref().map(|kept| kept.device.as_str());
                 let account = Account {
@@ -356,7 +357,7 @@ impl Server {
         let kept = Kept::new(&account, before.and_then(|kept| kept.folder.clone()));
         if let Err(error) = self.secrets.write(NAME, &kept) {
             self.refuse(Problem::Other(
-                format!("it cannot be saved: {error}").into(),
+                tr!("it cannot be saved: {error}", error).into(),
             ));
             return false;
         }
@@ -372,7 +373,7 @@ impl Server {
     pub(crate) fn forget(&mut self) {
         if let Err(error) = self.secrets.forget(NAME) {
             return self.refuse(Problem::Other(
-                format!("it cannot be saved: {error}").into(),
+                tr!("it cannot be saved: {error}", error).into(),
             ));
         }
         (self.attempt, self.asked, self.reaching) = (None, None, None);

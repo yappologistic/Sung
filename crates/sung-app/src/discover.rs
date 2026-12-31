@@ -13,6 +13,7 @@ use rune::{
     El, HasPopup, Path, PointerPress, Shape, SurfaceFit, Tx, canvas, col, el, icon, row, text,
 };
 use sung_assets::{CHEVRON, FALLING, RISING};
+use sung_language::{mark, tr};
 use sung_model::{
     Art, COUNTRIES, Charts, Collection, Command, Explore, Explored, Find, Front, Loadable, Mood,
     PageBody, PageRequest, Ranked, Setting, Track, Trend, country,
@@ -88,13 +89,13 @@ impl Discover {
 pub(crate) fn countries(app: &App) -> Lines {
     let chosen = &app.now.settings.finds.country;
     let lines = COUNTRIES.iter().map(|(code, name)| {
-        let mut item = Item::bare(format!("country {code}"), *name);
+        let mut item = Item::bare(format!("country {code}"), tr(name));
         item.checked = **chosen == **code;
         let choice = Setting::Finds(Find::Country((*code).into()));
         (item, Act::Send(Command::Set(choice)))
     });
     Lines {
-        title: Title::named("Charts of"),
+        title: Title::named(tr!("Charts of")),
         lines: lines.collect(),
     }
 }
@@ -153,15 +154,15 @@ fn front(app: &App, found: &Arc<Front>, width: f32) -> El {
             .w_full()
             .child(over(
                 app,
-                "New albums and singles",
-                Some((Explore::Albums, "Show all new albums and singles")),
+                mark!("New albums and singles"),
+                Some((Explore::Albums, tr!("Show all new albums and singles"))),
             ))
             .child(mosaic(app, &found.albums))
     });
     let moods = (!found.moods.is_empty()).then(|| {
         col()
             .w_full()
-            .child(over(app, "Moods and genres", None))
+            .child(over(app, mark!("Moods and genres"), None))
             .child(field(app, &found.moods))
     });
     let videos = (!found.videos.is_empty()).then(|| {
@@ -169,10 +170,15 @@ fn front(app: &App, found: &Arc<Front>, width: f32) -> El {
             .w_full()
             .child(over(
                 app,
-                "New videos",
-                Some((Explore::Videos, "Show all new videos")),
+                mark!("New videos"),
+                Some((Explore::Videos, tr!("Show all new videos"))),
             ))
-            .child(reel(app, "New videos", &found.videos, &List::Page(FRONT)))
+            .child(reel(
+                app,
+                mark!("New videos"),
+                &found.videos,
+                &List::Page(FRONT),
+            ))
     });
     col()
         .w_full()
@@ -184,6 +190,7 @@ fn front(app: &App, found: &Arc<Front>, width: f32) -> El {
 }
 
 /// The heading over a part of the page, and the way to all of it.
+/// It is given the English title, which its key is made of, like [`reel`].
 pub(crate) fn over(app: &App, title: &'static str, all: Option<(Explore, &'static str)>) -> El {
     let t = &app.theme();
     let margin = app.layout.get().class.margin();
@@ -205,7 +212,7 @@ pub(crate) fn over(app: &App, title: &'static str, all: Option<(Explore, &'stati
         .pr(margin - space::M)
         .center_y()
         .child(
-            heading(title, type_scale::TITLE_LARGE, 2, t)
+            heading(tr(title), type_scale::TITLE_LARGE, 2, t)
                 .grow(1.0)
                 .min_w(0.0),
         )
@@ -254,7 +261,7 @@ fn mosaic(app: &App, albums: &Arc<[Collection]>) -> El {
                 .gap(gap)
                 .h(high)
                 .role("list")
-                .label("New albums and singles")
+                .label(tr!("New albums and singles"))
                 .focus_group()
                 .focus_group_memory(true)
                 .scroll_anchor_off_top()
@@ -343,7 +350,7 @@ fn field(app: &App, moods: &Arc<[Mood]>) -> El {
                 .px(margin)
                 .gap(space::S)
                 .role("list")
-                .label("Moods and genres")
+                .label(tr!("Moods and genres"))
                 .focus_group()
                 .focus_group_memory(true)
                 .scroll_anchor_off_top()
@@ -449,9 +456,9 @@ fn charts(app: &App, width: f32) -> El {
     let margin = app.layout.get().class.margin();
     let request = charts_request(app);
     let chosen = &app.now.settings.finds.country;
-    let name = country(chosen).unwrap_or_default();
+    let name = tr(country(chosen).unwrap_or_default());
     let choose = assist_chip(t, COUNTRY, &sung_assets::CHEVRON_DOWN, name)
-        .label(format!("Charts of {name}, choose another country"))
+        .label(tr!("Charts of {name}, choose another country", name))
         .has_popup(HasPopup::Menu)
         .on_press(|app: &mut App| {
             let at = At::Control(COUNTRY.to_owned());
@@ -463,7 +470,7 @@ fn charts(app: &App, width: f32) -> El {
         .px(margin)
         .gap(space::M)
         .center_y()
-        .child(heading("Charts", type_scale::TITLE_LARGE, 2, t))
+        .child(heading(tr!("Charts"), type_scale::TITLE_LARGE, 2, t))
         .child(choose);
     // Another country is another part of the page, which takes the place of this one.
     let (state, body) = match app.now.page(&request) {
@@ -485,7 +492,7 @@ fn chart(app: &App, request: &PageRequest, found: &Arc<Charts>, width: f32) -> E
         return blank(
             t,
             &sung_assets::CHART,
-            "No charts for this country today",
+            tr!("No charts for this country today"),
             None,
             None,
         );
@@ -504,7 +511,7 @@ fn chart(app: &App, request: &PageRequest, found: &Arc<Charts>, width: f32) -> E
             .px(margin)
             .gap(space::S)
             .role("list")
-            .label("Charts as playlists")
+            .label(tr!("Charts as playlists"))
             .focus_group()
             .children(found.lists.iter().map(|list| tile(app, list).min_w(least)))
             .children((0..empty).map(|_| el().min_w(least).grow(1.0)))
@@ -533,7 +540,7 @@ fn podium(app: &App, artists: &Arc<[Ranked]>) -> El {
                 .px(margin)
                 .gap(space::L)
                 .role("list")
-                .label("Artists")
+                .label(tr!("Artists"))
                 .focus_group()
                 .focus_group_memory(true)
                 .scroll_anchor_off_top()
@@ -618,12 +625,12 @@ fn laurel(app: &App, at: usize, one: &Ranked, strip: &str) -> El {
 
 /// "Number 3, rising".
 fn standing(at: usize, trend: Trend) -> String {
-    let way = match trend {
-        Trend::Up => ", rising",
-        Trend::Down => ", falling",
-        Trend::Same => "",
-    };
-    format!("Number {}{way}", at + 1)
+    let rank = at + 1;
+    match trend {
+        Trend::Up => tr!("Number {rank}, rising", rank),
+        Trend::Down => tr!("Number {rank}, falling", rank),
+        Trend::Same => tr!("Number {rank}", rank),
+    }
 }
 
 /// The songs heard most, in two columns where there is room.
@@ -667,7 +674,7 @@ fn ranks(app: &App, request: &PageRequest, found: &Charts, width: f32) -> El {
         .px(margin)
         .items_start()
         .role("list")
-        .label("Songs")
+        .label(tr!("Songs"))
         .focus_group()
         .children((0..columns).map(|at| column(at * each)))
 }
@@ -723,7 +730,7 @@ pub(crate) fn reel(app: &App, title: &str, videos: &Arc<[Arc<Track>]>, list: &Li
                 .px(margin)
                 .gap(space::L)
                 .role("list")
-                .label(title.to_owned())
+                .label(tr(title).to_owned())
                 .focus_group()
                 .focus_group_memory(true)
                 .scroll_anchor_off_top()

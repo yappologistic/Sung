@@ -65,7 +65,7 @@ fn walk(screen: Screen, part: usize) -> Vec<(String, String)> {
     faults
 }
 
-fn look(rig: &mut Rig, size: (f32, f32)) -> Vec<String> {
+pub(crate) fn look(rig: &mut Rig, size: (f32, f32)) -> Vec<String> {
     let mut faults = Vec::new();
     let all = rig.elements();
     let runtime = rig.runtime();

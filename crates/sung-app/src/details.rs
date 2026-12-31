@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use rune::{El, col, row, text};
+use sung_language::{decimal, mark, tr};
 use sung_model::{Details, Fact, Question, Sound, Source, Track};
 use sung_theme::{Theme, metrics, motion, space, type_scale};
 use sung_ui::{Button, Look, dialog, line, scrolls, weighed};
@@ -23,35 +24,41 @@ fn groups(track: &Track, known: Option<&Details>, now: SystemTime) -> Vec<Group>
     // Only where it is somebody else.
     let whose = said(tags.album_artist.as_ref()).filter(|whose| *whose != artist);
     let number = tags.number.map(|number| match tags.disc {
-        Some(disc) => format!("{number}, disc {disc}"),
+        Some(disc) => tr!("{number}, disc {disc}", number, disc),
         None => number.to_string(),
     });
     let music = [
-        ("Title", Some(track.title.to_string())),
-        ("Artist", Some(artist).filter(|artist| !artist.is_empty())),
+        (mark!("Title"), Some(track.title.to_string())),
         (
-            "Album",
+            mark!("Artist"),
+            Some(artist).filter(|artist| !artist.is_empty()),
+        ),
+        (
+            mark!("Album"),
             track.album.as_ref().map(|album| album.title.to_string()),
         ),
-        ("Album artist", whose),
-        ("Composer", said(tags.composer.as_ref())),
-        ("Genre", said(tags.genre.as_ref())),
-        ("Year", tags.year.map(|year| year.to_string())),
-        ("Track", number),
-        ("Length", track.duration.map(words::time)),
-        ("Source", Some(source(track.source).to_owned())),
+        (mark!("Album artist"), whose),
+        (mark!("Composer"), said(tags.composer.as_ref())),
+        (mark!("Genre"), said(tags.genre.as_ref())),
+        (mark!("Year"), tags.year.map(|year| year.to_string())),
+        (mark!("Track"), number),
+        (mark!("Length"), track.duration.map(words::time)),
+        (mark!("Source"), Some(source(track.source).to_owned())),
     ];
     let sound = known.map(|known| {
         let sound = &known.sound;
         [
-            ("Codec", said(sound.codec.as_ref())),
-            ("Bit rate", sound.bit_rate.map(kilobits)),
-            ("Sample rate", sound.sample_rate.map(kilohertz)),
-            ("Depth", sound.depth.map(|bits| format!("{bits} bit"))),
-            ("Channels", sound.channels.map(channels)),
-            ("Loudness", known.loudness.map(loudness)),
+            (mark!("Codec"), said(sound.codec.as_ref())),
+            (mark!("Bit rate"), sound.bit_rate.map(kilobits)),
+            (mark!("Sample rate"), sound.sample_rate.map(kilohertz)),
             (
-                "Song volume",
+                mark!("Depth"),
+                sound.depth.map(|bits| tr!("{bits} bit", bits)),
+            ),
+            (mark!("Channels"), sound.channels.map(channels)),
+            (mark!("Loudness"), known.loudness.map(loudness)),
+            (
+                mark!("Song volume"),
                 (known.trim != 0.0).then(|| tuning::trim_words(known.trim)),
             ),
         ]
@@ -60,14 +67,14 @@ fn groups(track: &Track, known: Option<&Details>, now: SystemTime) -> Vec<Group>
         let plays = (known.plays > 0).then(|| {
             let times = words::plays(known.plays);
             match known.last_played.map(|at| words::ago(at, now)) {
-                Some(last) => format!("{times}, last {last}"),
+                Some(last) => tr!("{times}, last {last}", times, last),
                 None => times,
             }
         });
         [
-            ("Played", plays),
-            ("Size", known.size.map(words::size)),
-            ("File", known.file.as_deref().map(file)),
+            (mark!("Played"), plays),
+            (mark!("Size"), known.size.map(words::size)),
+            (mark!("File"), known.file.as_deref().map(file)),
         ]
     });
     let there = |lines: Vec<(&'static str, Option<String>)>| -> Group {
@@ -89,7 +96,7 @@ fn groups(track: &Track, known: Option<&Details>, now: SystemTime) -> Vec<Group>
 fn source(source: Source) -> &'static str {
     match source {
         Source::YouTube => "YouTube Music",
-        Source::Local => "This computer",
+        Source::Local => tr!("This computer"),
         Source::Subsonic => "Subsonic",
         Source::Jellyfin => "Jellyfin",
         Source::AppleMusic => "Apple Music",
@@ -115,14 +122,15 @@ fn kilobits(rate: u32) -> String {
 
 /// "48 kHz", "44.1 kHz".
 fn kilohertz(rate: u32) -> String {
-    let words = format!("{:.1}", f64::from(rate) / 1000.0);
-    format!("{} kHz", words.trim_end_matches(".0"))
+    let rate = f64::from(rate) / 1000.0;
+    let digits = usize::from(!format!("{rate:.1}").ends_with(".0"));
+    format!("{} kHz", decimal(rate, digits))
 }
 
 fn channels(count: u8) -> String {
     match count {
-        1 => "Mono".to_owned(),
-        2 => "Stereo".to_owned(),
+        1 => tr!("Mono").to_owned(),
+        2 => tr!("Stereo").to_owned(),
         count => count.to_string(),
     }
 }
@@ -130,7 +138,7 @@ fn channels(count: u8) -> String {
 /// "−9.4 LUFS". It is always below nothing.
 fn loudness(level: f32) -> String {
     let sign = if level < 0.0 { "−" } else { "" };
-    format!("{sign}{:.1} LUFS", level.abs())
+    format!("{sign}{} LUFS", decimal(level.abs().into(), 1))
 }
 
 fn file(path: &Path) -> String {
@@ -165,7 +173,7 @@ pub(crate) fn details(app: &App, track: &Arc<Track>) -> El {
     };
     let groups = groups(track, known, SystemTime::now());
     let groups = groups.into_iter().map(|group| {
-        let facts = group.iter().map(|(name, value)| fact(t, name, value));
+        let facts = group.iter().map(|(name, value)| fact(t, tr(name), value));
         // The later groups come with the answer.
         col()
             .key(format!(
@@ -183,14 +191,14 @@ pub(crate) fn details(app: &App, track: &Arc<Track>) -> El {
             .w_full()
             .gap(space::L)
             .role("list")
-            .label("Details")
+            .label(tr!("Details"))
             .children(groups),
     );
-    let close = Button::new(t, "close details", "Close", Look::Text)
+    let close = Button::new(t, "close details", tr!("Close"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", "Details", scrolls(list), vec![close])
+    dialog(t, "dialog", tr!("Details"), scrolls(list), vec![close])
         .modal(true, |app: &mut App| app.overlay = None)
 }
 

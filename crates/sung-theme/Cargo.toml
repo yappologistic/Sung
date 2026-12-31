@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 rune.workspace = true
+sung-language.workspace = true
 
 [dev-dependencies]
 rune = { workspace = true, features = ["devtools"] }

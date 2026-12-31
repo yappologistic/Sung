@@ -3,6 +3,7 @@
 use rune::{Color, Cx, El, HelpLook, Tx, col, el, row};
 use rusty_glass::{Edge, Env, scroll_edge};
 use sung_assets::{MENU, MENU_OPEN, SETTINGS};
+use sung_language::{mark, tr};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 use sung_ui::{IconButton, rail_item, rail_marker, weighed};
 
@@ -98,15 +99,15 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
             pane(app, &layout, span, pages::list_pane(app))
                 .key("list")
                 .role("complementary")
-                .label("Playlists")
+                .label(tr!("Playlists"))
                 // With the page it stands beside.
                 .transition(motion::page())
         }))
         .child(main(app, &layout))
         .children(layout.side.zip(app.side).map(|(span, side)| {
             let (name, content) = match side {
-                Side::Lyrics => ("Lyrics", lyrics::pane(app)),
-                Side::Queue => ("Queue", queue::pane(app)),
+                Side::Lyrics => (mark!("Lyrics"), lyrics::pane(app)),
+                Side::Queue => (mark!("Queue"), queue::pane(app)),
             };
             // One in place of the other when the pane is open already. When it opens it brings
             // what it shows with it.
@@ -127,7 +128,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
             let side_pane = pane(app, &layout, place, content)
                 .key("side")
                 .role("complementary")
-                .label(name);
+                .label(tr(name));
             let both = el()
                 .key("side place")
                 .absolute(span.x, 0.0)
@@ -293,7 +294,7 @@ fn main(app: &App, layout: &Layout) -> El {
     } else {
         main
     };
-    main.key("main").role("main").label(app.nav.at().name())
+    main.key("main").role("main").label(tr(app.nav.at().name()))
 }
 
 /// Lets the words of a list go beneath glass that reaches `high` from one edge of its pane. They
@@ -399,9 +400,9 @@ fn rail(app: &App, layout: &Layout) -> El {
     let t = &app.theme();
     let open = layout.rail > metrics::RAIL;
     let (sign, label) = if open {
-        (&MENU_OPEN, "Close the navigation")
+        (&MENU_OPEN, tr!("Close the navigation"))
     } else {
-        (&MENU, "Open the navigation")
+        (&MENU, tr!("Open the navigation"))
     };
     let menu = IconButton::new(t, "rail menu", sign, label)
         .build()
@@ -423,7 +424,7 @@ fn rail(app: &App, layout: &Layout) -> El {
         .children(Destination::ALL.map(|to| {
             let here = app.nav.at() == to && !settings;
             let key = format!("rail {}", to.name());
-            let item = rail_item(t, &key, glyph(to, here), to.name(), here, open)
+            let item = rail_item(t, &key, glyph(to, here), tr(to.name()), here, open)
                 .on_press(move |app: &mut App, tx: &mut Tx| app.go(to, tx));
             arrives(app, to, item)
         }));
@@ -437,7 +438,8 @@ fn rail(app: &App, layout: &Layout) -> El {
             + space::XS
             + before.unwrap_or(0) as f32 * (metrics::RAIL_ITEM + space::XS)
     };
-    let foot = rail_item(t, "rail Settings", &SETTINGS, "Settings", settings, open)
+    let name = tr!("Settings");
+    let foot = rail_item(t, "rail Settings", &SETTINGS, name, settings, open)
         .on_press(|app: &mut App, tx: &mut Tx| app.open(Page::Settings, tx));
     col()
         .key("rail")
@@ -447,7 +449,7 @@ fn rail(app: &App, layout: &Layout) -> El {
         .frame_motion(app.pane_motion())
         .py(space::S)
         .role("navigation")
-        .label("Navigation")
+        .label(tr!("Navigation"))
         .child(rail_marker(t, marked, layout.rail, open))
         .child(row().key("rail head").w_full().px(inset).pb(space::XS).child(menu))
         .child(places.key("rail places"))

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::{El, PointerPress, Tx, col, el, row, text};
 use sung_assets::INFO;
+use sung_language::{mark, tr, trn};
 use sung_model::{
     ArtistRef, Collection, Listened, More, Note, PageRequest, Playlist, SearchResults, Shelf, Show,
     Track,
@@ -34,13 +35,13 @@ const LEFT: f32 = 4.0;
 pub(crate) fn found(app: &App, request: &PageRequest, found: &SearchResults, look: Style) -> El {
     let shows = (!found.playlists.is_empty()).then(|| {
         let of = Shelf {
-            title: "Podcasts".into(),
+            title: mark!("Podcasts").into(),
             items: Arc::clone(&found.playlists),
         };
         shelf(app, "podcasts", &of, request)
     });
     let episodes = (!found.tracks.is_empty()).then(|| {
-        let head = heading("Episodes", type_scale::TITLE_LARGE, 2, &app.theme());
+        let head = heading(tr!("Episodes"), type_scale::TITLE_LARGE, 2, &app.theme());
         let head = row()
             .w_full()
             .h(metrics::TARGET)
@@ -53,7 +54,7 @@ pub(crate) fn found(app: &App, request: &PageRequest, found: &SearchResults, loo
         col()
             .w_full()
             .child(sinks(app, "episodes head", head))
-            .child(songs(app, &list, "Episodes", look))
+            .child(songs(app, &list, tr!("Episodes"), look))
     });
     col().w_full().children(shows).children(episodes)
 }
@@ -62,11 +63,11 @@ pub(crate) fn found(app: &App, request: &PageRequest, found: &SearchResults, loo
 fn heard(app: &App, track: &Track) -> Option<(String, f32)> {
     let how = *app.now.follows.heard.get(&track.id)?;
     match (how, track.duration) {
-        (Listened::Whole, _) => Some(("Heard".to_owned(), 1.0)),
+        (Listened::Whole, _) => Some((tr!("Heard").to_owned(), 1.0)),
         (Listened::Until(at), Some(length)) => {
             let left = words::listened(length.saturating_sub(at));
             Some((
-                format!("{left} left"),
+                tr!("{left} left", left),
                 at.as_secs_f32() / length.as_secs_f32(),
             ))
         }
@@ -124,7 +125,7 @@ pub(crate) fn show(app: &App, list: &Playlist, said: &Arc<Show>, from: &PageRequ
         .key("episodes")
         .w_full()
         .role("list")
-        .label("Episodes")
+        .label(tr!("Episodes"))
         .focus_group()
         .focus_group_memory(true)
         .growth(rune::GrowthSpec::default())
@@ -212,7 +213,7 @@ fn episode(app: &App, list: &List, track: &Arc<Track>, note: &Note, at: usize) -
             title: Arc::clone(&track.title),
             text: Arc::clone(&note.text),
         };
-        IconButton::new(t, format!("{key}/about"), &INFO, "About this episode")
+        IconButton::new(t, format!("{key}/about"), &INFO, tr!("About this episode"))
             .ink(t.on_surface_variant)
             .quiet()
             .build()
@@ -282,7 +283,7 @@ pub(crate) fn told(app: &App, title: &str, words: &str) -> El {
         type_scale::BODY_MEDIUM,
         t.on_surface_variant,
     ));
-    let close = Button::new(t, "close about", "Close", Look::Text)
+    let close = Button::new(t, "close about", tr!("Close"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
@@ -294,10 +295,9 @@ pub(crate) fn told(app: &App, title: &str, words: &str) -> El {
 pub(crate) fn count(list: &Playlist) -> String {
     let count = list.tracks.len();
     match (count, list.more) {
-        (1, _) => "1 episode".to_owned(),
-        (count, More::End) => format!("{count} episodes"),
+        (1, _) | (_, More::End) => trn!(count, "1 episode", "{count} episodes"),
         // There are more than are here, and how many nobody says.
-        (count, _) => format!("The latest {count} episodes"),
+        (count, _) => tr!("The latest {count} episodes", count),
     }
 }
 

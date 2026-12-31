@@ -3,6 +3,7 @@
 
 use rune::{El, col, el, icon, row};
 use sung_assets::{DISC, Glyph, HOME, TUNE};
+use sung_language::{mark, tr};
 use sung_model::{Command, Setting, Source, StartPage};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 use sung_ui::{Button, Look, outline, paragraph, segments};
@@ -20,11 +21,12 @@ enum Step {
 }
 
 impl Step {
+    /// In English: its page is known by it.
     fn title(self) -> &'static str {
         match self {
-            Self::Music => "Where is your music?",
-            Self::Looks => "How should Sung look?",
-            Self::Start => "Where should Sung open?",
+            Self::Music => mark!("Where is your music?"),
+            Self::Looks => mark!("How should Sung look?"),
+            Self::Start => mark!("Where should Sung open?"),
         }
     }
 
@@ -51,17 +53,17 @@ fn steps(app: &App) -> &'static [Step] {
 /// The pages Sung can open on, of those that have something. The names are short: four of them
 /// stand side by side in the narrowest window.
 pub(crate) fn starts(app: &App) -> Vec<(StartPage, &'static str)> {
-    let mut all = vec![(StartPage::Home, "Home")];
+    let mut all = vec![(StartPage::Home, mark!("Home"))];
     for source in app.sources() {
         match source {
-            Source::Local => all.push((StartPage::Files, "Files")),
+            Source::Local => all.push((StartPage::Files, mark!("Files"))),
             // One that is set up. It has not answered yet when Sung starts.
-            Source::Subsonic | Source::Jellyfin => all.push((StartPage::Server, "Server")),
+            Source::Subsonic | Source::Jellyfin => all.push((StartPage::Server, mark!("Server"))),
             _ => {}
         }
     }
     if !app.now.library.liked.is_empty() {
-        all.push((StartPage::Liked, "Liked"));
+        all.push((StartPage::Liked, mark!("Liked")));
     }
     all
 }
@@ -122,7 +124,7 @@ pub(crate) fn page(app: &App) -> Option<El> {
         .pt(above)
         .fill(t.surface)
         .role("region")
-        .label("First steps")
+        .label(tr!("First steps"))
         .children((!low).then(|| col().w(wide).child(sign(t, step))))
         .child(deck(app, step, at, wide))
         .child(foot(t, steps.len(), at).w(wide));
@@ -159,7 +161,7 @@ fn deck(app: &App, step: Step, at: usize, wide: f32) -> El {
     let (help, body) = match step {
         Step::Music => {
             let kinds = [Kind::Server, Kind::Cider];
-            let help = "Songs on the web need no setup. Just search.";
+            let help = tr!("Songs on the web need no setup. Just search.");
             let help = app.missing.is_empty().then_some(help);
             let old = settings::old_library(app).into_iter();
             let all = old.chain(sources::places(app, &kinds));
@@ -177,7 +179,7 @@ fn deck(app: &App, step: Step, at: usize, wide: f32) -> El {
         .pb(space::L)
         .gap(space::L)
         .child(
-            paragraph(step.title(), type_scale::HEADLINE_MEDIUM, t.on_surface)
+            paragraph(tr(step.title()), type_scale::HEADLINE_MEDIUM, t.on_surface)
                 .role("heading")
                 .level(1),
         )
@@ -216,15 +218,19 @@ fn deck(app: &App, step: Step, at: usize, wide: f32) -> El {
 /// The way on and the way back, and between them how far it is.
 fn foot(t: &Theme, count: usize, at: usize) -> El {
     let back = if at == 0 {
-        Button::new(t, "welcome skip", "Skip", Look::Text)
+        Button::new(t, "welcome skip", tr!("Skip"), Look::Text)
             .build()
             .on_press(App::end_steps)
     } else {
-        Button::new(t, "welcome back", "Back", Look::Text)
+        Button::new(t, "welcome back", tr!("Back"), Look::Text)
             .build()
             .on_press(|app: &mut App| app.step(-1))
     };
-    let on = if at + 1 == count { "Done" } else { "Next" };
+    let on = if at + 1 == count {
+        tr!("Done")
+    } else {
+        tr!("Next")
+    };
     let on = Button::new(t, "welcome on", on, Look::Filled)
         .build()
         .on_press(|app: &mut App| app.step(1));
@@ -244,7 +250,7 @@ fn foot(t: &Theme, count: usize, at: usize) -> El {
             row()
                 .gap(space::S)
                 .role("status")
-                .label(format!("Step {} of {count}", at + 1))
+                .label(tr!("Step {number} of {count}", number = at + 1, count))
                 .children(dots),
         )
         .child(row().w(0.0).grow(1.0).justify_end().child(on))

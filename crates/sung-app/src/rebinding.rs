@@ -5,6 +5,7 @@
 //! lead round the dialog: Tab, Return and Escape cannot be chosen, so they mean what they always do.
 
 use rune::{El, Key, KeyEvent, Tx, col, el, row};
+use sung_language::{mark, tr};
 use sung_model::{Chord, Command, DeskChoice, Keys, Press, Refusal, Setting, Shortcut};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 use sung_ui::{Button, Look, dialog, heading, line, paragraph, ring, scrolls};
@@ -44,30 +45,36 @@ enum Told {
 
 /// Cmd with Space opens the search of a Mac.
 const CHOOSES: &str = if cfg!(target_os = "macos") {
-    "Shift+Space, Shift+Up, Down"
+    mark!("Shift+Space, Shift+Up, Down")
 } else {
-    "Ctrl+Space, Shift+Up, Down"
+    mark!("Ctrl+Space, Shift+Up, Down")
 };
 
 /// What always means the same, because it belongs to a list or is a row of keys.
 const FIXED: [(&str, &str); 10] = [
-    ("Go to a tenth of the song", "0 to 9"),
-    ("Interface size", "Ctrl+Plus, Minus, 0"),
-    ("Go through the records, play one", "Left, Right, Enter"),
-    ("Go to a title in a list", "Its first letters"),
-    ("Look inside an album or a playlist", "Space"),
-    ("Choose songs", CHOOSES),
-    ("Move a song", "Alt+Up, Alt+Down"),
-    ("Add to queue", "Ctrl+Enter"),
-    ("Play next", "Shift+Enter"),
-    ("Mark lines of lyrics, copy them", "Shift+Click, Ctrl+C"),
+    (mark!("Go to a tenth of the song"), mark!("0 to 9")),
+    (mark!("Interface size"), mark!("Ctrl+Plus, Minus, 0")),
+    (
+        mark!("Go through the records, play one"),
+        mark!("Left, Right, Enter"),
+    ),
+    (mark!("Go to a title in a list"), mark!("Its first letters")),
+    (mark!("Look inside an album or a playlist"), mark!("Space")),
+    (mark!("Choose songs"), CHOOSES),
+    (mark!("Move a song"), mark!("Alt+Up, Alt+Down")),
+    (mark!("Add to queue"), mark!("Ctrl+Enter")),
+    (mark!("Play next"), mark!("Shift+Enter")),
+    (
+        mark!("Mark lines of lyrics, copy them"),
+        mark!("Shift+Click, Ctrl+C"),
+    ),
 ];
 
 /// Where a new heading begins.
 const HEADS: [(Shortcut, &str); 3] = [
-    (Shortcut::PlayPause, "Music"),
-    (Shortcut::NowPlaying, "Views"),
-    (Shortcut::ChooseAll, "Everything else"),
+    (Shortcut::PlayPause, mark!("Music")),
+    (Shortcut::NowPlaying, mark!("Views")),
+    (Shortcut::ChooseAll, mark!("Everything else")),
 ];
 
 /// The chord somebody pressed. `None` for a key that has no name here or is held with a key of the system.
@@ -215,23 +222,28 @@ fn cap(t: &Theme, words: &str) -> El {
 
 /// The keys of a row, or that it has none.
 fn caps(t: &Theme, chords: &[Chord]) -> El {
-    let none = chords
-        .is_empty()
-        .then(|| line("No key", type_scale::LABEL_MEDIUM, t.on_surface_variant));
+    let none = chords.is_empty().then(|| {
+        line(
+            tr!("No key"),
+            type_scale::LABEL_MEDIUM,
+            t.on_surface_variant,
+        )
+    });
     row()
         .shrink_by(0.0)
         .gap(space::XS)
         .center_y()
-        .children(chords.iter().map(|chord| cap(t, &chord.to_string())))
+        .children(chords.iter().map(|chord| cap(t, &chord.name())))
         .children(none)
 }
 
 fn spoken(chords: &[Chord]) -> String {
     if chords.is_empty() {
-        return "No key".to_owned();
+        return tr!("No key").to_owned();
     }
-    let words: Vec<String> = chords.iter().map(ToString::to_string).collect();
-    words.join(" or ")
+    let mut words = chords.iter().map(|chord| chord.name());
+    let first = words.next().unwrap_or_default();
+    words.fold(first, |one, other| tr!("{one} or {other}", one, other))
 }
 
 /// A row that does nothing when it is pressed.
@@ -253,7 +265,7 @@ fn fixed(t: &Theme, title: &str, keys: &str) -> El {
 
 fn row_of(app: &App, t: &Theme, page: &Rebinding, shortcut: Shortcut) -> El {
     let chords = app.now.settings.desk.keys.of(shortcut);
-    let title = shortcut.title();
+    let title = tr(shortcut.title());
     let listening = page
         .listening
         .as_ref()
@@ -307,16 +319,16 @@ fn panel(app: &App, t: &Theme, listening: &Listening, chords: &[Chord]) -> El {
     let count = (chords.len() + 1).clamp(1, Keys::EACH);
     let places = (0..count).map(|place| {
         let on = place == listening.place;
-        let had = chords.get(place).map(ToString::to_string);
+        let had = chords.get(place).map(|chord| chord.name());
         let (fill, ink) = if on {
             (t.secondary_container, t.on_secondary_container)
         } else {
             (t.surface_container_highest, t.on_surface_variant)
         };
         let words = match had {
-            _ if on => "Press the keys".to_owned(),
+            _ if on => tr!("Press the keys").to_owned(),
             Some(had) => had,
-            None => "Add a second".to_owned(),
+            None => tr!("Add a second").to_owned(),
         };
         let name = format!("key place {place}");
         let face = row()
@@ -356,19 +368,26 @@ fn panel(app: &App, t: &Theme, listening: &Listening, chords: &[Chord]) -> El {
     let (said, take) = match listening.told {
         Told::Nothing => {
             let now = chords.get(listening.place).filter(|_| chords.len() > 1);
-            (now.map(|now| format!("In place of {now}")), None)
+            (
+                now.map(|now| tr!("In place of {keys}", keys = now.name())),
+                None,
+            )
         }
         Told::Refused(why) => (Some(refused(why).to_owned()), None),
-        Told::Unknown => (Some("That key cannot be used".to_owned()), None),
+        Told::Unknown => (Some(tr!("That key cannot be used").to_owned()), None),
         Told::Taken(chord, other) => (
-            Some(format!("{chord} is the key for “{}”", other.title())),
+            Some(tr!(
+                "{keys} is the key for “{action}”",
+                keys = chord.name(),
+                action = tr(other.title())
+            )),
             Some(chord),
         ),
     };
     let mut buttons = Vec::new();
     if let Some(chord) = take {
         buttons.push(
-            Button::new(t, "take key", "Use it here", Look::Tonal)
+            Button::new(t, "take key", tr!("Use it here"), Look::Tonal)
                 .build()
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     app.take_key(chord);
@@ -378,7 +397,7 @@ fn panel(app: &App, t: &Theme, listening: &Listening, chords: &[Chord]) -> El {
     }
     if listening.place < chords.len() {
         buttons.push(
-            Button::new(t, "drop key", "Remove", Look::Text)
+            Button::new(t, "drop key", tr!("Remove"), Look::Text)
                 .build()
                 .on_press(|app: &mut App, tx: &mut Tx| {
                     app.drop_key();
@@ -388,7 +407,7 @@ fn panel(app: &App, t: &Theme, listening: &Listening, chords: &[Chord]) -> El {
     }
     if app.now.settings.desk.keys.is_changed(shortcut) {
         buttons.push(
-            Button::new(t, "usual key", "Usual key", Look::Text)
+            Button::new(t, "usual key", tr!("Usual key"), Look::Text)
                 .build()
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     app.turn_row(shortcut);
@@ -410,7 +429,7 @@ fn panel(app: &App, t: &Theme, listening: &Listening, chords: &[Chord]) -> El {
                 .flex_wrap()
                 .gap(space::S)
                 .role("radiogroup")
-                .label("Keys")
+                .label(tr!("Keys"))
                 .children(places),
         )
         .children(said.map(|words| {
@@ -430,9 +449,9 @@ fn panel(app: &App, t: &Theme, listening: &Listening, chords: &[Chord]) -> El {
 
 fn refused(why: Refusal) -> &'static str {
     match why {
-        Refusal::Desktop => "The system may keep that for itself",
-        Refusal::Writing => "That is needed for writing",
-        Refusal::Taken => "That does something else already",
+        Refusal::Desktop => tr!("The system may keep that for itself"),
+        Refusal::Writing => tr!("That is needed for writing"),
+        Refusal::Taken => tr!("That does something else already"),
     }
 }
 
@@ -450,20 +469,26 @@ pub(crate) fn draw(app: &App, page: &Rebinding) -> El {
     let mut list = Vec::new();
     for shortcut in Shortcut::ALL {
         if let Some((_, words)) = HEADS.iter().find(|(first, _)| first == shortcut) {
-            list.push(head(words));
+            list.push(head(tr(words)));
         }
         list.push(row_of(app, t, page, *shortcut));
     }
-    list.push(head("Always the same"));
-    list.extend(FIXED.map(|(title, keys)| fixed(t, title, &named(keys))));
+    list.push(head(tr!("Always the same")));
+    list.extend(FIXED.map(|(title, keys)| fixed(t, tr(title), &named(tr(keys)))));
     let list = col()
         .key("key list")
         .mx(-space::S)
         .self_stretch()
         .max_h(most)
-        .child(col().w_full().role("list").label("Keys").children(list));
+        .child(
+            col()
+                .w_full()
+                .role("list")
+                .label(tr!("Keys"))
+                .children(list),
+        );
     let usual = (!app.now.settings.desk.keys.is_usual()).then(|| {
-        Button::new(t, "usual keys", "All usual keys", Look::Text)
+        Button::new(t, "usual keys", tr!("All usual keys"), Look::Text)
             .build()
             .on_press(|app: &mut App, tx: &mut Tx| {
                 app.overlay = Some(Overlay::Keys(Rebinding::default()));
@@ -471,21 +496,21 @@ pub(crate) fn draw(app: &App, page: &Rebinding) -> El {
                 tx.animated();
             })
     });
-    let close = Button::new(t, "close keys", "Close", Look::Text)
+    let close = Button::new(t, "close keys", tr!("Close"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
     let buttons = usual.into_iter().chain([close]).collect();
-    dialog(t, "dialog", "Keys", scrolls(list), buttons)
+    dialog(t, "dialog", tr!("Keys"), scrolls(list), buttons)
         .modal(true, |app: &mut App| app.overlay = None)
 }
 
 /// The row in Settings that leads here.
 pub(crate) fn setting(app: &App) -> Entry {
     let t = &app.theme();
-    let open = Button::new(t, "settings keys", "Change", Look::Tonal)
+    let open = Button::new(t, "settings keys", tr!("Change"), Look::Tonal)
         .build()
-        .label("Change keys")
+        .label(tr!("Change keys"))
         .on_press(|app: &mut App| app.overlay = Some(Overlay::Keys(Rebinding::default())));
-    entry(t, "Keys", None, open)
+    entry(t, mark!("Keys"), None, open)
 }
