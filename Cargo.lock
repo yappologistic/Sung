@@ -1996,7 +1996,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rusty-glass"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rune",
  "sung-testkit",
@@ -2181,7 +2181,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sung-app"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "allocation-counter",
  "parking_lot",
@@ -2205,14 +2205,14 @@ dependencies = [
 
 [[package]]
 name = "sung-assets"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rune",
 ]
 
 [[package]]
 name = "sung-audio"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "allocation-counter",
  "cpal",
@@ -2230,7 +2230,7 @@ dependencies = [
 
 [[package]]
 name = "sung-catalog"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2246,7 +2246,7 @@ dependencies = [
 
 [[package]]
 name = "sung-cider"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2260,7 +2260,7 @@ dependencies = [
 
 [[package]]
 name = "sung-covers"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "serde_json",
@@ -2275,7 +2275,7 @@ dependencies = [
 
 [[package]]
 name = "sung-desktop"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -2297,7 +2297,7 @@ dependencies = [
 
 [[package]]
 name = "sung-files"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "dunce",
  "parking_lot",
@@ -2313,7 +2313,7 @@ dependencies = [
 
 [[package]]
 name = "sung-language"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2321,7 +2321,7 @@ dependencies = [
 
 [[package]]
 name = "sung-lyrics"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2332,7 +2332,7 @@ dependencies = [
 
 [[package]]
 name = "sung-model"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2341,7 +2341,7 @@ dependencies = [
 
 [[package]]
 name = "sung-native"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2362,7 +2362,7 @@ dependencies = [
 
 [[package]]
 name = "sung-net"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "allocation-counter",
  "parking_lot",
@@ -2374,7 +2374,7 @@ dependencies = [
 
 [[package]]
 name = "sung-process"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "rustix",
@@ -2387,7 +2387,7 @@ dependencies = [
 
 [[package]]
 name = "sung-server"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "md-5",
  "parking_lot",
@@ -2403,7 +2403,7 @@ dependencies = [
 
 [[package]]
 name = "sung-state"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2428,7 +2428,7 @@ dependencies = [
 
 [[package]]
 name = "sung-store"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "memchr",
  "parking_lot",
@@ -2445,7 +2445,7 @@ dependencies = [
 
 [[package]]
 name = "sung-testkit"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "sung-model",
@@ -2454,7 +2454,7 @@ dependencies = [
 
 [[package]]
 name = "sung-theme"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "rune",
  "sung-language",
@@ -2462,7 +2462,7 @@ dependencies = [
 
 [[package]]
 name = "sung-ui"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "parking_lot",
  "rune",
@@ -3049,7 +3049,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "serde_json",

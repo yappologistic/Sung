@@ -46,10 +46,22 @@
   <screenshots>
     <screenshot type="default">
       <caption>An artist, the queue and the player</caption>
-      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.1.0/packaging/pictures/artist.png</image>
+      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.2.0/packaging/pictures/artist.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.2.0" date="2026-12-31">
+      <description>
+        <p>Sung speaks Spanish, and comes as a Flatpak too.</p>
+        <ul>
+          <li>The language of the system, or one you choose</li>
+          <li>A window that the desktop shows through, on Linux</li>
+          <li>What plays, on Discord, with an application of your own there</li>
+          <li>A music server that is not there at the start is found once it is</li>
+        </ul>
+      </description>
+      <url>https://github.com/yappologistic/Sung/releases/tag/v1.2.0</url>
+    </release>
     <release version="1.1.0" date="2026-12-28">
       <description>
         <p>Sung runs on Windows and macOS too, as a beta. On Linux it stays as it was.</p>

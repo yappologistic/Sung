@@ -50,7 +50,8 @@ written in Rust on the [Rune](https://github.com/anomalyco/rune) toolkit, with n
 - **Part of the desktop**: media keys, notifications, and one window however often it is started. The
   music can go on without the window, with a sign in the tray, and bars and scripts can steer it. It
   keeps the computer awake or saves its battery if you want that, stops at any time of day, goes
-  through a proxy where a network needs one, and can [show what plays on Discord](#on-discord).
+  through a proxy where a network needs one, and can [show what plays on Discord](#on-discord). It
+  speaks English and Spanish, and [your language](#languages) if you translate it.
 
 ## Install
 
