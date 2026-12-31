@@ -10,13 +10,13 @@
 //!   is another one in other languages: `tr!("Deleted “{title}”", title)`.
 //! - [`trn!`] where a number decides between the forms: `trn!(count, "1 song", "{count} songs")`.
 //! - [`mark!`] for words that are needed in English first, as the name of an element or in a table.
-//!   They are shown through the function [`tr`].
+//!   They are shown through the function [`tr()`].
 //!
 //! `cargo xtask languages` brings the marked words into the catalogues, and `cargo xtask tidy` sees to it
 //! that none is missing there.
 //!
 //! What a person or the network named is never looked up: a song called “Home” is called so everywhere.
-//! So only what is known to be a word of the interface goes through [`tr`].
+//! So only what is known to be a word of the interface goes through [`tr()`].
 //!
 //! There is one language for the whole process. The thread of the engine says things too, and it says
 //! them in the language of the window.
@@ -264,7 +264,7 @@ macro_rules! trn {
 }
 
 /// Marks words of the interface that are not shown where they stand. They stay English here, and are
-/// shown through the function [`tr`].
+/// shown through the function [`tr()`].
 ///
 /// ```
 /// use sung_language::{mark, tr};
