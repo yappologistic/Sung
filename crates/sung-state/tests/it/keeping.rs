@@ -375,6 +375,7 @@ fn all_chosen() -> Settings {
             ask_closing: true,
             awake: true,
             save_power: true,
+            discord: true,
             stars: true,
             mark_explicit: true,
             bare_export: true,

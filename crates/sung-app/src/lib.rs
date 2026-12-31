@@ -131,7 +131,7 @@ pub use proxy::proxied;
 pub use ready::Scripts;
 #[cfg(target_os = "linux")]
 pub use shaders::{Drawing, for_the_driver};
-pub use sung_desktop::Board;
+pub use sung_desktop::{Board, Chat, Discord};
 pub use sung_state::{Place, Sight};
 #[cfg(target_os = "linux")]
 pub use waking::read_ahead;

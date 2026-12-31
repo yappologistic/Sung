@@ -84,6 +84,11 @@ pub(crate) struct Stream {
 impl Stream {
     pub(crate) fn connect(name: &str, until: Instant) -> io::Result<Self> {
         let path = path(name)?;
+        Self::at(&path, until)
+    }
+
+    /// Calls a named pipe by its whole path, wherever the other program put it.
+    pub(crate) fn at(path: &HSTRING, until: Instant) -> io::Result<Self> {
         // The other side may ask who this is, but not act in their name.
         let flags = FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
         loop {
@@ -91,7 +96,7 @@ impl Stream {
             // SAFETY: the path ends with a zero and outlives the call.
             let pipe = unsafe {
                 CreateFileW(
-                    &path,
+                    path,
                     (GENERIC_READ | GENERIC_WRITE).0,
                     FILE_SHARE_NONE,
                     None,
@@ -115,7 +120,7 @@ impl Stream {
                     }
                     #[expect(unsafe_code, reason = "a call of the system")]
                     // SAFETY: the path ends with a zero and outlives the call.
-                    let _ = unsafe { WaitNamedPipeW(&path, left) };
+                    let _ = unsafe { WaitNamedPipeW(path, left) };
                 }
                 Err(error) => return Err(known(&error)),
             }

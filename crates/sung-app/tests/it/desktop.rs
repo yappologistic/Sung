@@ -112,7 +112,13 @@ fn the_controls_follow_the_music_while_the_window_is_never_drawn() {
     let told = board.clone();
     let engine = Engine::start_with(Paths::under(home.path()), parts, move |now| told.put(now));
     let engine = engine.unwrap();
-    let app = OnDesktop::new(engine.clone(), Some(bus.address()), board, Bell::default());
+    let app = OnDesktop::new(
+        engine.clone(),
+        Some(bus.address()),
+        board,
+        Bell::default(),
+        None,
+    );
     let client = zbus::connection::Builder::address(bus.address()).build();
     let client = block_on(client).unwrap();
     let status = || String::try_from(get(&client, "PlaybackStatus")).unwrap();

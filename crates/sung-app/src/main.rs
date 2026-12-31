@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use sung_app::{App, Bell, Board, ID, Launch, OnDesktop, Scripts, TITLE};
+use sung_app::{App, Bell, Board, Chat, Discord, ID, Launch, OnDesktop, Scripts, TITLE};
 use sung_state::{Engine, Paths, StartError};
 
 /// What the program is called on the command line, where it is installed.
@@ -115,6 +115,23 @@ fn main() -> std::process::ExitCode {
     let _ = std::thread::Builder::new()
         .name("ahead".into())
         .spawn(|| sung_app::read_ahead(Path::new("/proc/self/exe")));
+    // A Discord application that Sung shows the song under, if one was given.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "read here, where the program begins, like the places of its files"
+    )]
+    let discord = Discord::find(|name| std::env::var_os(name));
+    let chat = discord.and_then(|config| match Chat::start(config) {
+        Ok(chat) => Some(chat),
+        Err(error) => {
+            use std::io::Write as _;
+            let _ = writeln!(
+                std::io::stderr(),
+                "{TITLE}: nothing can be shown on Discord: {error}."
+            );
+            None
+        }
+    });
     let scripts = Scripts::look_up();
     // The driver works while the library is read. It is waited for at the end of `main`, after the
     // window has closed.
@@ -122,9 +139,13 @@ fn main() -> std::process::ExitCode {
     // The engine starts before the window, and wakes it once there is one.
     let (bell, board) = (Bell::default(), Board::default());
     let (ring, told) = (bell.clone(), board.clone());
+    let talking = chat.clone();
     let library = paths.data.clone();
     let engine = Engine::start(paths, move |now| {
         told.put(now);
+        if let Some(chat) = &talking {
+            chat.look(now);
+        }
         ring.ring();
     });
     let engine = match engine {
@@ -141,7 +162,7 @@ fn main() -> std::process::ExitCode {
     save_when_told_to_stop();
     rune::fast_exit(save);
     let mut app = App::new(
-        Box::new(OnDesktop::new(engine, there, board, bell.clone())),
+        Box::new(OnDesktop::new(engine, there, board, bell.clone(), chat)),
         bell,
     );
     app.begun(first.as_ref());

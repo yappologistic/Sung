@@ -50,7 +50,8 @@ written in Rust on the [Rune](https://github.com/anomalyco/rune) toolkit, with n
 - **Part of the desktop**: media keys, notifications, and one window however often it is started. The
   music can go on without the window, with a sign in the tray, and bars and scripts can steer it. It
   keeps the computer awake or saves its battery if you want that, stops at any time of day, and goes
-  through a proxy where a network needs one.
+  through a proxy where a network needs one. With a Discord application of its own it can show what
+  plays on Discord too.
 
 ## Install
 
@@ -246,6 +247,20 @@ A line has `status` (`playing`, `paused`, `loading`, `stopped`, `failed` or `clo
 
 `--follow` goes on while Sung is closed and reports it when it opens. All of this goes over the bus of
 your own session, which no other person on the computer can reach.
+
+## On Discord
+
+Sung can show the song and artist on your Discord profile as Listening, with a bar under the song
+while it plays at the usual speed. It needs a Discord application of its own: register one in the
+[Discord Developer Portal](https://discord.com/developers/applications), put its Application ID in
+`APPLICATION_ID` in `crates/sung-desktop/src/discord.rs`, then build Sung again (see
+[Built here](#built-here)) and start it. The switch then stands under Settings, Desktop, and stays
+off until you turn it on. `SUNG_DISCORD_APP_ID` overrides the ID for a try without rebuilding.
+
+Sung clears the activity when the music pauses, when *Private listening* is on, and when it quits.
+Covers come from the online catalogue and Apple Music. Files of your own and your music servers send
+the title and artist without a picture. The connection is only to the Discord program on this
+computer, and your Discord privacy settings still decide who sees the activity.
 
 ## Working on it
 

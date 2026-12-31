@@ -24,8 +24,12 @@ const BACK: &str = if cfg!(target_os = "macos") {
 const ASK: &str = "Ask before closing while music plays";
 const AWAKE: &str = "Keep the computer awake while playing";
 const SAVE_POWER: &str = "Save power on battery";
+/// Shown only when a Discord application was given at the start.
+pub(crate) const DISCORD: &str = "Show the song on Discord";
+const DISCORD_DETAIL: &str = "Your Discord profile shows the song and artist while music plays, unless private listening is on";
 
-/// The names of the settings here, for quick actions.
+/// The names of the settings here, for quick actions. `DISCORD` is beside these only when the
+/// program was started with a Discord application.
 pub(crate) const TITLES: [&str; 6] = [BACKGROUND, ASK, AWAKE, SAVE_POWER, "Keys", proxy::TITLE];
 
 /// How many elements [`App::returned`] has. A window that rests closes the gaps in its list of
@@ -48,32 +52,42 @@ pub(crate) enum Hidden {
 /// The settings for it.
 pub(crate) fn settings(app: &App) -> Group {
     let desk = &app.now.settings.desk;
+    let mut rows = vec![
+        toggle(app, BACKGROUND, Some(BACK), desk.background, |on| {
+            Setting::Desk(DeskChoice::Background(on))
+        }),
+        toggle(app, ASK, None, desk.ask_closing, |on| {
+            Setting::Desk(DeskChoice::AskClosing(on))
+        }),
+        toggle(
+            app,
+            AWAKE,
+            Some("The screen may still turn off"),
+            desk.awake,
+            |on| Setting::Desk(DeskChoice::Awake(on)),
+        ),
+        toggle(
+            app,
+            SAVE_POWER,
+            Some("Covers, stages, the weather and the bar do not move for show"),
+            desk.save_power,
+            |on| Setting::Desk(DeskChoice::SavePower(on)),
+        ),
+    ];
+    if app.engine.has_discord() {
+        rows.push(toggle(
+            app,
+            DISCORD,
+            Some(DISCORD_DETAIL),
+            desk.discord,
+            |on| Setting::Desk(DeskChoice::Discord(on)),
+        ));
+    }
+    rows.push(rebinding::setting(app));
+    rows.push(proxy::setting(app));
     Group {
         title: "Desktop",
-        rows: vec![
-            toggle(app, BACKGROUND, Some(BACK), desk.background, |on| {
-                Setting::Desk(DeskChoice::Background(on))
-            }),
-            toggle(app, ASK, None, desk.ask_closing, |on| {
-                Setting::Desk(DeskChoice::AskClosing(on))
-            }),
-            toggle(
-                app,
-                AWAKE,
-                Some("The screen may still turn off"),
-                desk.awake,
-                |on| Setting::Desk(DeskChoice::Awake(on)),
-            ),
-            toggle(
-                app,
-                SAVE_POWER,
-                Some("Covers, stages, the weather and the bar do not move for show"),
-                desk.save_power,
-                |on| Setting::Desk(DeskChoice::SavePower(on)),
-            ),
-            rebinding::setting(app),
-            proxy::setting(app),
-        ],
+        rows,
     }
 }
 

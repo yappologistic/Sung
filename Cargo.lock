@@ -2280,6 +2280,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "socket2",
  "sung-model",
  "sung-native",
  "sung-testkit",

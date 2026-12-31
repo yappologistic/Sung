@@ -27,6 +27,12 @@ pub trait Engine {
         false
     }
 
+    /// Whether a Discord application is at hand, so that Settings can offer to show the song
+    /// there.
+    fn has_discord(&self) -> bool {
+        false
+    }
+
     /// How strong each part of the sound is now. Being asked is what has it measured.
     fn bands(&self) -> Bands;
 

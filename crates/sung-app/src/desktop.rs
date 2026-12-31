@@ -3,7 +3,7 @@
 use std::io::Write as _;
 use std::time::Duration;
 
-use sung_desktop::{Board, Identity, Order, Presence};
+use sung_desktop::{Board, Chat, Identity, Order, Presence};
 use sung_model::{Bands, Command, Frame, Showing, Snapshot};
 use sung_state::{Place, Sight};
 use sung_ui::Fetch;
@@ -67,13 +67,23 @@ pub struct OnDesktop {
     /// Dropped first, because it holds a handle to the engine.
     _presence: Option<Presence>,
     engine: sung_state::Engine,
+    /// What shows the song on Discord, while one was set up. Dropped last, after the engine lets
+    /// go of it.
+    chat: Option<Chat>,
 }
 
 impl OnDesktop {
     /// Puts `engine` on the session bus, or on the one at `bus`. `board` is where the engine
     /// writes down its state, and `bell` reaches the window. Without a bus, or with the name taken
-    /// by a second window, everything but the media keys works.
-    pub fn new(engine: sung_state::Engine, bus: Option<&str>, board: Board, bell: Bell) -> Self {
+    /// by a second window, everything but the media keys works. With `chat`, what plays is
+    /// shown on Discord too.
+    pub fn new(
+        engine: sung_state::Engine,
+        bus: Option<&str>,
+        board: Board,
+        bell: Bell,
+        chat: Option<Chat>,
+    ) -> Self {
         let (asked, art) = (engine.clone(), engine.art());
         board.begin(&engine.snapshot());
         let presence = Presence::start(
@@ -94,6 +104,7 @@ impl OnDesktop {
         Self {
             _presence: presence.ok(),
             engine,
+            chat,
         }
     }
 }
@@ -117,6 +128,10 @@ impl Engine for OnDesktop {
         return crate::Drawing::here().has_card();
         #[cfg(not(target_os = "linux"))]
         true
+    }
+
+    fn has_discord(&self) -> bool {
+        self.chat.is_some()
     }
 
     fn bands(&self) -> Bands {
