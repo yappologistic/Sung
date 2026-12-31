@@ -15,7 +15,10 @@ YouTube Music without an account, your own files and your music server, in one w
 
 [**Install**](#install) · [What it does](#what-it-does) · [Keys](#keys) · [Guides](#guides) · [Contribute](#contribute)
 
-<img src="packaging/pictures/artist.png" alt="An artist's page in Sung, with the queue beside it and the player floating over the albums" width="100%">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="packaging/pictures/home-dark.webp">
+<img src="packaging/pictures/home-light.webp" alt="Home in Sung: albums to go back to, what is pinned, what is new, and the player floating over them" width="100%">
+</picture>
 
 </div>
 
@@ -37,15 +40,48 @@ One playlist can mix all of them.
 
 ### Lyrics that move with the voice
 
-Words light up as they are sung, or stand still if you like that better. Second voices are smaller,
-other alphabets can have Latin letters beneath, and you can use your own LRC files. Mark a few lines to
-copy them, or press one to go there.
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="packaging/pictures/lyrics-dark.webp">
+<img src="packaging/pictures/lyrics-light.webp" alt="The lyrics of a song, with light that has reached the middle of a word" width="100%">
+</picture>
+
+Light runs through every word and every letter while it is sung. Where only the time of a line is known,
+Sung works out the rest of it. Choose letters, words or whole lines under *Light up*. Second voices are
+smaller, other alphabets can have Latin letters beneath, and you can use your own LRC files. Mark a few
+lines to copy them, or press one to go there.
+
+Sung asks lrclib.net for them, by title, artist, album and length. *Find lyrics online* turns that off.
 
 ### A page for the song that plays
 
-Show it as one cover, as records to leaf through, as a horizon, as words, across the whole window or as
-its video. It fills the screen, and the controls step aside until you move. Snow, petals, leaves or
-fireflies fall if you ask for them.
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="packaging/pictures/flow-dark.webp">
+<img src="packaging/pictures/flow-light.webp" alt="The stage Flow: the cover and the lyrics over the colours of the cover, which move" width="100%">
+</picture>
+
+In *Flow* the colours of the cover move behind it like something liquid. Or show the song as one cover, as
+records to leaf through, as a horizon, as words, across the whole window or as its video. It fills the
+screen, and the controls step aside until you move. Snow, petals, leaves or fireflies fall if you ask for
+them.
+
+<div align="center">
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="packaging/pictures/records-dark.webp">
+<img src="packaging/pictures/records-light.webp" alt="Records to leaf through" width="32%">
+</picture>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="packaging/pictures/horizon-dark.webp">
+<img src="packaging/pictures/horizon-light.webp" alt="A cover that sets behind mountains" width="32%">
+</picture>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="packaging/pictures/words-dark.webp">
+<img src="packaging/pictures/words-light.webp" alt="The line that is sung, across the page" width="32%">
+</picture>
+
+</div>
+
+All glass on this page takes the colour of the cover, and the queue goes along when the next song begins.
 
 ### Looks the way you want
 
