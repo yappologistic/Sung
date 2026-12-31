@@ -141,6 +141,11 @@ bars and scripts too.
 - What it keeps is under `~/.var/app/io.github.yappologistic.sung-next`, apart from that of a Sung
   installed otherwise. The library of the [old Sung](#coming-from-the-old-sung) can be copied.
 - Covers that move and are WebP files stand still until the runtime has ffmpeg 9.0.
+- `--quit` ends it, but does not wait until it has ended.
+- It does not see Discord. If you want [that](#on-discord), allow it once with your number, and start
+  Discord before Sung:
+
+      flatpak override --user --filesystem=xdg-run/discord-ipc-0 --env=SUNG_DISCORD_APP_ID=123456789012345678 io.github.yappologistic.sung-next
 
 `flatpak uninstall io.github.yappologistic.sung-next` takes it away again; with `--delete-data` your
 library goes too.
