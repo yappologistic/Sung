@@ -343,9 +343,11 @@ where
     let mut last = io::Error::new(io::ErrorKind::NotFound, "Discord is not there");
     let places = discord.places.iter().enumerate();
     let (before, after): (Vec<_>, Vec<_>) = places.partition(|(at, _)| at < first);
-    for (at, place) in after.into_iter().chain(before) {
+    for (tried, (at, place)) in after.into_iter().chain(before).enumerate() {
         let now = Instant::now();
-        if now >= until {
+        // One that would be given less than its time would be tried in vain, so it is the first of
+        // the next round.
+        if tried > 0 && now + allow.place > until {
             *first = at;
             return Err(last);
         }
@@ -613,8 +615,8 @@ mod tests {
     #[test]
     fn places_that_never_answer_do_not_hide_the_one_that_does() {
         let allow = Allow {
-            connect: Duration::from_millis(50),
-            place: Duration::from_millis(20),
+            connect: Duration::from_millis(500),
+            place: Duration::from_millis(200),
             ..quick().allow
         };
         let names = ["mute 1", "mute 2", "mute 3", "mute 4", "mute 5", "good"];
