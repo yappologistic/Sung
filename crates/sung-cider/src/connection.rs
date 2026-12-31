@@ -1,6 +1,5 @@
 //! Asking Cider, and knowing whether it is there.
 
-use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -194,20 +193,6 @@ impl Api {
     }
 }
 
-/// Text inside an address.
-pub(crate) fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            // Writing to a string cannot fail.
-            let _ = write!(out, "%{byte:02X}");
-        }
-    }
-    out
-}
-
 /// What everybody who asks shares.
 #[derive(Debug, Default)]
 struct State {
@@ -372,10 +357,5 @@ mod tests {
         ] {
             assert_eq!(address(typed), None, "{typed}");
         }
-    }
-
-    #[test]
-    fn nothing_that_is_typed_leaves_its_place_in_an_address() {
-        assert_eq!(escaped("a b&c=ü/../#"), "a%20b%26c%3D%C3%BC%2F..%2F%23");
     }
 }

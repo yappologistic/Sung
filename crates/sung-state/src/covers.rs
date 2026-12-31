@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
 use sung_language::tr;
-use sung_model::Crop;
+use sung_model::{Crop, hex};
 use sung_process::{Program, Stop};
 
 use crate::reading;
@@ -167,10 +167,8 @@ fn filter(crop: Crop) -> String {
 
 /// Writes a picture under a name made from what it is, so that the same one is there once.
 fn keep(picture: &[u8], folder: &Path) -> std::io::Result<PathBuf> {
-    let mut name = String::new();
-    for byte in Sha256::digest(picture).iter().take(16) {
-        let _ = write!(name, "{byte:02x}");
-    }
+    let mut name = hex(&Sha256::digest(picture));
+    name.truncate(32);
     fs::create_dir_all(folder)?;
     let path = folder.join(format!("{name}.jpg"));
     sung_store::replace_file(&path, picture)?;
