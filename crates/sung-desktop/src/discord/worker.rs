@@ -637,7 +637,9 @@ mod tests {
             Ok(client)
         };
         let mut first = 0;
-        let found = (0..4).any(|_| connect(&discord, &mut open, allow, &mut first).is_ok());
+        // However slow the computer is, each round is done with one of them at least.
+        let mut rounds = names.iter();
+        let found = rounds.any(|_| connect(&discord, &mut open, allow, &mut first).is_ok());
         assert!(found, "the next would begin with {first}");
     }
 
