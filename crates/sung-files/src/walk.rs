@@ -234,12 +234,25 @@ impl Beside {
 
 /// A single file, if it is music.
 pub(crate) fn single(path: &Path) -> io::Result<Option<File>> {
-    let path = canonical(path)?;
-    if !is_music(&path) || path.to_str().is_none() {
-        return Ok(None);
+    Singles::default().file(path)
+}
+
+/// Files that are asked for one by one. Many are often of one folder, which is read once for its
+/// pictures.
+#[derive(Default)]
+pub(crate) struct Singles(HashMap<PathBuf, Beside>);
+
+impl Singles {
+    /// One of them, if it is music.
+    pub(crate) fn file(&mut self, path: &Path) -> io::Result<Option<File>> {
+        let path = canonical(path)?;
+        if !is_music(&path) || path.to_str().is_none() {
+            return Ok(None);
+        }
+        let folder = path.parent().unwrap_or(&path).to_owned();
+        let beside = self.0.entry(folder).or_insert_with(|| Beside::of(&path));
+        file(path, beside)
     }
-    let beside = Beside::of(&path);
-    file(path, &beside)
 }
 
 /// `None` if it is a pipe or the like, which nobody should open.

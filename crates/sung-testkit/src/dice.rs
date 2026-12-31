@@ -1,5 +1,10 @@
 //! Numbers by chance for tests that try anything.
 
+#![expect(
+    clippy::indexing_slicing,
+    reason = "only tests call this, with places that are there"
+)]
+
 /// Numbers that look like chance and are the same every time for one start, so that a failure can
 /// be repeated (Guy Steele and others, "Fast splittable pseudorandom number generators").
 #[derive(Clone, Debug)]

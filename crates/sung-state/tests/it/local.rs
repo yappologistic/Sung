@@ -234,9 +234,10 @@ fn the_folders_of_the_old_library_are_looked_through() {
 fn stopping_keeps_what_was_read() {
     let mut rig = Rig::new();
     let music = rig.home.join("music");
-    song(&music.join("0.flac"), "Song");
+    // Of a kind that is asked about with a program, which takes a while.
+    song(&music.join("0.wav"), "Song");
     for copy in 1..200 {
-        fs::hard_link(music.join("0.flac"), music.join(format!("{copy}.flac"))).unwrap();
+        fs::hard_link(music.join("0.wav"), music.join(format!("{copy}.wav"))).unwrap();
     }
     rig.send(Command::AddFolder(music));
     // It says how many songs it has read before it hands them over.

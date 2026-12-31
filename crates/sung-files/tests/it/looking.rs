@@ -192,14 +192,15 @@ fn albums_with_guests_stay_together() {
 fn stopping_ends_it_soon_and_calls_nothing_gone() {
     let home = tempfile::tempdir().unwrap();
     let home = plain_name(home.path());
-    song(&home.join("0.flac"), &[]);
+    // Of a kind that is asked about with a program, which takes a while.
+    song(&home.join("0.wav"), &[]);
     for number in 1..200 {
-        fs::copy(home.join("0.flac"), home.join(format!("{number}.flac"))).unwrap();
+        fs::copy(home.join("0.wav"), home.join(format!("{number}.wav"))).unwrap();
     }
     let mut shelf = Shelf::default();
     shelf.look(&[&home]);
     assert_eq!(shelf.titles().len(), 200);
-    fs::remove_file(home.join("7.flac")).unwrap();
+    fs::remove_file(home.join("7.wav")).unwrap();
     let stop = Stop::new();
     stop.stop();
     let looked = look(std::slice::from_ref(&home), &shelf.known, &stop, &|_| {});

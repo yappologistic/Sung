@@ -13,7 +13,7 @@ use sung_model::{Art, TrackId};
 use sung_process::Stop;
 
 use crate::read::{Found, found};
-use crate::walk::{File, Walk, Whole, plain_name, single};
+use crate::walk::{File, Singles, Walk, Whole, plain_name, single};
 
 /// How many files are read at once. Each starts a program, and more than a few of those get in
 /// the way of the music.
@@ -119,6 +119,7 @@ pub fn look(folders: &[PathBuf], known: &Known, stop: &Stop, say: &dyn Fn(Step))
         .zip(&walk.roots)
         .map(|(root, whole)| (root, *whole, filled(root)))
         .collect();
+    let mut singles = Singles::default();
     for (path, file) in &known.files {
         if there.contains(path) {
             continue;
@@ -127,7 +128,7 @@ pub fn look(folders: &[PathBuf], known: &Known, stop: &Stop, say: &dyn Fn(Step))
             Some((_, Whole::Yes, true)) if !file.gone => looked.gone.push(file.id.clone()),
             Some(_) => {}
             // Added by itself, not with a folder.
-            None => match single(path) {
+            None => match singles.file(path) {
                 Ok(Some(found)) => {
                     // Where small and capital letters are the same, this is found by a name it
                     // does not have any more.
@@ -198,8 +199,9 @@ pub fn read_all(paths: &[PathBuf], stop: &Stop, say: &dyn Fn(Step)) -> Looked {
     let mut seen = HashSet::new();
     let mut files = Vec::new();
     let mut unread = 0;
+    let mut singles = Singles::default();
     for path in paths {
-        match single(path) {
+        match singles.file(path) {
             Ok(Some(file)) if seen.insert(file.path.clone()) => files.push((file, None)),
             Ok(Some(_)) => {}
             Ok(None) | Err(_) => unread += 1,
