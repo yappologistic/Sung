@@ -1,12 +1,13 @@
 //! What the stage remembers about one piece, and where the piece is drawn at this moment.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use rune::{Color, Live};
 
 use crate::colour;
 use crate::env::Air;
-use crate::material::{Glass, Look};
+use crate::material::{Glass, Look, SYMBOL_CONTRAST};
 use crate::motion::{self, Value};
 use crate::render::Shape;
 
@@ -14,24 +15,36 @@ use crate::render::Shape;
 const GROWTH: f32 = 0.12;
 /// Growth never passes this many points per side, so that a wide bar does not lurch.
 const GROWTH_CAP: f32 = 8.0;
+/// How much farther the side of a held piece goes that the finger moved toward, as a share of the
+/// growth, and how much less it grows across. In Apple's film a button of 1.17 times its size is
+/// 1.24 by 1.10 while a finger drags on it (<https://developer.apple.com/videos/play/wwdc2025/219/>,
+/// 3:51).
+const STRETCH: f32 = 0.4;
 /// A neighbour gives up at most this share of its size.
 const YIELD_CAP: f32 = 0.4;
 /// Pieces farther apart than this, in points, do not push each other.
 const NEIGHBOUR: f32 = 24.0;
 /// Size of a piece without a parent when it begins to form.
 const FORMING: f32 = 0.92;
-/// A piece lower than its parent by this share of the height keeps its own height on the way.
-/// Nearer to the parent's height it takes that, the more the nearer it is.
-const ALIKE: f32 = 0.3;
+/// A piece that is lower than its parent by the first share of the height or less takes that height
+/// on the way, so that the two are one bar. From the second share on it keeps its own, and between
+/// the two it takes the more of it the nearer it is.
+const ALIKE: [f32; 2] = [0.15, 0.4];
 /// Over this range of progress a piece on its way home is absorbed, and stops pulling at the
 /// corners of its parent. The end of the way is slow: waiting for it would look like a second
 /// movement.
 const ABSORBED: [f32; 2] = [0.05, 0.25];
 /// Longest reach of a travelling piece, as a share of half its present size.
 const REACH: f32 = 1.6;
-/// The same for a piece that unrolls. Rows lie close to each other and are of different lengths on
-/// the way: a longer reach would span a sail between their ends.
-const ROW_REACH: f32 = 0.8;
+/// The same for a piece that unrolls. With less, the ends of rows of different lengths would stand
+/// out of the drop that they still are as corners. With more, they would part all at once.
+const ROW_REACH: f32 = 1.8;
+/// How much of the lead of its near side a piece takes that slides whole. All of it would make it so
+/// narrow inside its parent, which it is as high as, that the lens shows a place twice.
+const LEAD: f32 = 0.7;
+/// Where a piece that unrolled goes past its end as far as its spring: about as far as that ever
+/// is.
+const PAST: f32 = 1.03;
 /// Opacity of what stands on a disabled piece. Material 3's disabled content.
 const DISABLED: f32 = 0.38;
 /// Extra density under the pointer, and extra light on the rim.
@@ -40,14 +53,40 @@ const HOVER_RIM: f32 = 0.35;
 /// Strength of the glow under a press.
 const GLOW: f32 = 0.16;
 
+/// A piece that comes out of another takes on its own colours over this share of the way, while the
+/// other one still hides it or nearly so: a rim of its own colour around the parent would be a seam.
+const OWN: f32 = 0.3;
+
+/// A dark piece that comes out of light glass, or the other way round, has its words only with more
+/// than this share of its own look. Below that its tone is on the way to the other one, over a grey
+/// that nothing can be read on but in solid glass.
+const WORDS: f32 = 0.7;
+
+/// Glass that turns with the page does so when the luminance behind it is this many times past the
+/// one at which black and white are read equally well. Between the two a picture that moves would
+/// have it flicker.
+const MARGIN: f32 = 1.5;
+/// Seconds between two turns. There and back is one flash, and WCAG 2.2 allows three in a second
+/// (<https://www.w3.org/TR/WCAG22/#three-flashes-or-below-threshold>).
+const HOLD: f32 = 0.5;
+/// How much is there of one that comes back and waits to be told what it comes back to, and how long
+/// it waits for that at most, in seconds. An answer takes two or three frames.
+const PEEK: f32 = 0.004;
+const WAIT: f32 = 0.1;
+
 /// Rune draws text on whole pixels in height, and quarters of one in width, unless its scale
-/// changes: then it draws the outlines where they are. So the scale changes while the content moves,
-/// by 1/50 of a point in the largest piece.
+/// changes: then it draws the outlines where they are. So the scale changes while the content
+/// moves, by 1/50 of a point in the largest piece.
 const STIR: f32 = 1.0001;
 
 /// Opacity of content that is not seen yet and answers already. Rune gives no press to anything at
 /// 0.001 or less, and this is a third of one level out of 255.
 const UNSEEN: f32 = 0.0013;
+
+/// The last turn in a staggered row: that of the last piece that can be glass
+/// ([`MAX_PIECES`](crate::MAX_PIECES)). A list of hundreds would keep the window drawing for
+/// minutes.
+const LAST_TURN: u8 = 15;
 
 /// Values that Rune reads for the content of a piece.
 #[derive(Clone, Debug)]
@@ -64,6 +103,51 @@ pub(crate) struct Lives {
     pub stir: Live<f32>,
     pub opacity: Live<f32>,
     pub ink: Live<Color>,
+}
+
+/// A colour of something on the glass that is not its ink, such as an accent.
+#[derive(Debug)]
+struct Tint {
+    wanted: Color,
+    /// The least contrast to the glass, whatever that is on its way through.
+    floor: f32,
+    /// The colour of the thing it lies on, where that is not the glass itself. That has the
+    /// contrast then, and this is seen on it.
+    on: Option<Color>,
+    live: Live<Color>,
+}
+
+impl Tint {
+    fn over(&self, look: &Look) -> Color {
+        let Some(under) = self.on else {
+            return look.readable(self.wanted, self.floor);
+        };
+        let under = colour::encode(look.readable(under, self.floor));
+        if colour::contrast(under, colour::encode(self.wanted)) >= SYMBOL_CONTRAST {
+            self.wanted
+        } else {
+            colour::decode(colour::pole(under))
+        }
+    }
+}
+
+/// So many colours of a piece follow it. Those that no view asked for the longest go first.
+const TINTS: usize = 16;
+
+/// Beyond any window, in points. Numbers up to here can be squared and scaled without a thought.
+const FAR: f32 = 1e5;
+
+/// A length as an app or a layout gives it, made into one that can be drawn: less than nothing and
+/// no number at all are 0, and nothing is larger than any window.
+pub(crate) fn length(points: f32) -> f32 {
+    if points > 0.0 { points.min(FAR) } else { 0.0 }
+}
+
+/// The same for a point. One that is nowhere is none.
+pub(crate) fn point(at: [f32; 2]) -> Option<[f32; 2]> {
+    at.iter()
+        .all(|v| v.is_finite())
+        .then(|| at.map(|v| v.clamp(-FAR, FAR)))
 }
 
 /// Where the layout put a piece, in window points.
@@ -144,9 +228,17 @@ pub(crate) enum Travel {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Spec {
     pub glass: Glass,
+    /// The glass it becomes where that suits the page better.
+    pub other: Option<Glass>,
     /// Corner radii as the view writes them. The layout would hand them on as well, but there Rune
     /// moves them on a spring of its own, and a spring that follows a spring is late.
     pub radii: [f32; 4],
+    /// Whether left and right of those change places where Rune lays the piece out from right to
+    /// left, as they do for everything else.
+    pub turns: bool,
+    /// The corners it takes under a press, written like `radii`. One that has them keeps its size
+    /// and its neighbours keep theirs: it stands too near to them to grow.
+    pub pressed: Option<[f32; 4]>,
     pub behind: Option<Rc<str>>,
     pub shown: bool,
     /// Place in a staggered row, and the length of the row.
@@ -171,12 +263,23 @@ pub(crate) struct Piece {
     pub spec: Spec,
     pub lives: Lives,
     pub place: Option<Place>,
+    /// Whether it was laid out from right to left, as far as its corners tell.
+    turned: bool,
     /// Where the pointer is, in points from the piece's corner.
     pub touch: Option<[f32; 2]>,
     pub pressed: bool,
     pub hovered: bool,
+    /// How bright it is behind the piece, as far as that was asked and is known.
+    pub behind: Option<f32>,
+    /// Whether it wears the glass for a bright page. `None` until something is known.
+    bright: Option<bool>,
+    /// Seconds before it may turn again.
+    hold: f32,
     presence: Value,
     delay: f32,
+    /// Seconds for which one that adapts still waits for the page before it comes. The page may be
+    /// another one than when it went.
+    blind: f32,
     /// 1 on its way home and while it is there: the parent opens to it.
     homing: Value,
     /// The corners the view asks for. A view that changes them changes the shape, on a spring.
@@ -184,6 +287,10 @@ pub(crate) struct Piece {
     /// What `round` was made from.
     asked: [f32; 4],
     grow: Value,
+    /// Where the finger was when it took hold, in points like `touch`.
+    grip: Option<[f32; 2]>,
+    /// Which way it has gone since, -1 to 1 on each axis: the glass leans after it.
+    lean: [Value; 2],
     /// A press ended before the growth could be seen: it still grows to this much.
     tapped: bool,
     corner: Value,
@@ -197,6 +304,9 @@ pub(crate) struct Piece {
     from: Look,
     to: Look,
     change: Value,
+    /// The look the glass was drawn with last, and what follows it.
+    drawn: Cell<Look>,
+    tints: Vec<Tint>,
     outlined: bool,
     /// Not written by the view yet: the first time it stands still.
     fresh: bool,
@@ -216,6 +326,9 @@ pub(crate) struct Pull {
 pub(crate) struct Parent {
     pub rest: Place,
     pub now: Place,
+    /// How much of its glass is there. One that is not glass, or away, still says where from.
+    pub presence: f32,
+    pub look: Look,
 }
 
 /// A piece at one moment, in points.
@@ -226,12 +339,21 @@ pub(crate) struct Body {
     /// at the left end, or at the top, where a row is read from: centred, it would stick out.
     pub lead: [f32; 2],
     pub reach: f32,
+    /// Points over which its colour goes over into that of the piece it hangs on.
+    pub run: f32,
     pub presence: f32,
     pub content: f32,
+    /// The look of the parent, and how much of its own look the piece has instead.
+    pub beside: Option<(Look, f32)>,
 }
 
 fn sub(a: [f32; 2], b: [f32; 2]) -> [f32; 2] {
     [a[0] - b[0], a[1] - b[1]]
+}
+
+/// Corners in a mirror that stands on its edge.
+fn mirrored([top_left, top_right, bottom_right, bottom_left]: [f32; 4]) -> [f32; 4] {
+    [top_right, top_left, bottom_left, bottom_right]
 }
 
 fn lerp(from: f32, to: f32, t: f32) -> f32 {
@@ -264,15 +386,22 @@ impl Piece {
             key,
             lives,
             place: None,
+            turned: false,
             touch: None,
             pressed: false,
             hovered: false,
+            behind: None,
+            bright: None,
+            hold: 0.0,
             presence: Value::resting(presence),
             delay: 0.0,
+            blind: WAIT,
             homing: Value::resting(1.0 - presence),
             round: [Value::resting(0.0); 4],
             asked: spec.radii,
             grow: Value::resting(0.0),
+            grip: None,
+            lean: [Value::resting(0.0); 2],
             tapped: false,
             corner: Value::resting(0.0),
             glow: Value::resting(0.0),
@@ -282,6 +411,8 @@ impl Piece {
             from: look,
             to: look,
             change: Value::resting(1.0),
+            drawn: Cell::new(look),
+            tints: Vec::new(),
             outlined: air.contrast,
             fresh: true,
             spec,
@@ -292,7 +423,10 @@ impl Piece {
     pub(crate) fn update(&mut self, spec: Spec, air: &Air) {
         if self.fresh {
             let comes = spec.arrives && spec.shown;
+            let tints = std::mem::take(&mut self.tints);
             *self = Self::at_rest(self.id, self.key.clone(), self.lives.clone(), spec, air);
+            self.tints = tints;
+            self.colour(self.drawn.get());
             self.fresh = false;
             if comes {
                 self.presence.at = 0.0;
@@ -307,11 +441,12 @@ impl Piece {
                 index
             } else {
                 // The last one out goes back first.
-                count.saturating_sub(index + 1)
+                count.saturating_sub(index.saturating_add(1))
             };
             // A piece in flight turns round at once.
             self.delay = if self.presence.rests() {
-                motion::STAGGER * count_to_f32(turn)
+                motion::STAGGER
+                    * f32::from(u8::try_from(turn).map_or(LAST_TURN, |v| v.min(LAST_TURN)))
             } else {
                 0.0
             };
@@ -323,13 +458,69 @@ impl Piece {
         }
         if spec.disabled {
             self.pressed = false;
-            self.hovered = false;
         }
         self.dim.to = if spec.disabled { DISABLED } else { 1.0 };
-        if spec.glass != self.spec.glass {
+        let before = *self.glass();
+        self.spec = spec;
+        if self.spec.other.is_none() {
+            (self.behind, self.bright) = (None, None);
+        }
+        if *self.glass() != before {
             self.recast();
         }
-        self.spec = spec;
+    }
+
+    /// The one of its glasses that it wears.
+    fn glass(&self) -> &Glass {
+        let own = &self.spec.glass;
+        let (Some(other), Some(bright)) = (&self.spec.other, self.bright) else {
+            return own;
+        };
+        let ink = |glass: &Glass| colour::luminance(colour::encode(glass.ink()));
+        // Light glass is the one with the darker ink.
+        if (ink(other) < ink(own)) == bright {
+            other
+        } else {
+            own
+        }
+    }
+
+    /// Whether the page asks for the glass for a bright one. Near the middle it keeps what it has.
+    fn asked_for(&self) -> Option<bool> {
+        let light = self.behind?;
+        Some(match self.bright {
+            None => light > colour::EVEN,
+            Some(true) => light > colour::EVEN / MARGIN,
+            Some(false) => light > colour::EVEN * MARGIN,
+        })
+    }
+
+    /// Takes over how bright it is behind it.
+    pub(crate) fn told(&mut self, light: f32) {
+        self.behind = Some(light);
+        // What nobody has seen need not turn before their eyes.
+        if std::mem::take(&mut self.blind) > 0.0 && self.presence.at <= PEEK {
+            self.bright = None;
+            self.bright = self.asked_for();
+            self.hold = 0.0;
+            self.recast();
+            self.change.snap();
+        }
+    }
+
+    /// Follows the page.
+    fn turn(&mut self, dt: f32) {
+        self.hold = (self.hold - dt).max(0.0);
+        let wish = self.asked_for();
+        if self.hold > 0.0 || wish == self.bright {
+            return;
+        }
+        let before = *self.glass();
+        self.bright = wish;
+        if *self.glass() != before {
+            self.recast();
+            self.hold = HOLD;
+        }
     }
 
     /// The look of now becomes the start of a way to another.
@@ -342,22 +533,44 @@ impl Piece {
         };
     }
 
+    /// Learns the direction it is laid out in from the corners `laid` that Rune has made of those it
+    /// was given. They may be on their way, and where both directions are as near it has the one it
+    /// had.
+    pub(crate) fn face(&mut self, laid: [f32; 4]) {
+        if !self.spec.turns {
+            self.turned = false;
+            return;
+        }
+        let far = |radii: [f32; 4]| -> f32 {
+            let apart = radii.iter().zip(laid).map(|(own, laid)| (own - laid).abs());
+            apart.sum()
+        };
+        let (kept, turned) = (far(self.spec.radii), far(mirrored(self.spec.radii)));
+        if (kept - turned).abs() > 0.01 {
+            self.turned = turned < kept;
+        }
+    }
+
     /// Takes over where the layout puts it. Corners the view asks for anew move there. The others
     /// belong to the size and follow it at once, or a pill would lose its ends when the window is
     /// resized.
     pub(crate) fn settle(&mut self, area: Option<Area>) {
         let known = self.place.is_some();
-        self.place = area.map(|Area { centre, half }| {
-            // A layout that has gone wrong may say less than nothing, or no number at all.
-            let half = half.map(|side| side.max(0.0));
+        self.place = area.and_then(|Area { centre, half }| {
+            let (centre, half) = (point(centre)?, half.map(length));
             let short = half[0].min(half[1]);
             // A pill is written as a radius beyond any size, and no spring should start out there.
-            let radii = self.spec.radii.map(|radius| radius.clamp(0.0, short));
-            Place {
+            let radii = if self.turned {
+                mirrored(self.spec.radii)
+            } else {
+                self.spec.radii
+            };
+            let radii = radii.map(|radius| length(radius).min(short));
+            Some(Place {
                 centre,
                 half,
                 radii,
-            }
+            })
         });
         let Some(place) = &self.place else { return };
         let asked = self.asked.iter().zip(&self.spec.radii);
@@ -386,11 +599,34 @@ impl Piece {
         self.presence.to > 0.5
     }
 
+    /// Whether any of its glass can be seen in the next frame.
+    pub(crate) fn is_there(&self) -> bool {
+        self.spec.shown || self.presence.at > 0.0
+    }
+
+    /// Whether the layout gave it any room. Without some there is nothing to be glass, as in a bar
+    /// that has no places yet, and a press or a neighbour would still make a line of it.
+    pub(crate) fn has_room(&self) -> bool {
+        self.place.is_some_and(|place| place.short() > 0.0)
+    }
+
+    /// How far it has grown under a press, 0 to 1.
+    #[cfg(test)]
+    pub(crate) fn grown(&self) -> f32 {
+        self.grow.at
+    }
+
+    /// Whether a pointer can do something with it.
+    pub(crate) fn answers(&self) -> bool {
+        self.wanted() && !self.spec.disabled
+    }
+
     pub(crate) fn rests(&self, air: &Air) -> bool {
         self.presence.rests()
             && self.homing.rests()
             && self.round.iter().all(Value::rests)
             && self.grow.rests()
+            && self.lean.iter().all(Value::rests)
             && self.corner.rests()
             && self.glow.rests()
             && self.hover.rests()
@@ -399,7 +635,8 @@ impl Piece {
             && self.give.iter().all(Value::rests)
             // A press that is held stands still at its full size.
             && (!self.tapped || self.grow.at >= motion::TAP)
-            && self.to == air.look(&self.spec.glass)
+            && self.asked_for() == self.bright
+            && self.to == air.look(self.glass())
     }
 
     /// The spring it comes or goes on.
@@ -411,12 +648,16 @@ impl Piece {
         if self.appears() {
             return motion::APPEAR;
         }
-        if self.spec.quick || self.spec.travel == Travel::Opens {
-            return if out && travels {
-                motion::QUICK
-            } else {
-                motion::CLOSE
-            };
+        let quick = self.spec.quick || self.spec.travel == Travel::Opens;
+        if quick && out && travels {
+            return motion::QUICK;
+        }
+        if quick && !travels {
+            return motion::CLOSE;
+        }
+        // Many that go home one after the other, and a whole menu, have less time each.
+        if quick && self.spec.travel != Travel::Slides {
+            return motion::EMERGE;
         }
         match (travels, out) {
             (false, _) => motion::FORM,
@@ -442,6 +683,20 @@ impl Piece {
         let wait = self.delay.min(dt);
         self.delay -= wait;
         self.presence.step(self.pace(air), dt - wait, 0.0003);
+        if !self.spec.shown {
+            if self.presence.at <= 0.0 {
+                // Home hides it, and there is nothing behind that.
+                self.presence.snap();
+                self.blind = WAIT;
+            }
+        } else if self.blind > 0.0 && self.spec.other.is_some() && self.presence.at > PEEK {
+            if self.presence.rests() {
+                self.blind = 0.0;
+            } else {
+                self.blind -= dt;
+                (self.presence.at, self.presence.speed) = (PEEK, 0.0);
+            }
+        }
         let homing = !self.spec.shown && self.delay <= 0.0;
         self.homing.to = if homing { 1.0 } else { 0.0 };
         self.homing.step(motion::CLOSE, dt, 0.0005);
@@ -468,6 +723,7 @@ impl Piece {
         let pressed = if held || self.tapped { 1.0 } else { 0.0 };
         self.grow.to = if grown { pressed } else { 0.0 };
         self.grow.step(motion::GROW, dt, 0.001);
+        self.follow(held && grown, dt);
         self.corner.to = pressed;
         // A press ends in the corners the piece has.
         let own = self.round.iter().fold(0.0, |most: f32, v| most.max(v.to));
@@ -479,8 +735,17 @@ impl Piece {
             self.round.iter_mut().for_each(Value::snap);
             self.corner.snap();
         }
-        self.glow.to = pressed;
-        self.glow.step(motion::EFFECT, dt, 0.002);
+        self.glow.to = pressed * air.glow;
+        let light = if pressed > 0.0 {
+            motion::EFFECT
+        } else {
+            motion::DIM
+        };
+        self.glow.step(light, dt, 0.002);
+        // The next press may be one of a key, and has its light in the middle.
+        if !self.hovered && !held && self.glow.rests() {
+            self.touch = None;
+        }
         self.hover.to = if self.hovered && !self.spec.disabled {
             1.0
         } else {
@@ -497,8 +762,25 @@ impl Piece {
             self.outlined = air.contrast;
             self.recast();
         }
-        self.to = air.look(&self.spec.glass);
+        self.turn(dt);
+        self.to = air.look(self.glass());
         self.change.step(motion::EFFECT, dt, 0.002);
+    }
+
+    /// Leans after the finger that holds it, and back when it lets go.
+    fn follow(&mut self, held: bool, dt: f32) {
+        self.grip = self.grip.or(self.touch).filter(|_| held);
+        let way = match (self.grip, self.touch) {
+            (Some(from), Some(to)) => sub(to, from),
+            _ => [0.0; 2],
+        };
+        // The first points count most, and no way is so long that it comes away from its place.
+        let near = self.place.map_or(1.0, |place| place.short().max(1.0));
+        let far = way[0].hypot(way[1]).hypot(near);
+        for (value, way) in self.lean.iter_mut().zip(way) {
+            value.to = way / far;
+            value.step(motion::GROW, dt, 0.001);
+        }
     }
 
     /// Writes what Rune draws on the glass. It is presented in the next frame, together with the
@@ -533,7 +815,8 @@ impl Piece {
                 });
                 self.lives.offset.set(offset);
             }
-            // The rows of a menu are where they will be, so a hand that knows the way need not wait.
+            // The rows of a menu are where they will be, so a hand that knows the way need not
+            // wait.
             let answers = self.spec.travel == Travel::Opens && self.wanted();
             let least = if answers { UNSEEN } else { 0.0 };
             self.lives
@@ -545,7 +828,56 @@ impl Piece {
         } else {
             self.lives.opacity.set(0.0);
         }
-        self.lives.ink.set(colour::decode(self.look().ink));
+        let look = body.map_or_else(|| self.look(), |body| self.worn(body));
+        self.lives.ink.set(colour::decode(look.ink));
+        if self.drawn.replace(look) != look {
+            self.colour(look);
+        }
+    }
+
+    /// `color` as it can be seen in every frame on the glass, or on a thing on the glass that has
+    /// the colour `on`, with this contrast at least. `None` if the glass has the look already that
+    /// it is `meant` for.
+    pub(crate) fn tint(
+        &mut self,
+        meant: &Look,
+        color: Color,
+        on: Option<Color>,
+        floor: f32,
+    ) -> Option<Live<Color>> {
+        let look = self.drawn.get();
+        if look == *meant {
+            self.tints.clear();
+            return None;
+        }
+        let same =
+            |t: &Tint| t.wanted == color && t.on == on && t.floor.to_bits() == floor.to_bits();
+        let tint = if let Some(at) = self.tints.iter().position(same) {
+            self.tints.remove(at)
+        } else {
+            let live = Live::new(color);
+            let tint = Tint {
+                wanted: color,
+                floor,
+                on,
+                live,
+            };
+            tint.live.set(tint.over(&look));
+            tint
+        };
+        if self.tints.len() >= TINTS {
+            self.tints.remove(0);
+        }
+        let live = tint.live.clone();
+        self.tints.push(tint);
+        Some(live)
+    }
+
+    /// Moves what follows the glass to where it can be seen on `look`.
+    fn colour(&self, look: Look) {
+        for tint in &self.tints {
+            tint.live.set(tint.over(&look));
+        }
     }
 
     /// Points a pressed piece gains on each side when it is fully grown.
@@ -575,10 +907,14 @@ impl Piece {
         [left, right, top, bottom]
     }
 
-    /// Whether it is close to its parent: 1 when it hides there or goes home, 0 when it is out.
+    /// Whether it is close to its parent: 1 when it hides there and 0 when it is out. On its way home
+    /// it is so earlier, but not before its words are gone.
     fn close(&self) -> f32 {
-        let size = motion::plan(self.presence.at, self.unrolls()).size;
-        1.0 - size * (1.0 - self.homing.at.clamp(0.0, 1.0))
+        let progress = self.presence.at;
+        // It becomes what it is while it comes away, not before.
+        let size = motion::range(progress, 0.2, 0.8);
+        let home = self.homing.at.clamp(0.0, 1.0) * (1.0 - motion::range(progress, 0.25, 0.6));
+        1.0 - size * (1.0 - home)
     }
 
     /// How much this piece pulls at the corners of the one it comes out of while it moves. A piece
@@ -612,15 +948,38 @@ impl Piece {
         } else {
             across.of(rest.half)
         };
-        ((1.0 - half / across.of(parent.half).max(1.0)) / ALIKE).clamp(0.0, 1.0)
+        let [alike, apart] = ALIKE;
+        let lower = 1.0 - half / across.of(parent.half).max(1.0);
+        ((lower - alike) / (apart - alike)).clamp(0.0, 1.0)
     }
 
-    /// The place with what a press adds: size, and tighter corners.
+    /// The place with what a press adds: size, tighter corners, and the lean toward the finger. The
+    /// side it leans away from stays where it is. One with corners of its own for that has nothing
+    /// but those.
     fn pressed_place(&self, rest: &Place, mut place: Place) -> Place {
-        let growth = Self::growth(rest).map(|v| v * self.grow.at);
+        if let Some(pressed) = self.spec.pressed {
+            let short = place.short();
+            let pressed = if self.turned {
+                mirrored(pressed)
+            } else {
+                pressed
+            };
+            for (radius, to) in place.radii.iter_mut().zip(pressed) {
+                let to = length(to).min(short);
+                *radius = lerp(radius.min(short), to, self.corner.at).clamp(0.0, short);
+            }
+            return place;
+        }
+        let [x, y] = self.lean.map(|value| value.at);
+        let longer = (x * x - y * y) * STRETCH;
+        let growth = Self::growth(rest);
         place.half = [
-            (place.half[0] + growth[0]).max(0.5),
-            (place.half[1] + growth[1]).max(0.5),
+            (place.half[0] + growth[0] * (self.grow.at + longer)).max(0.5),
+            (place.half[1] + growth[1] * (self.grow.at - longer)).max(0.5),
+        ];
+        place.centre = [
+            place.centre[0] + growth[0] * STRETCH * x,
+            place.centre[1] + growth[1] * STRETCH * y,
         ];
         let short = place.short();
         let pressed = motion::pressed_radius(rest.short() * 2.0);
@@ -637,6 +996,8 @@ impl Piece {
         Some(Parent {
             rest,
             now: self.pulled_place(&rest, rest, pull),
+            presence: self.presence.at.clamp(0.0, 1.0),
+            look: self.look(),
         })
     }
 
@@ -659,12 +1020,20 @@ impl Piece {
             return None;
         }
         let mut body = match parent.filter(|_| !air.reduced_motion) {
-            Some(parent) if self.spec.travel == Travel::Opens => {
-                opening(&rest, &parent.now, progress)
-            }
+            Some(parent) if self.spec.travel == Travel::Opens => opening(&rest, parent, progress),
             Some(parent) => self.travelling(&rest, parent, progress),
             None => forming(rest, progress, air.reduced_motion || self.appears()),
         };
+        // It begins with the colours of the drop that it is a part of. Its own run into them.
+        let own = motion::range(progress, 0.0, OWN);
+        body.beside = parent
+            .map(|parent| (parent.look, 1.0 - (1.0 - own) * parent.presence))
+            .filter(|(_, own)| *own < 1.0);
+        if let Some((look, own)) = body.beside.as_ref()
+            && look.side().to_bits() != self.look().side().to_bits()
+        {
+            body.content *= motion::range(*own, WORDS, 1.0);
+        }
         let place = &mut body.place;
         let [left, right, top, bottom] = self.give.map(|side| side.at);
         for (axis, from, to) in [(Axis::X, left, right), (Axis::Y, top, bottom)] {
@@ -678,7 +1047,9 @@ impl Piece {
     }
 
     fn travelling(&self, rest: &Place, parent: &Parent, progress: f32) -> Body {
-        let Parent { rest: parent, now } = parent;
+        let Parent {
+            rest: parent, now, ..
+        } = parent;
         let plan = motion::plan(progress, self.unrolls());
         let way = way(rest, parent);
         let short = rest.short();
@@ -724,7 +1095,7 @@ impl Piece {
         across.set(&mut half, lerp(across.of(whole), across.of(hidden), close));
         let mut radii = rest.radii;
         for (radius, theirs) in radii.iter_mut().zip(now.radii) {
-            *radius = lerp(radius.min(short), theirs, (1.0 - plan.size) * alike);
+            *radius = lerp(radius.min(short), theirs, close * alike);
         }
         let side = if way.of(seed) >= way.of(parent.centre) {
             1.0
@@ -733,9 +1104,9 @@ impl Piece {
         };
         let mut tucked = seed;
         let depth = way.of(now.half) - way.of(hidden);
-        way.set(&mut tucked, way.of(parent.centre) + side * depth);
+        way.set(&mut tucked, way.of(now.centre) + side * depth);
         let room = (across.of(now.half) - across.of(hidden)).max(0.0);
-        let home = across.of(parent.centre);
+        let home = across.of(now.centre);
         across.set(
             &mut tucked,
             axis_clamp(across.of(seed), home - room, home + room),
@@ -745,6 +1116,41 @@ impl Piece {
             lerp(tucked[0], seed[0], progress),
             lerp(tucked[1], seed[1], progress),
         ];
+        // The near side lets go first, as that of a menu does.
+        let left = 1.0 - progress.clamp(0.0, 1.0);
+        let ahead =
+            (motion::near(left) - progress.clamp(0.0, 1.0)) * (way.of(seed) - way.of(tucked)).abs();
+        let mut ahead = motion::soft_min(ahead, way.of(half));
+        if self.unrolls() {
+            // It swells out of its parent before it pulls away. Ahead from the start, it would come
+            // out as a thorn.
+            ahead *= motion::range(progress, 0.2, 0.6);
+        } else if !self.spec.quick {
+            ahead *= LEAD * motion::range(progress, 0.1, 0.5);
+        }
+        let there = way.of(centre) + side * ahead * 0.5;
+        way.set(&mut centre, there);
+        let thin = way.of(half) - ahead * 0.5;
+        way.set(&mut half, thin);
+        if self.unrolls() {
+            // Thinner all round: a ball, and not a slab.
+            let thin = across.of(half) - ahead * 0.5;
+            across.set(&mut half, thin);
+        } else {
+            // While the two are one bar it has a round end, for which it needs as much depth as it
+            // is high. That lies inside the parent.
+            let round = motion::capsule(progress) * alike;
+            let room = across.of(half).min(way.of(now.half)) - way.of(half);
+            let deep = room.max(0.0) * round;
+            let deeper = way.of(half) + deep;
+            way.set(&mut half, deeper);
+            let inner = way.of(centre) - side * deep;
+            way.set(&mut centre, inner);
+            // What stands on it stays where it is, as seen from the far side.
+            way.set(&mut lead, side * (deep - ahead * 0.5));
+            let ends = half[0].min(half[1]);
+            radii = radii.map(|radius| ends * lerp((radius / short.max(0.5)).min(1.0), 1.0, round));
+        }
         if self.unrolls() {
             let low = lerp(long.of(centre) - long.of(half), rest.low(long), plan.unroll);
             let high = lerp(
@@ -752,13 +1158,13 @@ impl Piece {
                 rest.high(long),
                 plan.unroll,
             );
-            // Past the end the whole piece moves on, at its full length.
+            // Past the end the whole piece moves on, at its full length. It has stood for a moment,
+            // and so it starts softly.
             let past = if way == long {
-                long.of(centre) - long.of(seed)
+                (long.of(centre) - long.of(seed)) * motion::range(progress, 1.0, PAST)
             } else {
                 0.0
             };
-            let past = if progress > 1.0 { past } else { 0.0 };
             long.set(&mut centre, f32::midpoint(low, high) + past);
             long.set(&mut half, (high - low) * 0.5);
             long.set(&mut lead, long.of(rest.half) - long.of(half));
@@ -773,8 +1179,10 @@ impl Piece {
             lead,
             // A drop joins over a distance like its own size. With more it would be a wedge.
             reach: motion::soft_min(plan.reach, short * share),
+            run: motion::run(progress),
             presence: 1.0,
             content: plan.content,
+            beside: None,
         }
     }
 
@@ -782,9 +1190,20 @@ impl Piece {
         blend(&self.from, &self.to, self.change.at)
     }
 
+    /// The look it is drawn with: its own, or on its way out of another one that one's.
+    fn worn(&self, body: &Body) -> Look {
+        match &body.beside {
+            Some((parent, own)) if parent.side().to_bits() == self.look().side().to_bits() => {
+                blend(parent, &self.look(), *own)
+            }
+            Some((parent, own)) => drained(parent, &self.look(), *own),
+            None => self.look(),
+        }
+    }
+
     /// The piece as the shader takes it, in device pixels.
     pub(crate) fn shape(&self, body: &Body, scale: f32) -> Shape {
-        let look = self.look();
+        let look = self.worn(body);
         let place = &body.place;
         let origin = self.place.map_or([0.0; 2], |rest| {
             [rest.centre[0] - rest.half[0], rest.centre[1] - rest.half[1]]
@@ -821,23 +1240,22 @@ impl Piece {
                 look.side(),
                 1.0 + HOVER_RIM * self.hover.at,
                 look.soft.max(look.words() * scatter(2.0 * place.short())),
-                look.pool,
+                0.0,
             ],
+            // Under words the page is a little softer than they are, or a line of its own would
+            // lie in one plane with them. Under a symbol it is as clear as it can be.
+            page: [1.0 - look.words(), body.run * scale, 0.0, 0.0],
         }
     }
 }
 
-/// How far the middle of glass this thick, in points, shows the picture blurred. Small liquid glass
-/// is clear. A piece as large as a menu carries lines of text over lines of text, and contrast alone
-/// does not keep the two apart, so it scatters. The bend at its rim stays sharp. Glass that only
-/// carries a symbol stays clear at any size.
+/// How far the middle of glass this thick, in points, shows the picture blurred and nothing of the
+/// sharp one. A piece as large as a menu carries lines of text over lines of text, and contrast
+/// alone does not keep the two apart, so it scatters. Glass that only
+/// carries a symbol does not, at any size.
 fn scatter(thick: f32) -> f32 {
     let t = ((thick - 80.0) / 56.0).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
-}
-
-fn count_to_f32(count: usize) -> f32 {
-    u16::try_from(count).map_or(f32::from(u16::MAX), f32::from)
 }
 
 /// The axis a piece leaves its parent along: over the side it is farthest beyond.
@@ -861,11 +1279,12 @@ fn axis_clamp(v: f32, low: f32, high: f32) -> f32 {
 }
 
 /// A drop that leaves its parent. It starts as the outline of the parent, and the side that looks
-/// away from it goes with the progress. The near side is ahead of it and lets go first, so there are
-/// two shapes with a neck between them long before the piece stands. While it is on its way it is
-/// rounder than at its place, and narrower: it falls first and then spreads. It never covers more than the two of them do, and what is written on
-/// it stands where it will be: the edge uncovers it.
-fn opening(rest: &Place, parent: &Place, progress: f32) -> Body {
+/// away from it goes with the progress. The near side is ahead of it and lets go first, so there
+/// are two shapes with a neck between them long before the piece stands. While it is on its way it
+/// is rounder than at its place, and narrower: it falls first and then spreads. It never covers
+/// more than the two of them do, and what is written on it stands where it will be: the edge
+/// uncovers it.
+fn opening(rest: &Place, parent: &Parent, progress: f32) -> Body {
     let motion::Opening {
         near,
         wide,
@@ -873,7 +1292,8 @@ fn opening(rest: &Place, parent: &Place, progress: f32) -> Body {
         glass,
         content,
         reach,
-    } = motion::opening(progress);
+    } = motion::opening(progress, parent.presence);
+    let parent = &parent.now;
     let way = way(rest, parent);
     let (mut centre, mut half) = ([0.0; 2], [0.0; 2]);
     for axis in [Axis::X, Axis::Y] {
@@ -901,8 +1321,10 @@ fn opening(rest: &Place, parent: &Place, progress: f32) -> Body {
         },
         lead: sub(rest.centre, centre),
         reach,
+        run: motion::run(progress),
         presence: glass,
         content,
+        beside: None,
     }
 }
 
@@ -923,8 +1345,10 @@ fn forming(rest: Place, progress: f32, still: bool) -> Body {
         },
         lead: [0.0; 2],
         reach: 0.0,
+        run: 0.0,
         presence: progress,
         content: progress,
+        beside: None,
     }
 }
 
@@ -948,7 +1372,6 @@ pub(crate) fn blend(from: &Look, to: &Look, t: f32) -> Look {
         chroma: lerp(from.chroma, to.chroma, t),
         clear: lerp(from.clear, to.clear, t),
         soft: lerp(from.soft, to.soft, t),
-        pool: lerp(from.pool, to.pool, t),
         floor: lerp(from.floor, to.floor, t),
     };
     if from.side().to_bits() != to.side().to_bits() {
@@ -966,755 +1389,22 @@ pub(crate) fn blend(from: &Look, to: &Look, t: f32) -> Look {
     look
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::env::Env;
-    use crate::material::SYMBOL_CONTRAST;
-    use crate::render::screens;
-    use crate::shape;
-
-    const FRAME: f32 = 1.0 / 60.0;
-
-    /// Numbers that look random and are the same in every run.
-    struct Dice(u32);
-
-    impl Dice {
-        fn next(&mut self) -> f32 {
-            self.0 ^= self.0 << 13;
-            self.0 ^= self.0 >> 17;
-            self.0 ^= self.0 << 5;
-            f32::from(u16::try_from(self.0 >> 16).unwrap()) / 65535.0
-        }
-
-        fn colour(&mut self) -> Color {
-            colour::decode([self.next(), self.next(), self.next()])
-        }
-    }
-
-    fn glass() -> Glass {
-        Glass::regular(Color::WHITE, Color::BLACK)
-    }
-
-    fn spec(behind: Option<&str>, shown: bool) -> Spec {
-        Spec {
-            glass: glass(),
-            behind: behind.map(Into::into),
-            shown,
-            radii: [32.0; 4],
-            turn: (0, 1),
-            travel: Travel::Slides,
-            quick: false,
-            arrives: false,
-            disabled: false,
-        }
-    }
-
-    fn piece(x: f32, half: [f32; 2], spec: Spec) -> Piece {
-        let env = Air::from(&Env::default());
-        let mut piece = Piece::new(1, "piece".into(), spec.clone(), &env);
-        piece.update(spec, &env);
-        piece.settle(Some(Area {
-            centre: [x, 48.0],
-            half,
-        }));
-        piece
-    }
-
-    /// What `child` does to `parent`, as a group works it out.
-    fn pull(parent: &Piece, child: &Piece) -> Pull {
-        let place = parent.place.unwrap();
-        Pull {
-            strain: child.strain(&place),
-            kept: child.keeps(&place).unwrap_or(0.0),
-        }
-    }
-
-    fn outline(body: &Body) -> shape::Body {
-        shape::Body {
-            centre: body.place.centre,
-            half: body.place.half,
-            radii: body.place.radii,
-            reach: body.reach,
-        }
-    }
-
-    /// The numbers a jump would show in.
-    fn numbers(body: Option<Body>, tucked: [f32; 2]) -> [f32; 5] {
-        body.map_or([tucked[0], tucked[1], 0.0, 0.0, 0.0], |b| {
-            [
-                b.place.centre[0],
-                b.place.half[0],
-                b.reach,
-                b.content * 100.0,
-                b.place.radii[0],
-            ]
-        })
-    }
-
-    #[test]
-    fn ink_can_be_read_at_every_moment_of_a_colour_change() {
-        let mut dice = Dice(7);
-        let neutral = (glass(), Glass::regular(Color::BLACK, Color::WHITE));
-        let mut icon = false;
-        let random = std::iter::repeat_with(|| {
-            let mut one = || {
-                icon = !icon && dice.next() > 0.3;
-                let make = if icon { Glass::icon } else { Glass::regular };
-                make(dice.colour(), dice.colour())
-            };
-            (one(), one())
-        });
-        for (from, to) in std::iter::once(neutral).chain(random.take(200)) {
-            for step in 0..=160_u16 {
-                let look = blend(&from.look, &to.look, f32::from(step) / 160.0);
-                let contrast = look.worst(look.ink);
-                assert!(contrast >= look.floor - 1e-3, "{contrast} at {step}");
-                assert!(look.floor >= SYMBOL_CONTRAST);
-            }
-        }
-    }
-
-    #[test]
-    fn interrupting_and_reversing_never_jumps() {
-        let env = Air::from(&Env::default());
-        let parent = piece(0.0, [64.0, 48.0], spec(None, true));
-        for travel in [Travel::Slides, Travel::Unrolls, Travel::Opens] {
-            for turn_at in 1..60 {
-                let half = match travel {
-                    Travel::Slides => [32.0, 48.0],
-                    Travel::Unrolls => [98.0, 24.0],
-                    Travel::Opens => [100.0, 40.0],
-                };
-                let at = |shown| Spec {
-                    travel,
-                    ..spec(Some("parent"), shown)
-                };
-                let mut child = piece(170.0, half, at(false));
-                child.update(at(true), &env);
-                let mut speed = [0.0_f32; 5];
-                let mut last = None;
-                for frame in 0..200 {
-                    if frame == turn_at {
-                        child.update(at(false), &env);
-                    }
-                    if frame == turn_at + 9 {
-                        child.update(at(true), &env);
-                    }
-                    child.step(&env, FRAME, false, [0.0; 4]);
-                    let Some(body) = child.body(
-                        parent.as_parent(Pull::default()).as_ref(),
-                        Pull::default(),
-                        &env,
-                    ) else {
-                        last = None;
-                        speed = [0.0; 5];
-                        continue;
-                    };
-                    let now = numbers(Some(body), [0.0; 2]);
-                    if let Some(last) = last.replace(now) {
-                        let moved: [f32; 5] = std::array::from_fn(|i| now[i] - last[i]);
-                        for (i, (moved, before)) in moved.iter().zip(speed).enumerate() {
-                            // Points a frame may differ from the frame before, and how far it
-                            // may go at all. The fastest spring here changes 5 points a frame
-                            // into 5 the other way within 4 frames.
-                            let (most, change) = match (travel, i) {
-                                // A stiffness of 800 at 60 frames: up to a fifth of the way.
-                                (Travel::Opens, 3) => (80.0, 80.0),
-                                (Travel::Opens, _) => (45.0, 30.0),
-                                (_, 3) => (30.0, 30.0),
-                                _ => (20.0, 9.0),
-                            };
-                            assert!(moved.abs() < most, "{i} jumped {moved} at {frame}");
-                            assert!(
-                                (moved - before).abs() < change,
-                                "{i} kicked from {before} to {moved} at {frame}, turned {turn_at}"
-                            );
-                        }
-                        speed = moved;
-                    }
-                }
-                assert!(child.rests(&env));
-                let body = child
-                    .body(
-                        parent.as_parent(Pull::default()).as_ref(),
-                        Pull::default(),
-                        &env,
-                    )
-                    .unwrap();
-                assert_eq!(Some(body.place), child.place);
-                assert_eq!(body.content.to_bits(), 1.0_f32.to_bits());
-            }
-        }
-    }
-
-    #[test]
-    fn any_order_of_events_ends_at_rest_in_place() {
-        let env = Air::from(&Env::default());
-        let mut dice = Dice(99);
-        let mut parent = piece(0.0, [64.0, 48.0], spec(None, true));
-        let mut child = piece(104.0, [32.0, 48.0], spec(Some("parent"), false));
-        let mut shown = false;
-        for _ in 0..1000 {
-            shown = dice.next() > 0.5;
-            child.update(spec(Some("parent"), shown), &env);
-            let held = dice.next() > 0.5;
-            // On average ten frames, and often only one or two.
-            while dice.next() < 0.9 {
-                let place = child.place.unwrap();
-                let give = if held && shown {
-                    Piece::yields_to(&parent.place.unwrap(), &place)
-                } else {
-                    [0.0; 4]
-                };
-                parent.step(&env, FRAME, false, give);
-                child.step(&env, FRAME, held && shown, [0.0; 4]);
-                if let Some(body) = child.body(
-                    parent.as_parent(Pull::default()).as_ref(),
-                    Pull::default(),
-                    &env,
-                ) {
-                    let Place {
-                        centre,
-                        half,
-                        radii,
-                    } = body.place;
-                    assert!(
-                        centre
-                            .iter()
-                            .chain(&half)
-                            .chain(&radii)
-                            .all(|v| v.is_finite())
-                    );
-                    assert!(half[0] >= 0.5 && half[1] >= 0.5);
-                    assert!((0.0..=1.0).contains(&body.content));
-                }
-            }
-        }
-        for _ in 0..400 {
-            parent.step(&env, FRAME, false, [0.0; 4]);
-            child.step(&env, FRAME, false, [0.0; 4]);
-        }
-        assert!(parent.rests(&env) && child.rests(&env));
-        assert_eq!(
-            parent.body(None, Pull::default(), &env).unwrap().place,
-            parent.place.unwrap()
-        );
-        let body = child.body(
-            parent.as_parent(Pull::default()).as_ref(),
-            Pull::default(),
-            &env,
-        );
-        assert_eq!(body.map(|b| b.place), child.place.filter(|_| shown));
-    }
-
-    #[test]
-    fn a_row_of_equal_height_keeps_that_height_on_the_way() {
-        let env = Air::from(&Env::default());
-        let parent = piece(0.0, [64.0, 48.0], spec(None, true));
-        let mut child = piece(104.0, [32.0, 48.0], spec(Some("parent"), false));
-        for shown in [true, false] {
-            child.update(spec(Some("parent"), shown), &env);
-            for frame in 0..90 {
-                child.step(&env, FRAME, false, [0.0; 4]);
-                let pull = pull(&parent, &child);
-                let bodies: Vec<shape::Body> = [
-                    parent.body(None, pull, &env),
-                    child.body(parent.as_parent(pull).as_ref(), Pull::default(), &env),
-                ]
-                .iter()
-                .flatten()
-                .map(outline)
-                .collect();
-                for x in -8..18_i8 {
-                    let top = shape::union([f32::from(x) * 8.0, -0.1], &bodies).unwrap();
-                    assert!(top.distance > 0.0, "swells in frame {frame} at {x}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_row_that_closed_is_a_pill_that_hides_it() {
-        let env = Air::from(&Env::default());
-        let mut parent = piece(0.0, [64.0, 48.0], spec(None, true));
-        let mut child = piece(104.0, [32.0, 48.0], spec(Some("parent"), true));
-        let mut hidden = 0;
-        let mut last = parent.place.unwrap().radii[0];
-        for (frames, shown) in [
-            (200, false),
-            (30, true),
-            (12, false),
-            (200, true),
-            (200, false),
-        ] {
-            child.update(spec(Some("parent"), shown), &env);
-            for frame in 0..frames {
-                parent.step(&env, FRAME, false, [0.0; 4]);
-                child.step(&env, FRAME, false, [0.0; 4]);
-                let pull = pull(&parent, &child);
-                let play = parent.body(None, pull, &env).unwrap();
-                let radius = play.place.radii[0];
-                // The spring's own top speed is 5 points a frame here, and a jump would be 16.
-                assert!((radius - last).abs() < 6.0, "{last} to {radius} in {frame}");
-                last = radius;
-                // At the moment it is gone, nothing of it may stick out and vanish with it.
-                let side = child.body(parent.as_parent(pull).as_ref(), Pull::default(), &env);
-                if let Some(side) = side.filter(|_| child.presence.at < 0.004) {
-                    hidden += 1;
-                    for step in 0..=90_u8 {
-                        let angle = f32::from(step).to_radians();
-                        let (half, r) = (side.place.half, side.place.radii[1]);
-                        let point = [
-                            side.place.centre[0] + half[0] - r + r * angle.cos(),
-                            side.place.centre[1] - half[1] + r - r * angle.sin(),
-                        ];
-                        let over = shape::union(point, &[outline(&play)]).unwrap().distance;
-                        assert!(over < 0.8, "sticks out by {over} at {step} degrees");
-                    }
-                }
-            }
-            if frames == 200 {
-                assert_eq!(
-                    last.to_bits(),
-                    if shown { 32.0_f32 } else { 48.0 }.to_bits()
-                );
-            }
-        }
-        assert!(hidden > 0, "never seen near the end");
-    }
-
-    /// The bodies of every frame in which `sides` come out of `parent`, or go back.
-    fn frames(mut parent: Piece, mut sides: Vec<Piece>, held: bool) -> Vec<Vec<shape::Body>> {
-        let env = Air::from(&Env::default());
-        for side in &mut sides {
-            let mut spec = side.spec.clone();
-            spec.shown = !spec.shown;
-            side.update(spec, &env);
-        }
-        let each = |frame: u8| {
-            parent.step(&env, FRAME, held && frame < 6, [0.0; 4]);
-            for side in &mut sides {
-                side.step(&env, FRAME, false, [0.0; 4]);
-            }
-            let pull = pull(&parent, &sides[0]);
-            let place = parent.as_parent(pull);
-            let mut bodies: Vec<shape::Body> = sides
-                .iter()
-                .filter_map(|p| p.body(place.as_ref(), Pull::default(), &env))
-                .map(|b| outline(&b))
-                .collect();
-            bodies.extend(parent.body(None, pull, &env).iter().map(outline));
-            bodies
-        };
-        (0..56).map(each).collect()
-    }
-
-    #[test]
-    fn joining_pieces_do_not_tear_the_picture() {
-        let Some(gpu) = rune::render::Gpu::test_headless() else {
-            return;
-        };
-        let landing = screens::kernel(&gpu, "landing");
-        // More than what any of the films covers.
-        let around = [-240.0, -120.0, 480.0, 240.0];
-        for shown in [true, false] {
-            let play = || piece(0.0, [64.0, 48.0], spec(None, true));
-            let side = |x| piece(x, [32.0, 48.0], spec(Some("parent"), !shown));
-            let mut row = spec(Some("parent"), !shown);
-            row.travel = Travel::Unrolls;
-            let films = [
-                (
-                    "split",
-                    frames(play(), vec![side(-104.0), side(104.0)], false),
-                ),
-                (
-                    "held",
-                    frames(play(), vec![side(-104.0), side(104.0)], true),
-                ),
-                (
-                    "opening",
-                    frames(
-                        piece(0.0, [24.0; 2], spec(None, true)),
-                        vec![piece(
-                            156.0,
-                            [124.0, 100.0],
-                            Spec {
-                                travel: Travel::Opens,
-                                radii: [16.0; 4],
-                                ..spec(Some("parent"), !shown)
-                            },
-                        )],
-                        false,
-                    ),
-                ),
-                (
-                    "row",
-                    frames(
-                        piece(0.0, [24.0; 2], spec(None, true)),
-                        vec![piece(134.0, [98.0, 24.0], row)],
-                        false,
-                    ),
-                ),
-            ];
-            for (name, film) in films {
-                // At rest nothing joins, and single pieces have a test of their own.
-                let joins = |bodies: &Vec<shape::Body>| bodies.iter().any(|b| b.reach > 0.0);
-                for (frame, bodies) in film.iter().enumerate().filter(|(_, b)| joins(b)) {
-                    // Frosted glass shows nothing twice. What opens grows by a tenth of its size in
-                    // a frame, over a blurred picture: a narrow fold is gone before it is seen.
-                    let (fold, at) = screens::worst_fold(&landing, 1.0, 0.0, bodies);
-                    let most = if name == "opening" { 0.6 } else { 0.0 };
-                    assert!(
-                        fold <= most,
-                        "{name}, frame {frame}: folds by {fold} at {at:?}"
-                    );
-                    // Liquid glass squeezes the picture up to 17 times at its edge. Where the
-                    // outline had a corner, or its normal turned at once, two neighbours would show
-                    // places that are farther apart than that.
-                    let (apart, at) =
-                        screens::worst_stretch(&landing, (1.0, 1.0), bodies, 0.5, around);
-                    // In the last frames of a neck, a few points wide, it is up to twice as much.
-                    let most = if name == "opening" { 24.0 } else { 13.0 };
-                    assert!(
-                        apart < most,
-                        "{name}, frame {frame}: torn by {apart} at {at:?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn what_opens_never_leaves_the_room_of_the_two() {
-        let env = Air::from(&Env::default());
-        let button = piece(300.0, [24.0; 2], spec(None, true));
-        let menu = |shown| Spec {
-            travel: Travel::Opens,
-            radii: [16.0; 4],
-            ..spec(Some("button"), shown)
-        };
-        let mut panel = piece(200.0, [124.0, 150.0], menu(false));
-        panel.settle(Some(Area {
-            centre: [200.0, 48.0 + 24.0 + 8.0 + 150.0],
-            half: [124.0, 150.0],
-        }));
-        let mut times = [0.0_f32; 2];
-        for (shown, time) in [true, false].into_iter().zip(&mut times) {
-            panel.update(menu(shown), &env);
-            while !panel.rests(&env) {
-                *time += FRAME;
-                panel.step(&env, FRAME, false, [0.0; 4]);
-                let pull = pull(&button, &panel);
-                assert!(pull.strain <= 0.0 && pull.kept <= 0.0, "{pull:?}");
-                let parent = button.as_parent(pull);
-                let Some(body) = panel.body(parent.as_ref(), Pull::default(), &env) else {
-                    continue;
-                };
-                let edge = |axis: Axis| [body.place.low(axis), body.place.high(axis)];
-                let ([left, right], [top, bottom]) = (edge(Axis::X), edge(Axis::Y));
-                // 1.5 % past the end, of the way each edge has to go.
-                assert!(
-                    top >= 24.0 - 1e-3 && bottom <= 380.0 + 0.016 * 308.0,
-                    "{top} {bottom}"
-                );
-                assert!(left >= 76.0 - 0.016 * 200.0, "{left}");
-                assert!(right <= 324.0 + 1e-3, "{right}");
-            }
-        }
-        // Not longer than a menu may take, and closed sooner than opened.
-        assert!(times[0] < 0.6 && times[1] < 0.45, "{times:?}");
-    }
-
-    /// A drop: it comes away from the button before it stands, while a neck still joins the two, and
-    /// it can be recognised after 0.08 s and used after 0.15.
-    #[test]
-    fn what_opens_hangs_on_a_neck_and_lets_go() {
-        let env = Air::from(&Env::default());
-        let button = piece(300.0, [24.0; 2], spec(None, true));
-        let menu = |shown| Spec {
-            travel: Travel::Opens,
-            radii: [16.0; 4],
-            ..spec(Some("button"), shown)
-        };
-        let mut panel = piece(200.0, [124.0, 150.0], menu(false));
-        panel.settle(Some(Area {
-            centre: [200.0, 48.0 + 24.0 + 8.0 + 150.0],
-            half: [124.0, 150.0],
-        }));
-        panel.update(menu(true), &env);
-        let parent = button.as_parent(Pull::default());
-        let mut necks = 0;
-        for tick in 1..=200_u16 {
-            panel.step(&env, 0.001, false, [0.0; 4]);
-            let body = panel
-                .body(parent.as_ref(), Pull::default(), &env)
-                .expect("it is on its way");
-            let gap = body.place.low(Axis::Y) - 24.0;
-            if gap > 0.0 && body.reach > 2.0 * gap {
-                necks += 1;
-                assert!(body.place.half[1] < 140.0, "it stands already: {body:?}");
-                assert!(
-                    body.place.radii[0] > 20.0,
-                    "as square as at its place: {body:?}"
-                );
-            }
-            // Of the way of its far side.
-            let share = (body.place.high(Axis::Y) - 24.0) / 356.0;
-            assert!(tick < 80 || share > 0.45, "{share} after {tick} ms");
-            assert!(tick < 150 || share > 0.9, "{share} after {tick} ms");
-            assert!(
-                tick < 150 || body.content > 0.99,
-                "no words after {tick} ms"
-            );
-        }
-        assert!(necks > 15, "a neck for {necks} ms");
-    }
-
-    #[test]
-    fn a_menu_does_not_shape_the_button_it_hides_in() {
-        let button = piece(0.0, [24.0, 24.0], spec(None, true));
-        let mut hidden = spec(Some("button"), false);
-        hidden.travel = Travel::Unrolls;
-        let menu = piece(0.0, [98.0, 24.0], hidden);
-        assert_eq!(menu.keeps(&button.place.unwrap()), None);
-    }
-
-    /// The most a speed changes at once while a movement runs, is turned round after `turn` seconds,
-    /// and runs out: per number of [`numbers`], a second.
-    fn jolts(travel: Travel, rest: [f32; 2], x: f32, start: bool, turn: f32) -> [f32; 5] {
-        const TICK: f32 = 1.0 / 4000.0;
-        let env = Air::from(&Env::default());
-        let parent = piece(0.0, [64.0, 48.0], spec(None, true));
-        let mut spec = spec(Some("play"), start);
-        spec.travel = travel;
-        let mut side = piece(x, rest, spec.clone());
-        spec.shown = !start;
-        side.update(spec.clone(), &env);
-        let mut worst = [0.0_f32; 5];
-        let mut at: Vec<[f32; 5]> = Vec::new();
-        for tick in 0..8_000_u16 {
-            if (f32::from(tick) * TICK - turn).abs() < TICK * 0.5 {
-                spec.shown = start;
-                side.update(spec.clone(), &env);
-            }
-            side.step(&env, TICK, false, [0.0; 4]);
-            let parent = parent.as_parent(pull(&parent, &side)).unwrap();
-            let Some(body) = side.body(Some(&parent), Pull::default(), &env) else {
-                at.clear();
-                continue;
-            };
-            let mut now = numbers(Some(body), [0.0; 2]);
-            // Too far out to join anything: this number shows nowhere.
-            if side.presence.at > 0.9 {
-                now[2] = 0.0;
-            }
-            at.push(now);
-            // The change has to last for two ticks: a value that lands on its target from a hair's
-            // breadth away is none.
-            if let Some(five) = at.last_chunk::<5>() {
-                for (i, worst) in worst.iter_mut().enumerate() {
-                    if i == 2 && five.iter().any(|at| at[2] <= 0.0) {
-                        continue;
-                    }
-                    let speed = |from: usize| (five[from + 1][i] - five[from][i]) / TICK;
-                    let first = (speed(2) - speed(0)).abs();
-                    let second = (speed(3) - speed(1)).abs();
-                    *worst = worst.max(first.min(second));
-                }
-            }
-        }
-        worst
-    }
-
-    #[test]
-    fn no_speed_changes_at_once() {
-        for (travel, rest, x) in [
-            (Travel::Slides, [32.0, 48.0], 104.0),
-            (Travel::Slides, [24.0, 24.0], 96.0),
-            (Travel::Unrolls, [98.0, 24.0], 180.0),
-            (Travel::Opens, [124.0, 150.0], 60.0),
-        ] {
-            for start in [false, true] {
-                for turn in [9.0, 0.05, 0.12, 0.2, 0.3, 0.45] {
-                    let worst = jolts(travel, rest, x, start, turn);
-                    // Up to sixteen times the stiffness changes a speed as much faster. A phase
-                    // that began at full speed would show as more than a thousand.
-                    let most = match travel {
-                        Travel::Opens => [100.0, 100.0, 100.0, 300.0, 100.0],
-                        _ => [25.0, 25.0, 25.0, 120.0, 25.0],
-                    };
-                    assert!(
-                        worst.iter().zip(most).all(|(worst, most)| *worst < most),
-                        "{travel:?} {rest:?} {start} {turn}: {worst:.1?}"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn corners_the_view_changes_move_and_do_not_jump() {
-        let env = Air::from(&Env::default());
-        let mut piece = piece(0.0, [64.0, 48.0], spec(None, true));
-        let shape = |piece: &Piece| piece.body(None, Pull::default(), &env).unwrap().place;
-        let place = piece.place.unwrap();
-        let mut area = Area {
-            centre: place.centre,
-            half: place.half,
-        };
-        // As a pill is written, and back again.
-        for (radius, landed) in [(4096.0, 48.0_f32), (28.0, 28.0), (4096.0, 48.0)] {
-            let mut last = shape(&piece).radii[0];
-            piece.spec.radii = [radius; 4];
-            piece.settle(Some(area));
-            assert_eq!(shape(&piece).radii[0].to_bits(), last.to_bits());
-            assert!(!piece.rests(&env));
-            for frame in 0..90 {
-                piece.step(&env, FRAME, false, [0.0; 4]);
-                let now = shape(&piece).radii[0];
-                assert!((now - last).abs() < 7.0, "{last} to {now} in {frame}");
-                // It starts at once, and does not wait beyond the size of the piece first.
-                assert!(frame != 1 || (now - landed).abs() < 18.0, "{now} waits");
-                last = now;
-            }
-            assert!(piece.rests(&env));
-            assert_eq!(last.to_bits(), landed.to_bits());
-        }
-        assert_eq!(shape(&piece).radii, [48.0; 4]);
-        // With a new size a pill stays one, in every frame.
-        area.half = [80.0, 60.0];
-        piece.settle(Some(area));
-        assert_eq!(shape(&piece).radii, [60.0; 4]);
-        assert!(piece.rests(&env));
-        // A new size does not cut short the way to new corners.
-        piece.spec.radii = [20.0; 4];
-        piece.settle(Some(area));
-        for frame in 0..90_u8 {
-            area.half[0] += 1.0;
-            let before = shape(&piece).radii[0];
-            piece.settle(Some(area));
-            assert_eq!(
-                shape(&piece).radii[0].to_bits(),
-                before.to_bits(),
-                "{frame}"
-            );
-            piece.step(&env, FRAME, false, [0.0; 4]);
-        }
-        assert_eq!(shape(&piece).radii, [20.0; 4]);
-    }
-
-    #[test]
-    fn with_reduced_motion_corners_change_at_once() {
-        let env = Air::from(&Env {
-            reduced_motion: true,
-            ..Env::default()
-        });
-        let mut piece = piece(0.0, [64.0, 48.0], spec(None, true));
-        let place = piece.place.unwrap();
-        let area = Area {
-            centre: place.centre,
-            half: place.half,
-        };
-        let radius = |piece: &Piece| {
-            let body = piece.body(None, Pull::default(), &env).unwrap();
-            body.place.radii[0]
-        };
-        piece.spec.radii = [48.0; 4];
-        piece.settle(Some(area));
-        piece.step(&env, FRAME, false, [0.0; 4]);
-        assert_eq!(radius(&piece).to_bits(), 48.0_f32.to_bits());
-        piece.step(&env, FRAME, true, [0.0; 4]);
-        assert_eq!(radius(&piece).to_bits(), 20.0_f32.to_bits());
-        piece.step(&env, FRAME, false, [0.0; 4]);
-        assert_eq!(radius(&piece).to_bits(), 48.0_f32.to_bits());
-    }
-
-    #[test]
-    fn a_pressed_piece_takes_what_its_neighbours_give() {
-        let env = Air::from(&Env::default());
-        let mut middle = piece(0.0, [64.0, 48.0], spec(None, true));
-        let mut side = piece(104.0, [32.0, 48.0], spec(None, true));
-        let give = Piece::yields_to(&side.place.unwrap(), &middle.place.unwrap());
-        for _ in 0..300 {
-            middle.step(&env, FRAME, true, [0.0; 4]);
-            side.step(&env, FRAME, false, give);
-        }
-        let (middle, side) = (
-            middle.body(None, Pull::default(), &env).unwrap().place,
-            side.body(None, Pull::default(), &env).unwrap().place,
-        );
-        assert!(middle.half[0] > 70.0, "it does not grow: {middle:?}");
-        let gap = side.low(Axis::X) - middle.high(Axis::X);
-        assert!((gap - 8.0).abs() < 0.1, "the gap is {gap}");
-        assert!(
-            (side.high(Axis::X) - 136.0).abs() < 0.1,
-            "the row got longer"
-        );
-    }
-
-    #[test]
-    fn a_short_tap_can_be_seen() {
-        let env = Air::from(&Env::default());
-        let mut piece = piece(0.0, [64.0, 48.0], spec(None, true));
-        piece.step(&env, FRAME, true, [0.0; 4]);
-        let mut widest = 0.0_f32;
-        for _ in 0..60 {
-            piece.step(&env, FRAME, false, [0.0; 4]);
-            widest = widest.max(piece.body(None, Pull::default(), &env).unwrap().place.half[0]);
-        }
-        assert!(widest > 69.0, "it only reached {widest}");
-        assert!(piece.rests(&env));
-    }
-
-    #[test]
-    fn reduced_motion_moves_nothing() {
-        let env = Air::from(&Env {
-            reduced_motion: true,
-            ..Env::default()
-        });
-        let parent = piece(0.0, [64.0, 48.0], spec(None, true));
-        let mut child = piece(104.0, [32.0, 48.0], spec(Some("parent"), false));
-        child.update(spec(Some("parent"), true), &env);
-        let mut seen = 0;
-        for _ in 0..60 {
-            child.step(&env, FRAME, true, [8.0; 4]);
-            if let Some(body) = child.body(
-                parent.as_parent(Pull::default()).as_ref(),
-                Pull::default(),
-                &env,
-            ) {
-                assert_eq!(body.place.centre, [104.0, 48.0]);
-                assert_eq!(body.place.half, [32.0, 48.0]);
-                seen += 1;
-            }
-        }
-        assert!(seen > 50);
-        assert!(child.rests(&env), "a press that is held draws without end");
-        child.step(&env, FRAME, false, [0.0; 4]);
-        for _ in 0..60 {
-            child.step(&env, FRAME, false, [0.0; 4]);
-        }
-        assert!(child.rests(&env));
-    }
-
-    #[test]
-    fn a_layout_that_has_gone_wrong_is_an_empty_place() {
-        let air = Air::from(&Env::default());
-        for side in [-20.0, f32::NAN, f32::NEG_INFINITY] {
-            for half in [[side, 24.0], [24.0, side], [side; 2]] {
-                let mut piece = piece(0.0, [64.0, 48.0], spec(None, true));
-                piece.settle(Some(Area {
-                    centre: [0.0; 2],
-                    half,
-                }));
-                for held in [true, false] {
-                    piece.step(&air, FRAME, held, [0.0; 4]);
-                    let body = piece.body(None, Pull::default(), &air);
-                    let sides = body.map_or([0.0; 2], |body| body.place.half);
-                    assert!(sides.iter().all(|side| side.is_finite()), "{sides:?}");
-                }
-            }
-        }
+/// The way between a light look and a dark one for glass that carries no words. Without them it need
+/// not close where [`blend`] does, and the picture is seen through it all the time.
+fn drained(from: &Look, to: &Look, t: f32) -> Look {
+    Look {
+        tone: colour::mix(from.tone, to.tone, t),
+        ink: if t < 0.5 { from.ink } else { to.ink },
+        density: lerp(from.density, to.density, t),
+        // The backdrop is moved away from the ink, which changes sides in the middle: there it is
+        // left alone.
+        lift: lerp(from.lift, to.lift, t) * (2.0 * t - 1.0).powi(2),
+        chroma: lerp(from.chroma, to.chroma, t),
+        clear: lerp(from.clear, to.clear, t),
+        soft: lerp(from.soft, to.soft, t),
+        floor: lerp(from.floor, to.floor, t),
     }
 }
+
+#[cfg(test)]
+mod tests;

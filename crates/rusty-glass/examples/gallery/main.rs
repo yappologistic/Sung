@@ -1,28 +1,59 @@
-//! Everything the crate does, in one window, over a wall of pictures.
+//! Material 3 and glass in one window, over a wall of pictures. All colours come from one seed.
 //!
-//! `cargo run -p rusty-glass --example gallery`
+//! `cargo run --example gallery`
 //!
-//! Keys: `d` dark and light, `m` reduced motion, `t` reduced transparency, `c` more contrast,
-//! `l` leaves instead of covers, `-` and `=` less and more glass.
+//! Keys: `d` dark and light, `s` the next seed, `m` reduced motion, `t` reduced transparency,
+//! `c` more contrast, `l` leaves instead of covers, `-` and `=` less and more glass, `q` a question,
+//! `o` an order to choose and `r` something longer to read, each in a dialog.
+//!
+//! Pictures without a window: `cargo run --example gallery -- --snap light.png --scene light
+//! --scale 2`. `--list-scenes` names the scenes. `phone` is made for `--size 412x860`,
+//! and `sizes` shows every size of the buttons.
 
 mod covers;
 mod icons;
 mod leaves;
-mod menu;
+mod parts;
+mod sheets;
+mod wall;
 
-use icons::icon;
-use menu::Item;
-use rune::{
-    App, AppSpec, Color, Cx, El, Key, KeyEvent, Pixels, ScrollSpec, SurfaceFit, TextStyle, Tx,
-};
-use rusty_glass::{Edge, Env, Glass, GlassCompositor, Selection, Stage, scroll_edge};
+use rune::{App, AppSpec, Color, Cx, Direction, El, Key, KeyEvent, TextEdit, Tx};
+use rusty_glass::components::tooltip;
+use rusty_glass::material3::{Scheme, Seed, WindowClass};
+use rusty_glass::{Edge, Env, GlassCompositor, Stage, scroll_edge};
 
-/// What the wall is made of.
+use sheets::Sheet;
+use wall::{Pictures, Wall};
+
+/// Between the edge of the window and what floats at it.
+const EDGE: f32 = 24.0;
+/// The same in a narrow window: Material's margin there (`WindowClass::margin`), at which the
+/// covers begin as well.
+const NARROW_EDGE: f32 = 16.0;
+
+/// Seeds to choose from.
+const SEEDS: [(u32, &str); 5] = [
+    (0x0067_50a4, "Violet"),
+    (0x0000_6c84, "Lagoon"),
+    (0x0038_6a20, "Moss"),
+    (0x00b3_3b15, "Rust"),
+    (0x00a8_2f6b, "Berry"),
+];
+
 #[derive(Clone, Copy, PartialEq)]
-enum Wall {
-    Covers,
-    Leaves,
-    Plain(f32),
+enum Page {
+    App,
+    Sizes,
+    Sheet(Sheet),
+}
+
+/// What the dialog is about.
+#[derive(Clone, Copy, PartialEq)]
+enum Asks {
+    Nothing,
+    Question,
+    Sorting,
+    Terms,
 }
 
 #[expect(
@@ -31,343 +62,195 @@ enum Wall {
 )]
 struct State {
     glass: Stage,
-    covers: Vec<Pixels>,
-    leaves: Pixels,
+    pictures: Pictures,
     wall: Wall,
+    page: Page,
+    backward: bool,
+    panel: bool,
+    seed: usize,
     dark: bool,
     still: bool,
     solid: bool,
-    strength: f32,
     contrast: bool,
-    page: usize,
+    borders: bool,
+    strength: f32,
+    place: usize,
+    span: usize,
+    volume: f32,
     playing: bool,
-    open: bool,
     liked: bool,
+    rated: bool,
+    more: bool,
+    create: bool,
+    told: bool,
+    asks: Asks,
+    /// What is searched for.
+    words: TextEdit,
 }
 
 impl Default for State {
+    /// Words behind the arguments change the look of any scene: `dark`, `white`, `black`,
+    /// `leaves`, `solid`, `clear`, `contrast`, `borders`, `still` and `backward`.
     fn default() -> Self {
+        let mut state = Self::fresh();
+        for word in rune::tooling::extra_args() {
+            match word.as_str() {
+                "dark" => state.dark = true,
+                "white" => state.wall = Wall::Plain(1.0),
+                "black" => state.wall = Wall::Plain(0.0),
+                "leaves" => state.wall = Wall::Leaves,
+                "solid" => state.strength = 0.0,
+                "clear" => state.strength = 1.0,
+                "contrast" => state.contrast = true,
+                "borders" => state.borders = true,
+                "still" => state.still = true,
+                "backward" => state.backward = true,
+                _ => {}
+            }
+        }
+        state
+    }
+}
+
+impl State {
+    fn fresh() -> Self {
         Self {
             glass: Stage::new(),
-            covers: covers::all(),
-            leaves: leaves::picture(),
+            pictures: Pictures::new(),
             wall: Wall::Covers,
+            page: Page::App,
+            backward: false,
+            panel: false,
+            seed: 0,
             dark: false,
             still: false,
             solid: false,
-            strength: 0.5,
             contrast: false,
-            page: 0,
+            borders: false,
+            strength: 0.5,
+            place: 0,
+            span: 0,
+            volume: 0.6,
             playing: true,
-            open: false,
-            liked: false,
+            liked: true,
+            rated: false,
+            more: false,
+            create: false,
+            told: false,
+            asks: Asks::Nothing,
+            words: TextEdit::default(),
         }
     }
-}
-
-fn grey(encoded: f32) -> Color {
-    let v = ((encoded + 0.055) / 1.055).powf(2.4);
-    Color {
-        r: v,
-        g: v,
-        b: v,
-        a: 1.0,
-    }
-}
-
-/// A neutral theme: the glass gets its colour from what is behind it.
-struct Theme {
-    page: Color,
-    /// For text.
-    quiet: Glass,
-    /// For buttons with an icon.
-    icon: Glass,
-    loud: Glass,
-    strong: Color,
-    on_strong: Color,
-    ink: Color,
-}
-
-impl Theme {
-    fn of(dark: bool) -> Self {
-        let (page, tone, ink, strong, on_strong) = if dark {
-            (0.05, 0.15, 0.94, 0.93, 0.07)
-        } else {
-            (0.97, 0.97, 0.09, 0.09, 1.0)
-        };
-        let [page, tone, ink, strong, on_strong] = [page, tone, ink, strong, on_strong].map(grey);
-        Self {
-            page,
-            quiet: Glass::regular(tone, ink),
-            icon: Glass::icon(tone, ink),
-            loud: Glass::icon(strong, on_strong).prominent(),
-            strong,
-            on_strong,
-            ink,
-        }
-    }
-}
-
-const COLUMNS: usize = 5;
-const PAGES: [&str; 4] = ["Songs", "Albums", "Artists", "Mixes"];
-const ITEMS: [Item; 4] = [
-    Item {
-        icon: &icons::LIST,
-        name: "Add to queue",
-    },
-    Item {
-        icon: &icons::PLUS,
-        name: "Add to playlist",
-    },
-    Item {
-        icon: &icons::DISC,
-        name: "Go to album",
-    },
-    Item {
-        icon: &icons::STAR,
-        name: "Rate",
-    },
-];
-
-fn wall(state: &State) -> El {
-    let area = rune::el().absolute(0.0, 0.0).w_full().h_full();
-    match state.wall {
-        Wall::Plain(v) => return area.fill(grey(v)),
-        Wall::Leaves => return area.pixels_fit(&state.leaves, SurfaceFit::Fill),
-        Wall::Covers => {}
-    }
-    let rows = (0..8).map(|row| {
-        rune::row()
-            .w_full()
-            .gap(16.0)
-            .children((0..COLUMNS).filter_map(move |column| {
-                let picture = state
-                    .covers
-                    .get((row * 5 + column * 4 + row / 3) % covers::COUNT)?;
-                Some(
-                    rune::el()
-                        .grow(1.0)
-                        .h(208.0)
-                        .radius(18.0)
-                        .pixels_fit(picture, SurfaceFit::Fill),
-                )
-            }))
-    });
-    area.child(
-        rune::col()
-            .key("wall")
-            .w_full()
-            .h_full()
-            .scroll(ScrollSpec {
-                stick_bottom: false,
-            })
-            .child(
-                rune::col()
-                    .w_full()
-                    .px(16.0)
-                    .py(16.0)
-                    .gap(16.0)
-                    .children(rows),
-            ),
-    )
-}
-
-fn toolbar(state: &State, theme: &Theme) -> El {
-    let mut group = state.glass.group("toolbar");
-    let bar = group.piece("toolbar", theme.quiet);
-    let mut pages = Selection::new(&state.glass, "pages", Some(state.page), &bar.ink())
-        .thickness(40.0)
-        .marker(theme.strong, theme.on_strong);
-    for name in PAGES {
-        pages = pages.cell(84.0, name, move |ink| {
-            rune::text(name)
-                .font(TextStyle::new(14.0, 550.0))
-                .live_text_color(ink)
-        });
-    }
-    let pages = pages.on_choose(|state: &mut State, page, _| state.page = page);
-    let bar = bar.size(352.0, 52.0).pill().child(pages).el();
-    // On the first page there is nothing to add, so the button is away.
-    let add = group
-        .piece("add", theme.loud)
-        .size(52.0, 52.0)
-        .pill()
-        .behind("toolbar")
-        .shown(state.page != 0)
-        .label("New")
-        .on_press(|state: &mut State| state.page = 0)
-        .inked(icon(&icons::PLUS, 22.0))
-        .el();
-    group.el(rune::row().gap(8.0).child(bar).child(add))
-}
-
-fn transport(state: &State, theme: &Theme) -> El {
-    let mut group = state.glass.group("transport");
-    let side = |group: &mut rusty_glass::Group, key, label, sign| {
-        group
-            .piece(key, theme.icon)
-            .size(64.0, 88.0)
-            .pill()
-            .behind("play")
-            .shown(state.playing)
-            .label(label)
-            .on_press(|_: &mut State| {})
-            .inked(icon(sign, 26.0))
-            .el()
-    };
-    let back = side(&mut group, "back", "Previous", &icons::BACK);
-    let next = side(&mut group, "next", "Next", &icons::NEXT);
-    let sign = if state.playing {
-        &icons::PAUSE
-    } else {
-        &icons::PLAY
-    };
-    let play = group
-        .piece("play", theme.loud)
-        .size(120.0, 88.0)
-        .radius(28.0)
-        .label(if state.playing { "Pause" } else { "Play" })
-        .on_press(|state: &mut State| state.playing = !state.playing)
-        .inked(icon(sign, 34.0))
-        .el();
-    group.el(rune::row().gap(8.0).child(back).child(play).child(next))
-}
-
-fn buttons(state: &State, theme: &Theme) -> El {
-    let mut group = state.glass.group("buttons");
-    let like = if state.liked { theme.loud } else { theme.icon };
-    let mut row = rune::row().gap(8.0);
-    row = row.child(
-        group
-            .piece("like", like)
-            .size(56.0, 56.0)
-            .pill()
-            .label("Like")
-            .on_press(|state: &mut State| state.liked = !state.liked)
-            .inked(icon(&icons::HEART, 24.0))
-            .el(),
-    );
-    row = row.child(
-        group
-            .piece("queue", theme.icon)
-            .size(56.0, 56.0)
-            .pill()
-            .label("Queue")
-            .on_press(|_: &mut State| {})
-            .inked(icon(&icons::LIST, 24.0))
-            .el(),
-    );
-    row = row.child(
-        group
-            .piece("album", theme.icon)
-            .size(56.0, 56.0)
-            .pill()
-            .label("Album")
-            .disabled(true)
-            .on_press(|_: &mut State| {})
-            .inked(icon(&icons::DISC, 24.0))
-            .el(),
-    );
-    group.el(row)
-}
-
-fn clear(state: &State) -> El {
-    let mut group = state.glass.group("clear");
-    let button = group
-        .piece("expand", Glass::clear())
-        .size(64.0, 64.0)
-        .pill()
-        .label("Full screen")
-        .on_press(|_: &mut State| {})
-        .inked(icon(&icons::EXPAND, 26.0))
-        .el();
-    group.el(rune::row().child(button))
-}
-
-fn panel(state: &State, theme: &Theme) -> El {
-    let mut group = state.glass.group("panel");
-    let quieter = state.glass.env().ink_at(&theme.quiet, 0.62);
-    let ink = theme.quiet.ink();
-    let words = rune::col()
-        .w_full()
-        .px(24.0)
-        .gap(6.0)
-        .child(
-            rune::text("Slow Light")
-                .font(TextStyle::new(22.0, 650.0))
-                .color(ink),
-        )
-        .child(
-            rune::text("The Tidewater Quartet, 2019")
-                .font(TextStyle::new(14.0, 500.0))
-                .color(quieter),
-        )
-        .child(
-            rune::text(
-                "Recorded over nine nights in an empty swimming pool. The long decay between \
-                 the notes is the room, not a machine.",
-            )
-            .font(TextStyle::new(14.0, 400.0))
-            .wrap()
-            .w_full()
-            .color(ink),
-        );
-    let panel = group
-        .piece("panel", theme.quiet)
-        .size(420.0, 168.0)
-        .radius(32.0)
-        .child(words)
-        .el();
-    group.el(rune::row().child(panel))
 }
 
 fn view(state: &State, cx: &mut Cx<State>) -> El {
-    let theme = Theme::of(state.dark);
-    let mut env = Env::of(cx, theme.ink);
+    let width = cx.window_width();
+    let (seed, _) = SEEDS.get(state.seed).copied().unwrap_or_default();
+    let more = state.contrast || cx.system_increased_contrast();
+    let scheme = Seed::new(Color::srgb(seed))
+        .contrast(if more { 1.0 } else { 0.0 })
+        .scheme(state.dark);
+    let mut env = Env::of(cx, scheme.on_surface);
     env.reduced_motion |= state.still;
     env.reduced_transparency |= state.solid;
-    env.strength = state.strength;
     env.increased_contrast |= state.contrast;
+    env.show_borders |= state.borders;
+    env.strength = state.strength;
     state.glass.set_env(env);
-    let bottom = rune::row()
-        .pin(Some(0.0), None, Some(0.0), Some(28.0))
-        .justify_center()
-        .items_center();
-    rune::el()
+
+    cx.help_look(tooltip(&scheme));
+    // Larger text of the system makes the whole page larger, so that no label is cut for it.
+    cx.zoom(cx.system_text_scale());
+
+    let direction = if state.backward {
+        Direction::Rtl
+    } else {
+        Direction::Ltr
+    };
+    let window = rune::el()
         .w_full()
         .h_full()
-        .fill(theme.page)
-        .child(wall(state))
-        .child(scroll_edge(Edge::Top, theme.page, 104.0, 24.0))
+        .dir(direction)
+        .fill(scheme.surface)
+        .child(wall::wall(state.wall, &state.pictures, width));
+    let page = match state.page {
+        Page::App if WindowClass::of(width) == WindowClass::Compact => {
+            narrow(window, state, &scheme)
+        }
+        Page::App => wide(window, state, &scheme),
+        Page::Sheet(sheet) => window.child(sheets::sheet(sheet, state, &scheme)),
+        Page::Sizes => window.child(middle(parts::sizes(state, &scheme))),
+    };
+    page.child(parts::sorting(state, &scheme))
+        .child(parts::question(state, &scheme))
+        .child(parts::terms(state, &scheme))
+}
+
+/// A row over the whole width with its content in the middle, at the head or the foot of the
+/// window.
+fn across(top: Option<f32>, bottom: Option<f32>, content: El) -> El {
+    rune::row()
+        .pin(Some(0.0), top, Some(0.0), bottom)
+        .justify_center()
+        .child(content)
+}
+
+/// In the middle of the window.
+fn middle(content: El) -> El {
+    across(Some(0.0), Some(0.0), content).items_center()
+}
+
+/// At the end of the line, right in most languages.
+fn end(edge: f32, top: Option<f32>, bottom: Option<f32>, content: El) -> El {
+    rune::row()
+        .pin(None, top, Some(edge), bottom)
+        .child(content)
+}
+
+/// A phone: places at the foot, under the thumb. What it has in common with a desktop has the same
+/// key there, because a window goes from one to the other.
+fn narrow(window: El, state: &State, scheme: &Scheme) -> El {
+    // The button makes way for the message.
+    let above = if state.told { 168.0 } else { 112.0 };
+    window
+        .child(scroll_edge(Edge::Top, scheme.surface, 116.0, 0.0).key("top"))
+        .child(across(Some(320.0), None, parts::transport(state, scheme)).key("transport place"))
         .child(
             rune::row()
-                .absolute(28.0, 24.0)
-                .child(toolbar(state, &theme)),
+                .key("spans place")
+                .absolute(NARROW_EDGE, 28.0)
+                .child(parts::spans(state, scheme)),
         )
+        .child(across(None, Some(EDGE), parts::bar(state, scheme)).key("bar place"))
+        .child(
+            end(NARROW_EDGE, None, Some(above), parts::create(state, scheme)).key("create place"),
+        )
+        .child(end(NARROW_EDGE, Some(EDGE), None, parts::more(state, scheme)).key("more place"))
+}
+
+/// A desktop. Everything stands on the lines through the middle of the window, or at its edge and
+/// always as far from it.
+fn wide(window: El, state: &State, scheme: &Scheme) -> El {
+    window
+        .child(scroll_edge(Edge::Top, scheme.surface, 116.0, 0.0).key("top"))
+        .child(
+            rune::col()
+                .key("rail place")
+                .pin(Some(EDGE), Some(0.0), None, Some(0.0))
+                .justify_center()
+                .child(parts::rail(state, scheme)),
+        )
+        .child(across(Some(28.0), None, parts::spans(state, scheme)).key("spans place"))
+        .child(middle(parts::transport(state, scheme)).key("transport place"))
+        .child(across(None, Some(EDGE), parts::tools(state, scheme)).key("tools place"))
         .child(
             rune::row()
-                .absolute(40.0, 420.0)
-                .child(panel(state, &theme)),
+                .key("expand place")
+                .pin(Some(EDGE), None, None, Some(28.0))
+                .child(parts::expand(state, scheme)),
         )
-        .child(rune::row().absolute(560.0, 200.0).child(clear(state)))
-        .child(bottom.child(transport(state, &theme)))
-        .child(
-            rune::row()
-                .pin(Some(40.0), None, None, Some(44.0))
-                .child(buttons(state, &theme)),
-        )
-        .child(
-            rune::row()
-                .pin(None, Some(24.0), Some(28.0), None)
-                .child(menu::menu(
-                    &state.glass,
-                    theme.quiet,
-                    state.open,
-                    &ITEMS,
-                    |state: &mut State| state.open = !state.open,
-                    |state, _| state.open = false,
-                )),
-        )
+        .child(end(EDGE, None, Some(28.0), parts::create(state, scheme)).key("create place"))
+        .child(end(EDGE, Some(EDGE), None, parts::more(state, scheme)).key("more place"))
 }
 
 fn key(state: &mut State, event: &KeyEvent, _: &mut Tx) -> bool {
@@ -376,11 +259,15 @@ fn key(state: &mut State, event: &KeyEvent, _: &mut Tx) -> bool {
     };
     match text.as_str() {
         "d" => state.dark = !state.dark,
+        "s" => state.seed = (state.seed + 1) % SEEDS.len(),
         "m" => state.still = !state.still,
         "t" => state.solid = !state.solid,
+        "q" => state.asks = Asks::Question,
+        "o" => state.asks = Asks::Sorting,
+        "r" => state.asks = Asks::Terms,
+        "c" => state.contrast = !state.contrast,
         "-" => state.strength = (state.strength - 0.05).max(0.0),
         "=" | "+" => state.strength = (state.strength + 0.05).min(1.0),
-        "c" => state.contrast = !state.contrast,
         "l" => {
             state.wall = match state.wall {
                 Wall::Leaves => Wall::Covers,
@@ -392,67 +279,147 @@ fn key(state: &mut State, event: &KeyEvent, _: &mut Tx) -> bool {
     true
 }
 
+/// The switches are out, and a message has come.
+fn hero(state: &mut State) {
+    state.panel = true;
+    state.told = true;
+}
+
+/// Everything else that opens is open.
+fn open(state: &mut State) {
+    state.more = true;
+    state.create = true;
+    state.told = true;
+    state.place = 2;
+    state.span = 1;
+}
+
 fn main() {
     App::new(AppSpec::<State> {
         on_key: Some(key),
         scenes: &[
-            ("light", |_| {}),
-            ("dark", |s| s.dark = true),
-            ("light-open", |s| {
-                s.open = true;
-                s.page = 1;
-            }),
-            ("dark-open", |s| {
+            ("light", hero),
+            ("dark", |s| {
+                hero(s);
                 s.dark = true;
-                s.open = true;
-                s.page = 2;
-                s.liked = true;
+            }),
+            ("phone", |s| s.told = true),
+            ("phone-dark", |s| {
+                s.told = true;
+                s.dark = true;
+            }),
+            ("sizes", |s| {
+                s.page = Page::Sizes;
+                s.wall = Wall::Covers;
+            }),
+            ("sizes-dark", |s| {
+                s.page = Page::Sizes;
+                s.wall = Wall::Leaves;
+                s.dark = true;
+            }),
+            ("buttons", |s| s.page = Page::Sheet(Sheet::Buttons)),
+            ("controls", |s| s.page = Page::Sheet(Sheet::Controls)),
+            ("choices", |s| s.page = Page::Sheet(Sheet::Choices)),
+            ("places", |s| s.page = Page::Sheet(Sheet::Places)),
+            ("menus", |s| {
+                s.page = Page::Sheet(Sheet::Menus);
+                s.more = true;
+            }),
+            ("fields", |s| {
+                s.page = Page::Sheet(Sheet::Fields);
+                s.words.insert("Benachrichtigung");
+            }),
+            ("groups", |s| s.page = Page::Sheet(Sheet::Groups)),
+            ("groups-open", |s| {
+                s.page = Page::Sheet(Sheet::Groups);
+                s.more = true;
+            }),
+            ("progress", |s| s.page = Page::Sheet(Sheet::Progress)),
+            ("messages", |s| {
+                s.page = Page::Sheet(Sheet::Messages);
+                s.create = true;
+            }),
+            ("question", |s| s.asks = Asks::Question),
+            ("question-dark", |s| {
+                s.asks = Asks::Question;
+                s.dark = true;
+            }),
+            ("sorting", |s| s.asks = Asks::Sorting),
+            ("terms", |s| s.asks = Asks::Terms),
+            ("right-to-left", |s| {
+                hero(s);
+                s.backward = true;
+            }),
+            ("right-to-left-open", |s| {
+                open(s);
+                s.backward = true;
+                s.dark = true;
+            }),
+            ("light-open", open),
+            ("dark-open", |s| {
+                open(s);
+                s.dark = true;
             }),
             ("light-leaves", |s| {
+                open(s);
                 s.wall = Wall::Leaves;
-                s.open = true;
-                s.page = 1;
+                s.seed = 2;
             }),
             ("dark-leaves", |s| {
+                open(s);
                 s.wall = Wall::Leaves;
                 s.dark = true;
-                s.open = true;
-                s.page = 2;
+                s.seed = 3;
             }),
-            ("white", |s| {
-                s.wall = Wall::Plain(1.0);
-                s.open = true;
-                s.page = 1;
+            ("light-solid", |s| {
+                open(s);
+                s.strength = 0.0;
             }),
-            ("black", |s| {
-                s.wall = Wall::Plain(0.0);
+            ("dark-solid", |s| {
+                open(s);
+                s.strength = 0.0;
                 s.dark = true;
-                s.open = true;
-                s.page = 1;
-            }),
-            ("light-on-black", |s| {
-                s.wall = Wall::Plain(0.02);
-                s.open = true;
-            }),
-            ("dark-on-white", |s| {
-                s.wall = Wall::Plain(1.0);
-                s.dark = true;
-                s.open = true;
             }),
             ("light-full", |s| {
+                open(s);
                 s.strength = 1.0;
-                s.open = true;
+                s.seed = 1;
             }),
             ("dark-full", |s| {
+                open(s);
                 s.strength = 1.0;
                 s.dark = true;
-                s.wall = Wall::Leaves;
-                s.open = true;
+                s.seed = 4;
             }),
-            ("solid", |s| s.solid = true),
-            ("contrast", |s| s.contrast = true),
+            ("white", |s| {
+                open(s);
+                s.wall = Wall::Plain(1.0);
+            }),
+            ("black", |s| {
+                open(s);
+                s.wall = Wall::Plain(0.0);
+                s.dark = true;
+            }),
+            ("light-contrast", |s| {
+                open(s);
+                s.contrast = true;
+            }),
+            ("dark-contrast", |s| {
+                open(s);
+                s.contrast = true;
+                s.dark = true;
+            }),
+            ("dark-borders", |s| {
+                open(s);
+                s.borders = true;
+                s.dark = true;
+            }),
+            ("transparency", |s| {
+                open(s);
+                s.solid = true;
+            }),
         ],
-        ..AppSpec::new("rusty-glass", (1120.0, 760.0), State::default, view)
+        ..AppSpec::new("rusty-glass", (1200.0, 800.0), State::default, view)
     })
     .compositor(GlassCompositor::new(|state: &State| &state.glass))
     .run();

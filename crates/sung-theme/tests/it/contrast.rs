@@ -1,8 +1,9 @@
 //! Every pair of ink and surface the interface uses, in every theme it can be in.
 
 use rune::Color;
+use rune::color::srgb_encode;
 use sung_theme::contrast::{LARGE, TEXT, ratio};
-use sung_theme::hct::Rgb;
+use sung_theme::hct::{Hct, Rgb, measure};
 use sung_theme::{Scheme, Theme, Tint, Variant, state, wash};
 
 /// Neutral at both contrasts, and with the accent of covers and of choices that are difficult.
@@ -178,4 +179,81 @@ fn a_colour_from_outside_can_be_written_on() {
         }
     }
     assert!(low.is_empty(), "{low:#?}");
+}
+
+/// Colours by chance, the same in every run.
+fn sources() -> impl Iterator<Item = u32> {
+    std::iter::successors(Some(0x2545_f491_u32), |last| {
+        let mut next = *last;
+        next ^= next << 13;
+        next ^= next >> 17;
+        next ^= next << 5;
+        Some(next)
+    })
+    .map(|next| next >> 8)
+}
+
+/// Glass in the colour of a cover: the ink on it, and play's colour, which marks what is chosen there.
+#[test]
+fn glass_in_the_colour_of_any_cover_can_be_written_on() {
+    let mut low = Vec::new();
+    for source in sources().take(2_000).chain([0, 0x80_8080, 0xff_ffff]) {
+        let source = Rgb::from_u32(source);
+        for dark in [false, true] {
+            let t = Theme::neutral(dark, false)
+                .with_cover(source)
+                .with_tint(source);
+            let (tone, ink) = t.glass();
+            for (what, found, least) in [
+                ("ink", ratio(ink, tone), TEXT),
+                ("mark", ratio(t.accent, tone), LARGE),
+                ("ink on the mark", ratio(t.on_accent, t.accent), TEXT),
+                (
+                    "a toggle",
+                    ratio(t.chosen(t.on_surface).1, t.chosen(t.on_surface).0),
+                    TEXT,
+                ),
+                ("a level", ratio(t.primary, t.surface), LARGE),
+            ] {
+                if found < least {
+                    low.push(format!("{source:?} dark={dark} {what} {found:.2}"));
+                }
+            }
+        }
+    }
+    assert!(
+        low.is_empty(),
+        "{} {:#?}",
+        low.len(),
+        &low[..low.len().min(20)]
+    );
+}
+
+/// A cover gives the glass its hue, and nothing else on the page. One without colour gives a grey,
+/// and high contrast stays black and white.
+#[test]
+fn glass_has_the_hue_of_its_cover() {
+    for source in sources().take(500).map(Rgb::from_u32) {
+        for dark in [false, true] {
+            let plain = Theme::neutral(dark, false);
+            let t = plain.with_tint(source);
+            assert_eq!((t.surface, t.on_surface), (plain.surface, plain.on_surface));
+            let from = measure(source);
+            let made = measured(t.glass().0);
+            if from.chroma < 6.0 {
+                assert!(made.chroma < 8.0, "{source:?} gave {made:?}");
+                continue;
+            }
+            let apart = (made.hue - from.hue).abs();
+            assert!(apart.min(360.0 - apart) < 12.0, "{source:?} gave {made:?}");
+            assert!(made.chroma > 10.0, "{source:?} gave {made:?}");
+            let high = Theme::neutral(dark, true);
+            assert_eq!(high.with_tint(source), high);
+        }
+    }
+}
+
+fn measured(colour: Color) -> Hct {
+    let [r, g, b] = [colour.r, colour.g, colour.b].map(|v| f64::from(srgb_encode(v)));
+    measure(Rgb { r, g, b })
 }

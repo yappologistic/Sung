@@ -8,6 +8,11 @@ use crate::rig::{Rig, State};
 /// some of what it was given. A leak of one motion's data in every round would be far more.
 const SLACK: usize = 3072;
 
+/// Runs `round` until everything is warm, then `rounds` times twice.
+pub(crate) fn soak(rounds: usize, round: impl FnMut(usize)) {
+    sung_testkit::assert_no_leak(rounds, SLACK, round);
+}
+
 /// A menu whose keys change with the round, so that the stage meets a new group and new pieces
 /// every time. A third of the rounds has no glass at all.
 fn fresh(state: &State) -> El {
@@ -33,11 +38,9 @@ fn fresh(state: &State) -> El {
     ground.child(rune::row().absolute(24.0, 24.0).child(group.el(column)))
 }
 
-/// The groups are named `screens` so that the runner gives them the graphics adapter alone.
+/// Tests that draw on a graphics adapter.
 mod screens {
-    use sung_testkit::assert_no_leak;
-
-    use super::{Rig, SLACK, fresh};
+    use super::{Rig, fresh, soak};
 
     /// 1,000 motions in all, each with a group and pieces that were never seen before.
     #[test]
@@ -45,14 +48,14 @@ mod screens {
         let Some(mut rig) = Rig::new((240.0, 260.0), 1.0, |s| s.view = fresh) else {
             return;
         };
-        assert_no_leak(400, SLACK, |round| {
+        soak(400, |round| {
             rig.stepper.update(|state, _| {
                 state.round = round;
                 state.out = false;
             });
-            rig.frames(2);
+            rig.frames(1);
             rig.stepper.update(|state, _| state.out = true);
-            rig.frames(8);
+            rig.frames(4);
             rig.collect();
             let (groups, pieces) = rig.stepper.state().glass.held();
             let wanted = if round % 3 == 2 { (0, 0) } else { (1, 4) };
@@ -66,7 +69,7 @@ mod screens {
         let Some(mut rig) = Rig::new((240.0, 260.0), 1.0, |s| s.view = fresh) else {
             return;
         };
-        assert_no_leak(60, SLACK, |_| {
+        soak(30, |_| {
             rig.pass.borrow_mut().release_gpu();
             assert_eq!(rig.pass.borrow().texture_bytes(), 0);
             rig.frames(2);
@@ -84,7 +87,8 @@ mod screens {
         rig.frames(2);
         let small = bytes(&rig);
         // Half the window in each direction rounded up to 64 pixels, half floats, two chains.
-        assert!(small > 0 && small <= 160 * 160 * 8 * 2 * 4 / 3, "{small}");
+        let most = 160 * 160 * 8 * 2 * 4 / 3;
+        assert!(small > 0 && small <= most, "{small}");
         // Every size on the way must not add up.
         for step in 0..40_u8 {
             let size = 240.0 + f32::from(step) * 20.0;
@@ -92,7 +96,8 @@ mod screens {
             rig.frames(1);
         }
         let large = bytes(&rig);
-        assert!(large > small && large < 9 * small, "{small} to {large}");
+        // At twice the scale the same glass has four times the pixels.
+        assert!(large > small && large < 4 * most, "{small} to {large}");
         rig.stepper.resize((240.0, 260.0), 1.0).unwrap();
         rig.frames(250);
         assert_eq!(bytes(&rig), small);

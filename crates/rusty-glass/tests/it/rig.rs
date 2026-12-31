@@ -1,12 +1,14 @@
 //! A window without a window: a small application of glass, driven by pointer and keys, and read
 //! back as pixels.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use rune::compose::{CacheTrim, Compositor, Frame};
+use rune::render::{EffectPhase, Gpu};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
-use rune::{App, AppSpec, Color, Cx, El};
+use rune::{App, AppSpec, Color, Cx, El, TextEdit};
 use rusty_glass::{Env, Glass, GlassPass, Stage};
 
 /// Numbers that look random and are the same in every run.
@@ -69,6 +71,8 @@ pub(crate) struct State {
     pub(crate) round: usize,
     pub(crate) quiet: Glass,
     pub(crate) env: Option<Env>,
+    /// What was typed.
+    pub(crate) words: TextEdit,
     /// Names of what was pressed.
     pub(crate) log: Vec<String>,
     pub(crate) views: Cell<usize>,
@@ -90,13 +94,14 @@ impl Default for State {
             round: 0,
             quiet: Glass::regular(grey(0.97), State::piece_ink()),
             env: None,
+            words: TextEdit::default(),
             log: Vec::new(),
             views: Cell::new(0),
         }
     }
 }
 
-fn view(state: &State, cx: &mut Cx<State>) -> El {
+pub(crate) fn view(state: &State, cx: &mut Cx<State>) -> El {
     state.views.set(state.views.get() + 1);
     let env = state
         .env
@@ -107,7 +112,11 @@ fn view(state: &State, cx: &mut Cx<State>) -> El {
 
 /// Passes everything on to the glass, and can be reached from a test.
 #[derive(Default)]
-struct Shared(Rc<RefCell<GlassPass>>);
+struct Shared {
+    pass: Rc<RefCell<GlassPass>>,
+    /// How often the window was copied so far, so that glass could show it.
+    copies: Rc<Cell<usize>>,
+}
 
 impl Compositor<State> for Shared {
     fn render(&mut self, frame: &mut Frame<'_, State>) {
@@ -115,32 +124,52 @@ impl Compositor<State> for Shared {
         let (device, queue) = (frame.device, frame.queue);
         frame.prepare_ui();
         let stage = frame.rt.state.glass.clone();
-        let mut pass = self.0.borrow_mut();
+        let mut pass = self.pass.borrow_mut();
         pass.begin(&stage, frame);
         frame
             .ui
             .draw_with_backdrop(frame.encoder, frame.target, clear, &mut |phase, site| {
+                let copied = matches!(phase, EffectPhase::Backdrop(_));
+                self.copies.set(self.copies.get() + usize::from(copied));
                 pass.hook(device, queue, phase, site);
             });
     }
 
     fn animating(&self) -> bool {
-        self.0.borrow().animating()
+        self.pass.borrow().animating()
     }
 
     fn release_gpu(&mut self) {
-        self.0.borrow_mut().release_gpu();
+        self.pass.borrow_mut().release_gpu();
     }
 
     fn trim_caches(&mut self, trim: CacheTrim) -> bool {
-        self.0.borrow_mut().trim_caches(trim)
+        self.pass.borrow_mut().trim_caches(trim)
     }
 }
 
 pub(crate) struct Rig {
     pub(crate) stepper: HeadlessStepper<State>,
     pub(crate) pass: Rc<RefCell<GlassPass>>,
+    pub(crate) copies: Rc<Cell<usize>>,
     pub(crate) scale: f32,
+}
+
+thread_local! {
+    /// The device of all windows of one test, and the glass of those that were closed. To make a
+    /// device and build its pipelines costs more than most of what is drawn. A pass that waits here
+    /// was told to drop all but its pipelines, so nothing of a window goes on into the next one.
+    static DEVICE: OnceCell<Option<Arc<Gpu>>> = const { OnceCell::new() };
+    static CLOSED: RefCell<Vec<GlassPass>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `None` where there is no GPU.
+pub(crate) fn device() -> Option<Arc<Gpu>> {
+    DEVICE.with(|device| {
+        device
+            .get_or_init(|| Gpu::test_headless().map(Arc::new))
+            .clone()
+    })
 }
 
 impl Rig {
@@ -150,9 +179,13 @@ impl Rig {
         scale: f32,
         setup: impl FnOnce(&mut State),
     ) -> Option<Self> {
-        rune::render::Gpu::test_headless()?;
-        let shared = Shared::default();
-        let pass = Rc::clone(&shared.0);
+        let gpu = device()?;
+        let kept = CLOSED.with(|closed| closed.borrow_mut().pop());
+        let shared = Shared {
+            pass: Rc::new(RefCell::new(kept.unwrap_or_default())),
+            ..Shared::default()
+        };
+        let (pass, copies) = (Rc::clone(&shared.pass), Rc::clone(&shared.copies));
         let spec = AppSpec {
             ..AppSpec::new("rig", size, State::default, view)
         };
@@ -160,14 +193,13 @@ impl Rig {
             .scale(scale)
             .dark(false)
             .gpu_timestamps(false);
-        let mut stepper = App::new(spec)
-            .compositor(shared)
-            .headless_stepper(config)
-            .unwrap();
+        let app = App::new(spec).compositor(shared);
+        let mut stepper = app.headless_stepper_with_gpu(gpu, config).unwrap();
         stepper.update(|state, _| setup(state));
         let mut rig = Self {
             stepper,
             pass,
+            copies,
             scale,
         };
         rig.frames(3);
@@ -193,6 +225,16 @@ impl Rig {
             }
         }
         panic!("it never comes to rest");
+    }
+
+    /// Goes to where everything rests without a picture of the way, for a test of what stands
+    /// there. That the way itself ends there is what `settle` and the histories hold.
+    pub(crate) fn arrive(&mut self) {
+        // The first runs the view and lays out, the second shows it, and more come only where the
+        // glass waits for an answer from the card.
+        self.frames(1);
+        self.stepper.state().glass.settle();
+        self.settle();
     }
 
     pub(crate) fn place(&self, key: &str) -> (f32, f32) {
@@ -228,6 +270,22 @@ impl Rig {
         let (width, height) = (frame.width as usize, frame.height as usize);
         Picture::new(width, height, frame.bytes, self.scale)
     }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            return;
+        }
+        let mut pass = self.pass.take();
+        pass.trim_caches(CacheTrim::Rest { all: true });
+        CLOSED.with(|closed| closed.borrow_mut().push(pass));
+    }
+}
+
+/// Whether two pixels are at most `most` levels apart in every channel.
+pub(crate) fn near(a: [u8; 3], b: [u8; 3], most: u8) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= most)
 }
 
 /// Pixels, addressed in points.
