@@ -10,12 +10,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
 use zbus::{
-    Connection, MessageStream, OwnedFd, OwnedObjectPath, OwnedVariant, Variant, block_on,
+    Address, Connection, MessageStream, OwnedFd, OwnedObjectPath, OwnedVariant, Variant, block_on,
     connection,
 };
 
 use super::mpris::{ANSWER, join};
 use super::remote::next;
+use super::sandbox;
 use crate::identity::Identity;
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
@@ -31,7 +32,7 @@ const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 fn system(address: Option<&str>) -> connection::Builder<'_> {
     match address {
         Some(address) => connection::Builder::address(address),
-        None => connection::Builder::system(),
+        None => sandbox::way(Address::system()).unwrap_or_else(connection::Builder::system),
     }
 }
 

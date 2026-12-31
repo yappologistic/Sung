@@ -5,6 +5,7 @@ mod mpris;
 mod notices;
 mod power;
 mod remote;
+mod sandbox;
 mod service;
 mod tray;
 

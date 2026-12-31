@@ -9,12 +9,13 @@ use std::time::Duration;
 use parking_lot::RwLock;
 use sung_model::{Art, Command};
 use zbus::object_server::InterfaceRef;
-use zbus::{Connection, block_on, connection};
+use zbus::{Address, Connection, block_on, connection};
 
 use super::metadata::micros;
 use super::notices::Notices;
 use super::power::{Awake, Battery};
 use super::remote::{self, Remote};
+use super::sandbox;
 use super::service::{Application, Player};
 use super::tray::Tray;
 use crate::board::Board;
@@ -40,7 +41,7 @@ pub(super) fn name_of(identity: Identity) -> String {
 pub(crate) fn join(address: Option<&str>) -> connection::Builder<'_> {
     match address {
         Some(address) => connection::Builder::address(address),
-        None => connection::Builder::session(),
+        None => sandbox::way(Address::session()).unwrap_or_else(connection::Builder::session),
     }
 }
 
