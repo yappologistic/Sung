@@ -298,11 +298,20 @@ impl Drop for Warming {
     /// Waits until nothing is being made any more. A program that ends while its driver still
     /// builds a pipeline can crash in the driver.
     fn drop(&mut self) {
+        // There what follows takes the thread that makes the device for done while that still lets
+        // go of what no window took, and with it of pipelines on their way. Taking it waits for the
+        // thread, and letting go of the renderer for its pipelines, which need the device.
+        #[cfg(target_os = "macos")]
+        if let Some((device, renderer)) = rune::render::prewarm::take() {
+            drop(renderer);
+            drop(device);
+        }
         // It says whether everything ended in time. Nothing more can be done if not.
         let _ = rune::shutdown_gpu();
-        // There it waits for the thread that makes the device, not for the one with the pipelines.
+        // Nor does it wait for the pipelines of the glass there.
         #[cfg(target_os = "macos")]
         let _ = self.made.recv_timeout(std::time::Duration::from_secs(10));
+        render::cool();
     }
 }
 

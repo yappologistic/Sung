@@ -227,7 +227,6 @@ pub(crate) fn warm(device: &wgpu::Device) {
 }
 
 /// Drops what no window took. It keeps its device alive.
-#[cfg(test)]
 pub(crate) fn cool() {
     ready().take();
 }
