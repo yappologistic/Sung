@@ -121,3 +121,96 @@ fn a_row_keeps_its_height() {
         }
     }
 }
+
+/// A normal has the length 1, however many shapes join there.
+#[test]
+fn a_normal_is_a_direction() {
+    let mut dice = Dice::new(6);
+    let mut joined = 0;
+    for _ in 0..4000 {
+        let bodies = [(); 4].map(|()| body(&mut dice, 60.0));
+        let p = point(&mut dice);
+        let field = union(p, &bodies).unwrap();
+        let [x, y] = field.normal;
+        assert!((x.hypot(y) - 1.0).abs() < 1e-4, "{field:?} at {p:?}");
+        let alone = bodies.iter().map(|b| b.field(p).distance);
+        joined += i32::from(alone.fold(f32::MAX, f32::min) > field.distance + 1.0);
+    }
+    assert!(joined > 400, "only {joined} points where they join");
+    // And in the very middle between two, where there is none.
+    let drop = |x: f32| Body {
+        centre: [x, 0.0],
+        half: [20.0; 2],
+        radii: [20.0; 4],
+        reach: 24.0,
+    };
+    let [x, y] = union([22.0, 0.0], &[drop(0.0), drop(44.0)]).unwrap().normal;
+    assert!((x.hypot(y) - 1.0).abs() < 1e-4, "{x} {y}");
+}
+
+/// How much the outline turns at once near `from`: of all directions a tenth of a point away, the
+/// one in which the distance bends most.
+fn bend(from: [f32; 2], bodies: &[Body]) -> f32 {
+    const STEP: f32 = 0.1;
+    let middle = distance(from, bodies);
+    (0..8_u8)
+        .map(|turn| {
+            let (sin, cos) = (f32::from(turn) * std::f32::consts::PI / 8.0).sin_cos();
+            let at = |by: f32| distance([from[0] + cos * by, from[1] + sin * by], bodies);
+            (at(STEP) + at(-STEP) - 2.0 * middle).abs() / STEP
+        })
+        .fold(0.0, f32::max)
+}
+
+/// Rows that come out of a button, as they stand at three moments of a menu. Wherever three of them
+/// are near, the outline is as smooth as where two are.
+#[test]
+fn three_that_meet_leave_no_crease() {
+    let row = |x: f32, y: f32, wide: f32, reach: f32| Body {
+        centre: [x, y],
+        half: [wide, 27.7],
+        radii: [27.7; 4],
+        reach,
+    };
+    let button = Body {
+        centre: [140.0, 316.0],
+        half: [30.6; 2],
+        radii: [17.0; 4],
+        reach: 0.0,
+    };
+    let moments = [
+        [
+            row(140.0, 280.6, 30.0, 21.5),
+            row(140.0, 251.2, 28.6, 22.3),
+            row(129.8, 266.7, 38.5, 22.0),
+            button,
+        ],
+        [
+            row(140.0, 255.0, 29.5, 22.2),
+            row(139.8, 236.0, 28.5, 22.3),
+            row(121.1, 262.0, 47.0, 21.4),
+            button,
+        ],
+        [
+            row(134.0, 236.0, 34.0, 22.0),
+            row(140.0, 210.0, 28.6, 22.3),
+            row(112.0, 257.0, 56.0, 20.0),
+            button,
+        ],
+    ];
+    let mut checked = 0;
+    for bodies in moments {
+        for y in 0..1200_u16 {
+            // The right side, where all of them are nearly in one line.
+            for x in 0..60_u16 {
+                let p = [155.0 + f32::from(x) * 0.3, 180.0 + f32::from(y) * 0.12];
+                if distance(p, &bodies).abs() < 0.3 {
+                    checked += 1;
+                    let bend = bend(p, &bodies);
+                    assert!(bend < 0.1, "a crease of {bend} at {p:?}");
+                }
+            }
+        }
+    }
+    assert!(checked > 1000, "{checked}");
+}

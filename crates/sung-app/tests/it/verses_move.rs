@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use rune::WheelEvent;
-use sung_model::Settings;
+use sung_model::{LightUp, Settings};
 
 use crate::lyrics::at;
 use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
@@ -355,7 +355,7 @@ fn a_word_lifts_without_a_view_and_costs_nothing_unless_chosen() {
             "lyrics-by-word"
         };
         let mut rig = with(scene, WIDE, |_| {});
-        choose(&mut rig, |now| now.finds.looks.by_word = false);
+        choose(&mut rig, |now| now.finds.looks.light_up = LightUp::Lines);
         choose(&mut rig, set);
         into(&mut rig, 6, 0.3);
         rig.wait(3.0);
@@ -569,6 +569,7 @@ fn the_words_of_the_next_song_rise_as_well() {
             .zip(ends)
             .map(|(n, end)| sung_model::Beat {
                 start: from + Duration::from_millis(500) * n,
+                stop: None,
                 end,
             })
             .collect();
@@ -584,7 +585,7 @@ fn the_words_of_the_next_song_rise_as_well() {
 fn the_handle_of_the_song_goes_along_with_words_that_move() {
     let ways: [(&str, bool, Set); 4] = [
         ("off", false, |_| {}),
-        ("lit", true, |now| now.finds.looks.by_word = true),
+        ("lit", true, |now| now.finds.looks.light_up = LightUp::Words),
         ("rising", true, |now| now.finds.looks.rise = true),
         ("all on battery", false, |now| {
             now.finds.looks.rise = true;
@@ -594,7 +595,7 @@ fn the_handle_of_the_song_goes_along_with_words_that_move() {
     ];
     for (name, along, set) in ways {
         let mut rig = with("lyrics-by-word", WIDE, |now| {
-            now.finds.looks.by_word = false;
+            now.finds.looks.light_up = LightUp::Lines;
         });
         rig.engine.change(|now| {
             let mut player = (*now.player).clone();

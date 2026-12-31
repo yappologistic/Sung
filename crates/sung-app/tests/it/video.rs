@@ -299,7 +299,7 @@ fn the_key_for_the_stages_comes_by() {
     assert_eq!(next(Scene::Film, State::Video), to(Scene::Cover));
     assert_eq!(next(Scene::Wide, State::Playing), to(Scene::Cover));
     // Without a video the cover stands there already.
-    assert_eq!(next(Scene::Film, State::Playing), to(Scene::Records));
+    assert_eq!(next(Scene::Film, State::Playing), to(Scene::Flow));
 }
 
 /// What is hidden behind it does not move, and a cover that moves is not read for nothing.

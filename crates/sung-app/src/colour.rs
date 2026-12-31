@@ -30,6 +30,12 @@ pub(crate) fn source(app: &App, cover: Option<Rgb>, dark: bool) -> Option<(Rgb, 
     }
 }
 
+/// The colour of the glass on the now playing page. That page is the cover's, so without a colour
+/// in effect it is that of the song.
+pub(crate) fn of_page(app: &App, cover: Option<Rgb>, dark: bool) -> Option<Rgb> {
+    source(app, cover, dark).map(|(seed, _)| seed).or(cover)
+}
+
 impl App {
     /// The colour of the desktop, if it has one. Windows and macOS always do.
     pub(crate) fn desktop_colour(&self) -> Option<u32> {

@@ -13,9 +13,9 @@ use sung_audio::Pace;
 use sung_catalog::Sound;
 use sung_language::tr;
 use sung_model::{
-    Collection, CollectionId, Command, Desk, Fact, Link, NoticeKind, Origin, PageBody, PageRequest,
-    Player as PlayerView, Problem, Question, QueueItem, Repeat, Scene, Setting, Settings, Shape,
-    Sleep, Snapshot, Source, Sources, StartPage, Status, Track, TrackId, Unwanted,
+    Collection, CollectionId, Command, Desk, Fact, LightUp, Link, NoticeKind, Origin, PageBody,
+    PageRequest, Player as PlayerView, Problem, Question, QueueItem, Repeat, Scene, Setting,
+    Settings, Shape, Sleep, Snapshot, Source, Sources, StartPage, Status, Track, TrackId, Unwanted,
 };
 use sung_store::{Event, Place, Report, Saved, SavedPlayer, Sight, Store};
 
@@ -771,6 +771,8 @@ impl Core {
         }
         self.local.set_watching(settings.watch_folders);
         self.words.set_latin(settings.finds.looks.latin);
+        let by_word = settings.finds.looks.light_up != LightUp::Lines;
+        self.words.set_by_word(by_word, settings.online_lyrics);
         self.films.wish(Wishes {
             films: settings.moving_covers,
             albums: settings.album_covers,

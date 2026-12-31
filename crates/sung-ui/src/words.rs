@@ -28,7 +28,7 @@ pub fn line(words: impl AsRef<str>, style: TextStyle, ink: Color) -> El {
 
 /// Whether words run from right to left. Their first letter decides (Unicode, UAX 9, P2 and P3).
 /// These are the blocks of the scripts that do, from Hebrew on, and of their joined forms.
-fn runs_left(words: &str) -> bool {
+pub fn runs_left(words: &str) -> bool {
     let first = words.chars().find(|letter| letter.is_alphabetic());
     first.is_some_and(|letter| {
         matches!(

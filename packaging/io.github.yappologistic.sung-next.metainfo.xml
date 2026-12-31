@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.yappologistic.sung-next</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>MIT AND Apache-2.0</project_license>
   <name>Sung</name>
   <summary>Play music from YouTube Music, your files and your server</summary>
   <developer id="io.github.yappologistic">
@@ -46,10 +46,23 @@
   <screenshots>
     <screenshot type="default">
       <caption>An artist, the queue and the player</caption>
-      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.2.0/packaging/pictures/artist.png</image>
+      <image>https://raw.githubusercontent.com/yappologistic/Sung/v1.3.0/packaging/pictures/artist.png</image>
     </screenshot>
   </screenshots>
   <releases>
+    <release version="1.3.0" date="2026-12-31">
+      <description>
+        <p>Lyrics light up letter by letter, and the colours of the cover flow behind the song.</p>
+        <ul>
+          <li>Light that runs through each word as it is sung</li>
+          <li>Flow, a stage on which the colours of the cover move</li>
+          <li>Any font that is installed</li>
+          <li>A queue that goes along with the music</li>
+          <li>Large libraries of files are read many times faster</li>
+        </ul>
+      </description>
+      <url>https://github.com/yappologistic/Sung/releases/tag/v1.3.0</url>
+    </release>
     <release version="1.2.0" date="2026-12-31">
       <description>
         <p>Sung speaks Spanish, and comes as a Flatpak too.</p>

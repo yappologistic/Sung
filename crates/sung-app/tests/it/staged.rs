@@ -51,7 +51,7 @@ fn heard(rig: &mut Rig) -> usize {
 fn a_key_goes_through_the_stages() {
     let mut rig = staged(Scene::Cover, WIDE);
     // This song has no video, so that one is passed over.
-    for wanted in [1, 2, 3, 4, 0] {
+    for wanted in [1, 2, 3, 4, 5, 0] {
         rig.typed("s");
         obey(&mut rig);
         rig.wait(1.0);
@@ -101,6 +101,7 @@ fn the_choice_is_made_with_the_keyboard_alone() {
     rig.key(Key::Enter);
     rig.wait(1.0);
     assert_eq!(rig.focus().as_deref(), Some("stage of Cover"));
+    rig.key(Key::Right);
     rig.key(Key::Right);
     rig.key(Key::Enter);
     let records = Command::Set(Setting::Stage(Staged::Scene(Scene::Records)));
@@ -244,7 +245,8 @@ fn a_stage_costs_nothing_while_it_rests() {
             choose(&rig, Staged::Backdrop(backdrop));
             rig.wait(1.0);
             // A video from edge to edge leaves nothing of the backdrop to be seen.
-            let drifts = backdrop == Backdrop::Drift && *scene != Scene::Film;
+            let flows = backdrop == Backdrop::Drift || *scene == Scene::Flow;
+            let drifts = flows && *scene != Scene::Film;
             let listens = *scene == Scene::Horizon || drifts;
             assert_eq!(heard(&mut rig) > 20, listens, "{scene:?} {backdrop:?}");
             pause(&rig);
@@ -259,6 +261,12 @@ fn a_stage_costs_nothing_while_it_rests() {
             assert!(rests, "{scene:?} {backdrop:?}");
         }
     }
+    // Nor does it for a window that nobody sees.
+    let mut rig = staged(Scene::Flow, WIDE);
+    rig.wait(1.0);
+    rig.runtime().set_live_visible(false);
+    rig.wait(1.5);
+    assert_eq!(rig.runtime().next_wake(), None, "hidden");
     let mut rig = staged(Scene::Horizon, WIDE);
     choose(&rig, Staged::Backdrop(Backdrop::Drift));
     rig.key(Key::Escape);
@@ -287,7 +295,7 @@ fn a_stage_stands_still_for_who_asked_for_that() {
 /// new one without a jump.
 #[test]
 fn the_cover_flies_from_one_stage_to_the_next() {
-    let with_cover = [Scene::Cover, Scene::Records, Scene::Horizon];
+    let with_cover = [Scene::Cover, Scene::Flow, Scene::Records, Scene::Horizon];
     for screen in [WIDE, NARROW] {
         for from in with_cover {
             for to in with_cover.into_iter().filter(|to| *to != from) {

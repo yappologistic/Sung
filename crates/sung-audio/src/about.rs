@@ -1,12 +1,25 @@
 //! What a file says about itself: its tags, and what its sound is.
 
+mod boxes;
+mod bytes;
+mod flac;
+mod id3;
+mod m4a;
+mod mp3;
+mod ogg;
+#[cfg(test)]
+mod tests;
+
 use std::ffi::OsString;
+use std::fs::{File, Metadata};
+use std::io::{Read, Seek};
 use std::path::Path;
 use std::time::Duration;
 
 use serde_json::Value;
 use sung_process::{Program, Stop};
 
+pub(crate) use self::boxes::Boxes;
 use crate::Error;
 
 /// The most `ffprobe` may say. Some files carry lyrics or a log in their tags.
@@ -49,9 +62,38 @@ pub struct About {
 }
 
 impl About {
-    /// Asks a file on this computer, which takes a few hundredths of a second. Blocks, so call
-    /// it from a worker thread; `stop` ends it from another. A file without sound is an error.
+    /// Asks a file on this computer. The usual kinds are read here, which takes some hundredths of a
+    /// millisecond. Whatever is not plain in them, and all others, `ffprobe` is asked about, which
+    /// takes some hundredths of a second. Blocks, so call it from a worker thread; `stop` ends it
+    /// from another. A file without sound is an error.
     pub fn read(path: &Path, stop: &Stop) -> Result<Self, Error> {
+        match Self::plain(path) {
+            Some(about) => Ok(about),
+            None => Self::ask(path, stop),
+        }
+    }
+
+    fn plain(path: &Path) -> Option<Self> {
+        // Opening a pipe would wait for whoever writes to it.
+        let size = path.metadata().ok().filter(Metadata::is_file)?.len();
+        Self::from_bytes(File::open(path).ok()?, size)
+    }
+
+    fn from_bytes(mut file: impl Read + Seek, size: u64) -> Option<Self> {
+        let mut begin = [0; 8];
+        file.read_exact(&mut begin).ok()?;
+        file.rewind().ok()?;
+        let reader = bytes::Reader::new;
+        match &begin {
+            [b'f', b'L', b'a', b'C', ..] => flac::read(&mut reader(file, size)),
+            [b'O', b'g', b'g', b'S', ..] => ogg::read(&mut reader(file, size)),
+            [b'I', b'D', b'3', ..] | [0xff, ..] => mp3::read(&mut reader(file, size)),
+            [.., b'f', b't', b'y', b'p'] => m4a::read(file, size),
+            _ => None,
+        }
+    }
+
+    fn ask(path: &Path, stop: &Stop) -> Result<Self, Error> {
         let mut name = OsString::from("file:");
         name.push(path);
         let done = Program::new("ffprobe")
@@ -85,16 +127,13 @@ impl About {
         let sound = streams.iter().find(|stream| is_sound(stream))?;
         let format = said.get("format").unwrap_or(&Value::Null);
         // Ogg files keep their tags with the stream, all others with the file.
-        let tags = [format, sound].map(|part| part.get("tags").and_then(Value::as_object));
-        let tag = |names: &[&str]| {
-            names.iter().find_map(|wanted| {
-                let mut all = tags.iter().flatten().flat_map(|tags| tags.iter());
-                all.find_map(|(name, value)| {
-                    let value = clean(value.as_str()?);
-                    (name.eq_ignore_ascii_case(wanted) && !value.is_empty()).then_some(value)
-                })
-            })
-        };
+        let mut told = Told::default();
+        for part in [format, sound] {
+            let tags = part.get("tags").and_then(Value::as_object);
+            for (name, value) in tags.into_iter().flatten() {
+                told.add(name, value.as_str().unwrap_or_default());
+            }
+        }
         let bits = ["bits_per_raw_sample", "bits_per_sample"];
         let length = [format, sound].into_iter().find_map(|part| {
             let seconds: f64 = part.get("duration")?.as_str()?.parse().ok()?;
@@ -103,15 +142,6 @@ impl About {
                 .filter(|length| !length.is_zero())
         });
         Some(Self {
-            title: tag(&["title"]),
-            artist: tag(&["artist"]),
-            album: tag(&["album"]),
-            album_artist: tag(&["album_artist", "albumartist", "album artist"]),
-            composer: tag(&["composer"]),
-            genre: tag(&["genre"]),
-            year: tag(&["date", "year", "originaldate", "tdor"]).and_then(|date| year(&date)),
-            number: tag(&["track", "tracknumber"]).and_then(|place| place_of(&place)),
-            disc: tag(&["disc", "discnumber"]).and_then(|place| place_of(&place)),
             length,
             codec: sound
                 .get("codec_name")
@@ -125,8 +155,112 @@ impl About {
                 .and_then(|bits| u8::try_from(bits).ok()),
             channels: number(sound, "channels").and_then(|count| u8::try_from(count).ok()),
             has_picture: streams.iter().any(|stream| kind(stream, "video")),
+            ..told.about()
         })
     }
+}
+
+/// The tags of a file as they were found, and by what they are called.
+#[derive(Default)]
+struct Told {
+    tags: Vec<(String, String)>,
+    has_picture: bool,
+}
+
+impl Told {
+    fn add(&mut self, name: &str, value: &str) {
+        self.tags.push((name.to_owned(), value.to_owned()));
+    }
+
+    fn find(&mut self, name: &str) -> Option<&mut String> {
+        let mut tags = self.tags.iter_mut();
+        tags.find_map(|(other, value)| other.eq_ignore_ascii_case(name).then_some(value))
+    }
+
+    fn holds(&mut self, name: &str) -> bool {
+        self.find(name).is_some()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.tags.is_empty()
+    }
+
+    /// Adds a tag of which the first counts.
+    fn first(&mut self, name: &str, value: &str) {
+        if !value.is_empty() && !self.holds(name) {
+            self.add(name, value);
+        }
+    }
+
+    /// Adds a tag in place of what was there.
+    fn set(&mut self, name: &str, value: &str) {
+        match self.find(name) {
+            Some(old) => value.clone_into(old),
+            None => self.add(name, value),
+        }
+    }
+
+    /// Adds a tag of which all count.
+    fn also(&mut self, name: &str, value: &str) {
+        match self.find(name) {
+            Some(all) => {
+                all.push(';');
+                all.push_str(value);
+            }
+            None => self.add(name, value),
+        }
+    }
+
+    /// The value of a tag, which is gone then.
+    fn take(&mut self, name: &str) -> Option<String> {
+        self.find(name).map(std::mem::take)
+    }
+
+    /// The tags, with nothing known of the sound.
+    fn about(self) -> About {
+        let tag = |names: &[&str]| {
+            names.iter().find_map(|wanted| {
+                self.tags.iter().find_map(|(name, value)| {
+                    let value = name.eq_ignore_ascii_case(wanted).then(|| clean(value))?;
+                    (!value.is_empty()).then_some(value)
+                })
+            })
+        };
+        About {
+            title: tag(&["title"]),
+            artist: tag(&["artist"]),
+            album: tag(&["album"]),
+            album_artist: tag(&["album_artist", "albumartist", "album artist"]),
+            composer: tag(&["composer"]),
+            genre: tag(&["genre"]),
+            year: tag(&["date", "year", "originaldate", "tdor"]).and_then(|date| year(&date)),
+            number: tag(&["track", "tracknumber"]).and_then(|place| place_of(&place)),
+            disc: tag(&["disc", "discnumber"]).and_then(|place| place_of(&place)),
+            has_picture: self.has_picture,
+            ..About::default()
+        }
+    }
+}
+
+/// So many samples at a rate. None are "unknown".
+fn length_of(samples: u64, rate: u32) -> Option<Duration> {
+    let rate = u64::from(rate);
+    let part = samples.checked_rem(rate)? * 1_000_000_000 / rate;
+    let length = Duration::new(samples / rate, u32::try_from(part).ok()?);
+    (!length.is_zero()).then_some(length)
+}
+
+/// The bits per second of so many bytes.
+fn rate_of(bytes: u64, length: Duration) -> Option<u32> {
+    let rate = (u128::from(bytes) * 8_000_000_000).checked_div(length.as_nanos())?;
+    u32::try_from(rate).ok().filter(|rate| *rate > 0)
+}
+
+/// Whether a picture of this kind can be drawn, going by what files call it.
+fn is_drawn(kind: &[u8]) -> bool {
+    let kind = kind.to_ascii_lowercase();
+    let kind = kind.strip_prefix(b"image/").unwrap_or(&kind);
+    [&b"jpeg"[..], b"jpg", b"png", b"webp"].contains(&kind)
 }
 
 /// A number that `ffprobe` writes as one or as text. Zero is "unknown".
@@ -165,35 +299,4 @@ fn year(date: &str) -> Option<u16> {
 fn place_of(text: &str) -> Option<u16> {
     let place = text.split('/').next()?.trim().parse().ok()?;
     (place > 0).then_some(place)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn years_and_places_as_people_write_them() {
-        for (text, wanted) in [
-            ("1998", Some(1998)),
-            ("1998-05-01", Some(1998)),
-            ("1998/5", Some(1998)),
-            ("0000", None),
-            ("19985", None),
-            ("98", None),
-            ("žluť", None),
-            ("May 1998", None),
-        ] {
-            assert_eq!(year(text), wanted, "{text}");
-        }
-        for (text, wanted) in [
-            ("3", Some(3)),
-            ("03/12", Some(3)),
-            ("0/9", None),
-            ("A1", None),
-        ] {
-            assert_eq!(place_of(text), wanted, "{text}");
-        }
-        assert_eq!(clean("  a\n\u{0}b\tc "), "a b c");
-        assert_eq!(clean(&"é".repeat(9_000)).chars().count(), LETTERS);
-    }
 }

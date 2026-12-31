@@ -152,7 +152,8 @@ fn a_player_that_is_told_to_end_has_ended_by_then() {
     let (_presence, _board, _commands, wishes) = place.serve_window();
     let given_up = end(Duration::from_millis(50)).unwrap_err();
     assert_eq!(given_up.kind(), ErrorKind::TimedOut);
-    assert_eq!(wishes.try_recv(), Ok(Wish::Quit));
+    // On a slow computer it is given up before the other side has read it.
+    assert_eq!(wishes.recv_timeout(WAIT), Ok(Wish::Quit));
 }
 
 #[test]

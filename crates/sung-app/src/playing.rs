@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use rune::{Edge, El, SurfaceFit, Tx, col, el, icon, row};
 use rusty_glass::Glass;
+use rusty_glass::components::symbol;
 use sung_assets::{CHEVRON, Glyph, MORE, NEXT, PAUSE, PLAY, PREVIOUS};
 use sung_language::tr;
 use sung_model::{Command, Status, Track};
@@ -504,7 +505,13 @@ fn transport(app: &App, cover: f32) -> El {
     };
     let player = &app.now.player;
     let playing = player.status == Status::Playing;
-    let quiet = Glass::icon(t.surface_container_highest, t.on_surface);
+    let (tone, ink) = t.glass();
+    let quiet = Glass::icon(tone, ink);
+    let quiet = if t.is_tinted() {
+        quiet.prominent()
+    } else {
+        quiet
+    };
     let loud = Glass::icon(t.accent, t.on_accent).prominent();
     let (side_w, side_h) = metrics::SIDE_PAGE;
     let (play_w, play_h) = metrics::PLAY_PAGE;
@@ -542,14 +549,6 @@ fn transport(app: &App, cover: f32) -> El {
         Command::Previous,
     );
     let next = side(&mut group, following, tr!("Next"), &NEXT, Command::Next);
-    // Each has a key of its own: a sign that took the other's place would have no ink until the
-    // glass changes its colour.
-    let sign = if player.status == Status::Loading {
-        loading_in(t.on_accent, metrics::GLYPH_LARGE).key("page waits")
-    } else {
-        let glyph = if playing { &PAUSE } else { &PLAY };
-        icon(glyph.at(metrics::GLYPH_LARGE), metrics::GLYPH_LARGE).key("page sign")
-    };
     let play = group
         .piece("page play", loud)
         .size(play_w, play_h)
@@ -564,9 +563,19 @@ fn transport(app: &App, cover: f32) -> El {
         .on_press(|app: &mut App| {
             app.untuck();
             app.send(Command::Toggle);
-        })
-        .inked(sign)
-        .el();
+        });
+    let sign = if player.status == Status::Loading {
+        loading_in(t.on_accent, metrics::GLYPH_LARGE).key("page waits")
+    } else {
+        let glyph = if playing { &PAUSE } else { &PLAY };
+        symbol(
+            glyph.at(metrics::GLYPH_LARGE),
+            metrics::GLYPH_LARGE,
+            &play.ink(),
+        )
+        .key("page sign")
+    };
+    let play = play.child(sign).el();
     let room = (cover - play_w - 2.0 * side_w - 2.0 * space::S) * 0.5;
     let group = group
         .el(row().gap(space::S).child(back).child(play).child(next))

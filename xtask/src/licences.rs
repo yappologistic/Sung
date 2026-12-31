@@ -10,7 +10,7 @@ use anyhow::{Context as _, bail};
 use serde_json::Value;
 
 /// What is built into the program besides code: whose it is and the files that say so.
-const BUNDLED: [(&str, &[&str]); 2] = [
+const BUNDLED: [(&str, &[&str]); 3] = [
     (
         "Google Sans Flex, the font (SIL Open Font License 1.1)",
         &[
@@ -22,6 +22,13 @@ const BUNDLED: [(&str, &[&str]); 2] = [
     (
         "Lucide, the icons (ISC License, some of them MIT License)",
         &["crates/sung-assets/icons/Lucide-LICENSE.txt"],
+    ),
+    (
+        "material-color-utilities, whose rules the colours follow (Apache License 2.0)",
+        &[
+            "crates/rusty-glass/THIRD_PARTY_NOTICES.md",
+            "crates/rusty-glass/LICENSES/Apache-2.0.txt",
+        ],
     ),
 ];
 /// How files with a licence or a notice begin.
@@ -266,6 +273,8 @@ mod tests {
             "aws-lc-sys ",
             "Google Sans Flex",
             "Lucide",
+            "Copyright 2021, 2022, 2023, 2025 Google LLC",
+            "Apache License",
         ] {
             assert!(text.contains(part), "{part} is missing");
         }

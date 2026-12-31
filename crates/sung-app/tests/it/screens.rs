@@ -9,8 +9,8 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{Color, ElementInfo, Key, KeyEvent, Mods, WheelEvent};
 use sung_app::{App, Bell};
 use sung_model::{
-    Appearance, Command, Crop, Edit, MovingChoice, Origin, Question, Setting, Source, Track,
-    TrackId,
+    Appearance, Command, Crop, Edit, LightUp, MovingChoice, Origin, Question, Setting, Source,
+    Status, Track, TrackId,
 };
 use sung_state::{Engine, Parts, Paths, Tape};
 use sung_theme::contrast;
@@ -148,7 +148,7 @@ fn a_line_lights_up_from_its_beginning() {
     let mut dark = |seconds: f64| -> (u8, u8) {
         drawn.engine.change(|now| {
             let mut player = (*now.player).clone();
-            player.status = sung_model::Status::Paused;
+            player.status = Status::Paused;
             player.clock = sung_model::Clock {
                 at: Duration::from_secs_f64(seconds),
                 taken: Instant::now(),
@@ -177,6 +177,55 @@ fn a_line_lights_up_from_its_beginning() {
     assert_eq!(one.1, none.1, "and the others are not yet");
     assert_eq!(all.0, one.0);
     assert!(all.1 + 30 < one.1, "all of them are in the end: {all:?}");
+}
+
+/// The light is within a word, and goes from row to row as somebody reads: in the last of three rows
+/// it is over the first letters of "stations" while the last ones wait, and a word that is yet to
+/// come has none of it. It goes back with the song as well.
+#[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a place in the window"
+)]
+fn light_goes_through_the_letters_of_a_word() {
+    let mut drawn = Drawn::new("words-by-letter", true);
+    // The brightest pixel of each eighth of a row: the ink itself.
+    let mut light = |seconds: f64, row: usize| -> Vec<u8> {
+        drawn.engine.change(|now| {
+            let player = Arc::make_mut(&mut now.player);
+            player.status = Status::Paused;
+            player.clock = sung_model::Clock {
+                at: Duration::from_secs_f64(seconds),
+                taken: Instant::now(),
+                rate: 0.0,
+            };
+        });
+        drawn.wait(1.5);
+        let mut words = drawn.stepper.runtime_mut().elements();
+        words.retain(|el| el.text.as_deref() == Some("Say my name between the stations"));
+        let [x, y, _, h] = words.swap_remove(0).rect.map(|at| at.round() as usize);
+        let picture = drawn.picture();
+        let high = h / 3;
+        let inks = (0..8).map(|part| {
+            let across = x + part * 64..x + (part + 1) * 64;
+            let all =
+                across.flat_map(|x| (y + row * high..y + (row + 1) * high).map(move |y| (x, y)));
+            all.map(|(x, y)| pixel(&picture, x, y)[1]).max().unwrap()
+        });
+        inks.collect()
+    };
+    // The line begins at 84 s and "stations", its sixth word, three seconds later.
+    let (waits, half, done) = (light(86.5, 2), light(87.3, 2), light(92.0, 2));
+    let quiet = waits[0];
+    assert!(waits.iter().all(|ink| ink.abs_diff(quiet) < 3), "{waits:?}");
+    assert!(half[0] > quiet + 40, "{half:?} {waits:?}");
+    assert!(half[7] < quiet + 3, "{half:?} {waits:?}");
+    assert!(half.is_sorted_by(|a, b| *a + 3 >= *b), "{half:?}");
+    assert!(done.iter().all(|ink| *ink > quiet + 40), "{done:?}");
+    assert_eq!(light(86.5, 2), waits, "a song that went back");
+    let first = light(86.5, 0);
+    assert!(first.iter().all(|ink| *ink > quiet + 40), "{first:?}");
 }
 
 /// How far apart the largest and the smallest channel are: 0 for a grey.
@@ -730,13 +779,13 @@ fn the_wave_is_what_it_was_until_it_follows_the_sound() {
 fn the_words_of_the_stage_light_up_in_turn() {
     let mut drawn = loaded("words-by-word", true);
     // "Say my name between the stations" begins at 84 s, a word every 600 ms.
-    let mut bright = |seconds: u64, by_word: bool| {
+    let mut bright = |seconds: u64, how: LightUp| {
         drawn.engine.change(|now| {
-            Arc::make_mut(&mut now.settings).finds.looks.by_word = by_word;
+            Arc::make_mut(&mut now.settings).finds.looks.light_up = how;
             let player = Arc::make_mut(&mut now.player);
             player.clock.at = Duration::from_millis(seconds);
             player.clock.rate = 0.0;
-            player.status = sung_model::Status::Paused;
+            player.status = Status::Paused;
         });
         drawn.wait(2.0);
         let [x, y, w, h] = drawn.find("stage line 8").rect;
@@ -753,8 +802,8 @@ fn the_words_of_the_stage_light_up_in_turn() {
         };
         (top..bottom).map(lit).sum::<usize>()
     };
-    let [one, four, all] = [84_100, 86_000, 87_500].map(|at| bright(at, true));
-    let whole = bright(84_100, false);
+    let [one, four, all] = [84_100, 86_000, 87_500].map(|at| bright(at, LightUp::Words));
+    let whole = bright(84_100, LightUp::Lines);
     assert!(
         one > 0 && four > one * 2 && all > four,
         "{one}, {four}, {all}"
@@ -767,7 +816,7 @@ fn paused(name: &str) -> Drawn {
     let mut drawn = loaded(name, true);
     drawn.engine.change(|now| {
         let player = Arc::make_mut(&mut now.player);
-        player.status = sung_model::Status::Paused;
+        player.status = Status::Paused;
         player.clock.rate = 0.0;
     });
     drawn.wait(3.0);
@@ -830,7 +879,7 @@ fn the_sign_on_play_has_its_ink_again_after_a_wait() {
     let [x, y, w, h] = drawn.find("page play").rect;
     let sign = [x + w * 0.35, y + h * 0.35, w * 0.3, h * 0.3];
     let before = drawn.picture();
-    for status in [sung_model::Status::Loading, sung_model::Status::Paused] {
+    for status in [Status::Loading, Status::Paused] {
         drawn.engine.change(|now| {
             Arc::make_mut(&mut now.player).status = status.clone();
         });
@@ -838,4 +887,85 @@ fn the_sign_on_play_has_its_ink_again_after_a_wait() {
     }
     let far = apart(&before, &drawn.picture(), sign);
     assert!(far < 10, "{far} apart");
+}
+
+/// The sign on play goes over into the other one, on the bar and on the page: for a moment both are
+/// there, and then only the one that is meant, as it would look if it had always been there.
+#[test]
+fn play_goes_over_into_pause() {
+    for (name, key) in [("home", "bar play"), ("playing", "page play")] {
+        for dark in [false, true] {
+            let mut drawn = loaded(name, dark);
+            let [x, y, w, h] = drawn.find(key).rect;
+            let half = 0.25 * w.min(h);
+            let sign = [
+                x + 0.5 * w - half,
+                y + 0.5 * h - half,
+                2.0 * half,
+                2.0 * half,
+            ];
+            let turn = |drawn: &mut Drawn, status: Status| {
+                drawn
+                    .engine
+                    .change(|now| Arc::make_mut(&mut now.player).status = status);
+            };
+            let playing = drawn.picture();
+            turn(&mut drawn, Status::Paused);
+            drawn.wait(3.0 * FRAME);
+            let between = drawn.picture();
+            let going = drawn.stepper.runtime_mut().elements();
+            let signs = |all: &[ElementInfo]| {
+                let is_sign = |e: &&ElementInfo| {
+                    let inside = e.rect[0] >= x && e.rect[0] < x + w && e.rect[1] >= y;
+                    inside
+                        && e.key.as_deref().is_some_and(|key| {
+                            ["play", "pause"].iter().any(|name| key.starts_with(name))
+                        })
+                };
+                all.iter().filter(is_sign).count()
+            };
+            drawn.wait(1.0);
+            let paused = drawn.picture();
+            assert!(apart(&playing, &between, sign) > 100, "{key}");
+            assert!(apart(&between, &paused, sign) > 100, "{key}");
+            assert_eq!(signs(&going), 2, "{key}");
+            assert_eq!(signs(&drawn.stepper.runtime_mut().elements()), 1, "{key}");
+        }
+    }
+}
+
+/// Whatever the cover is and wherever the currents have carried its colours, words can be read on
+/// them: no pixel is outside of the band that has the contrast for the quieter of the two inks.
+#[test]
+fn words_can_be_read_on_the_colours_that_flow() {
+    for dark in [false, true] {
+        let t = sung_theme::Theme::neutral(dark, false);
+        let ink = contrast::luminance(t.on_surface_variant);
+        let mut drawn = loaded("flow", dark);
+        let mut worst = f32::INFINITY;
+        for song in 0..8 {
+            drawn.engine.change(|now| {
+                let player = Arc::make_mut(&mut now.player);
+                player.track = Some(sung_testkit::track(song));
+                Arc::make_mut(&mut now.settings).stage.strength = 100;
+            });
+            // Few pictures and long steps: each one is drawn by the processor in a test.
+            for _ in 0..6 {
+                std::thread::park_timeout(Duration::from_millis(20));
+                drawn.stepper.step_by(0.3).unwrap();
+            }
+            let picture = drawn.picture();
+            // A side of the page where nothing but the colours is.
+            for at in 0..3_000 {
+                let [r, g, b] = pixel(&picture, 20 + at % 60, 100 + at / 60 * 9);
+                let ground = Color::srgb(u32::from_be_bytes([0, r, g, b]));
+                let ground = contrast::luminance(ground);
+                let (high, low) = (ink.max(ground), ink.min(ground));
+                worst = worst.min((high + 0.05) / (low + 0.05));
+            }
+        }
+        println!("{worst:.2}:1 at worst, dark {dark}");
+        // A byte has a step, and the grain is one.
+        assert!(worst >= contrast::TEXT - 0.1, "{worst:.2}, dark {dark}");
+    }
 }

@@ -247,8 +247,8 @@ pub struct Finds {
     reason = "each is a switch of its own, and any of them go together"
 )]
 pub struct Looks {
-    /// Whether words are lit one after the other where they have times of their own.
-    pub by_word: bool,
+    /// How the line that is sung is lit.
+    pub light_up: LightUp,
     /// Whether lines stand in the middle and not at the left.
     pub centred: bool,
     /// Whether lines are fainter the farther they are from the one being sung.
@@ -267,6 +267,24 @@ pub struct Looks {
     pub rise: bool,
     /// The space between lines.
     pub space: LineSpace,
+}
+
+/// How the line that is sung is lit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LightUp {
+    /// A light runs through each of its letters while it is sung.
+    #[default]
+    Letters,
+    /// One word after the other, where they have times of their own.
+    Words,
+    /// All of it at once.
+    Lines,
+}
+
+impl LightUp {
+    /// All there are, the finest first.
+    pub const ALL: [Self; 3] = [Self::Letters, Self::Words, Self::Lines];
 }
 
 /// The space between the lines of words.
@@ -296,8 +314,8 @@ pub enum Find {
     Plays(bool),
     /// See [`Finds::lift`].
     Lift(bool),
-    /// See [`Looks::by_word`].
-    ByWord(bool),
+    /// See [`Looks::light_up`].
+    LightUp(LightUp),
     /// See [`Looks::centred`].
     Centred(bool),
     /// See [`Looks::fade`].
@@ -345,7 +363,7 @@ impl Finds {
             Find::Country(code) => self.country = code,
             Find::Plays(on) => self.plays = on,
             Find::Lift(on) => self.lift = on,
-            Find::ByWord(on) => self.looks.by_word = on,
+            Find::LightUp(how) => self.looks.light_up = how,
             Find::Centred(on) => self.looks.centred = on,
             Find::Fade(on) => self.looks.fade = on,
             Find::Times(on) => self.looks.times = on,
@@ -431,17 +449,19 @@ mod tests {
         }
     }
 
-    /// Everything is as it always was until somebody asks for it.
+    /// Light runs through the line that is sung. All else is as it always was until somebody asks
+    /// for it.
     #[test]
     fn words_look_as_they_always_did_until_that_is_changed() {
         let looks = Finds::default().looks;
-        assert!(!(looks.by_word || looks.centred || looks.fade || looks.times));
+        assert_eq!(looks.light_up, LightUp::Letters);
+        assert!(!(looks.centred || looks.fade || looks.times));
         assert!(!(looks.latin || looks.voices || Finds::default().lift));
         assert!(!(looks.follow || looks.light || looks.rise));
         assert_eq!(looks.space, LineSpace::Normal);
         let mut finds = Finds::default();
         for choice in [
-            Find::ByWord(true),
+            Find::LightUp(LightUp::Lines),
             Find::Centred(true),
             Find::Fade(true),
             Find::Times(true),
@@ -458,7 +478,7 @@ mod tests {
             assert_ne!(finds, before);
         }
         let all = Looks {
-            by_word: true,
+            light_up: LightUp::Lines,
             centred: true,
             fade: true,
             times: true,

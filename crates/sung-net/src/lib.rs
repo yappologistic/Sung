@@ -9,12 +9,14 @@
 //! another thread may use to end it. A call that is waiting for the network notices within a tenth
 //! of a second, whether it waits for an answer, a connection or a host's address.
 
+mod address;
 mod cancel;
 mod client;
 mod download;
 mod error;
 mod patient;
 
+pub use address::escaped;
 pub use cancel::{Cancel, CancelOnDrop};
 pub use client::{Arriving, Client, Limits, Method, Question, READ_TIMEOUT, Reply};
 pub use download::{Download, Downloaded, Progress};

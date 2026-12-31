@@ -3,7 +3,7 @@
 use rune::{Key, KeyEvent, Mods, Runtime};
 use sung_app::{App, Bell};
 use sung_model::{
-    Backdrop, Colour, Column, Columns, Crossfeed, Layout, LineSpace, Loudness, Room,
+    Backdrop, Colour, Column, Columns, Crossfeed, Layout, LightUp, LineSpace, Loudness, Room,
     Scene as Scenery, Season, Setting, Settings, Shape, Snapshot, SongEdit, Staged, Tone,
 };
 use sung_testkit::{State, snapshot};
@@ -167,6 +167,7 @@ const VOLUME: Step = Click(&["bar volume", "player song"]);
 const TAB: Step = Step::Press(Press::Tab);
 
 const SETTINGS: Step = Ctrl(',');
+const FONTS: Step = Click(&["set Font"]);
 const REACH: Step = Step::Reach("settings Server");
 const SERVER: Step = Click(&["settings Server"]);
 const CIDER: Step = Click(&["settings Cider"]);
@@ -192,7 +193,16 @@ const ALIVE: fn(&mut Settings) = |settings| {
     looks.voices = true;
 };
 
+/// The light goes through each letter, as it does for who chose nothing.
+const BY_LETTER: fn(&mut Settings) = |settings| settings.finds.looks.light_up = LightUp::Letters;
+
 pub(crate) const SCENES: &[Scene] = &[
+    staged("flow", |now| now.stage.scene = Scenery::Flow, &[FULL]),
+    staged(
+        "flow-lyrics",
+        |now| now.stage.scene = Scenery::Flow,
+        &[FULL, Ctrl('y')],
+    ),
     staged("records", |now| now.stage.scene = Scenery::Records, &[FULL]),
     staged(
         "records-browsed",
@@ -210,7 +220,7 @@ pub(crate) const SCENES: &[Scene] = &[
         state: State::WordByWord,
         set: |settings| {
             settings.stage.scene = Scenery::Words;
-            settings.finds.looks.by_word = true;
+            settings.finds.looks.light_up = LightUp::Words;
         },
         steps: &[FULL],
     },
@@ -1312,6 +1322,46 @@ pub(crate) const SCENES: &[Scene] = &[
             Step::Reach("about"),
         ],
     ),
+    Scene {
+        name: "lyrics-by-letter",
+        state: State::WordByWord,
+        set: BY_LETTER,
+        steps: &[Ctrl('y')],
+    },
+    Scene {
+        name: "lyrics-by-letter-full",
+        state: State::WordByWord,
+        set: BY_LETTER,
+        steps: &[FULL, Ctrl('y')],
+    },
+    Scene {
+        name: "lyrics-by-letter-poster",
+        state: State::WordByWord,
+        set: |settings| {
+            BY_LETTER(settings);
+            settings.lyrics_poster = true;
+            settings.finds.looks.centred = true;
+        },
+        steps: &[FULL, Ctrl('y')],
+    },
+    Scene {
+        name: "lyrics-by-letter-voices",
+        state: State::TwoVoices,
+        set: |settings| {
+            BY_LETTER(settings);
+            settings.finds.looks.voices = true;
+        },
+        steps: &[Ctrl('y')],
+    },
+    Scene {
+        name: "words-by-letter",
+        state: State::WordByWord,
+        set: |settings| {
+            BY_LETTER(settings);
+            settings.stage.scene = Scenery::Words;
+        },
+        steps: &[FULL],
+    },
     scene("lyrics-by-word", State::WordByWord, &[Ctrl('y')]),
     scene("lyrics-by-word-full", State::WordByWord, &[FULL, Ctrl('y')]),
     Scene {
@@ -1540,6 +1590,12 @@ pub(crate) const SCENES: &[Scene] = &[
         "settings-desktop",
         State::Playing,
         &[Ctrl(','), Step::Reach("settings keys")],
+    ),
+    scene("fonts", State::Playing, &[Ctrl(','), FONTS]),
+    scene(
+        "fonts-none",
+        State::Playing,
+        &[Ctrl(','), FONTS, Type("zz")],
     ),
     Scene {
         name: "closing",

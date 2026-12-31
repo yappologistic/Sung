@@ -153,6 +153,9 @@ pub struct Settings {
     pub finds: Finds,
     /// What the interface speaks. A language this version does not know is that of the system.
     pub language: Language,
+    /// The font of the interface, by the name of its family. `None` is Sung's own. One that is not
+    /// installed is kept, and Sung's own takes its place meanwhile.
+    pub font: Option<Arc<str>>,
     /// Light or dark.
     pub appearance: Appearance,
     /// How much of a glass there is to the glass, in percent: 0 is a solid surface, 100 the
@@ -250,6 +253,7 @@ impl Default for Settings {
         Self {
             finds: Finds::default(),
             language: Language::System,
+            font: None,
             appearance: Appearance::System,
             glass: 50,
             transparency: 0,
@@ -302,6 +306,8 @@ pub enum Setting {
     Finds(Find),
     /// See [`Settings::language`].
     Language(Language),
+    /// See [`Settings::font`].
+    Font(Option<Arc<str>>),
     /// See [`Settings::appearance`].
     Appearance(Appearance),
     /// See [`Settings::glass`]. More than 100 is 100.
@@ -456,6 +462,7 @@ impl Settings {
     #[must_use]
     pub fn bounded(mut self) -> Self {
         self.finds = self.finds.bounded();
+        self.font = self.font.as_deref().and_then(font_name);
         self.glass = self.glass.min(100);
         self.transparency = self.transparency.min(Self::CLEAREST);
         self.interface_size = self.interface_size.map(nearest_interface);
@@ -486,6 +493,7 @@ impl Settings {
         match setting {
             Setting::Finds(choice) => self.finds.apply(choice),
             Setting::Language(value) => self.language = value,
+            Setting::Font(value) => self.font = value.as_deref().and_then(font_name),
             Setting::Appearance(value) => self.appearance = value,
             Setting::Glass(value) => self.glass = value.min(100),
             Setting::Transparency(value) => self.transparency = value.min(Self::CLEAREST),
@@ -557,6 +565,18 @@ impl Settings {
     }
 }
 
+/// The longest name of a font. Those there are have half of that at most.
+const FONT_NAME: usize = 128;
+
+/// The name of a family of fonts as it can be told to who draws the words, in quotes. Nothing for
+/// what is no name.
+fn font_name(name: &str) -> Option<Arc<str>> {
+    let name = name.trim();
+    let odd = |letter: char| letter.is_control() || matches!(letter, '"' | '\\');
+    let is_name = !name.is_empty() && name.len() <= FONT_NAME && !name.contains(odd);
+    is_name.then(|| name.into())
+}
+
 /// Each once, and no more than are remembered.
 fn titles(all: &[Arc<str>]) -> Arc<[Arc<str>]> {
     let mut kept: Vec<Arc<str>> = Vec::new();
@@ -616,6 +636,26 @@ mod tests {
             })
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// The name stands in quotes in a list for the toolkit.
+    #[test]
+    fn a_font_is_a_name_and_nothing_else() {
+        let mut settings = Settings::default();
+        let mut choose = |name: &str| {
+            settings.apply(Setting::Font(Some(name.into())));
+            settings.font.as_deref().map(str::to_owned)
+        };
+        assert_eq!(choose(" DejaVu Sans ").as_deref(), Some("DejaVu Sans"));
+        assert_eq!(choose("A, B's").as_deref(), Some("A, B's"));
+        for odd in ["", "  ", "a\"b", "a\\b", "a\nb", &"a".repeat(200)] {
+            assert_eq!(choose(odd), None, "{odd:?}");
+        }
+        let by_hand = Settings {
+            font: Some("a\", serif".into()),
+            ..Settings::default()
+        };
+        assert_eq!(by_hand.bounded().font, None);
     }
 
     #[test]

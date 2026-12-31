@@ -17,10 +17,10 @@ use sung_model::{
 };
 use sung_store::{Event, Marks, OwnFile, Play, SavedPlayer, SavedSession, Songs, Store};
 
-use crate::edits::Dice;
 use crate::files::file;
 use crate::queue::afresh;
 use crate::{next, open, song};
+use sung_testkit::Dice;
 
 /// The library as it was told last, past everything that was sent before.
 fn told(store: &Store, inbox: &Receiver<Event>, last: &mut Option<(Arc<Library>, Songs)>) {

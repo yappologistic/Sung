@@ -13,6 +13,7 @@
 
 mod backdrop;
 mod filling;
+mod flow;
 mod horizon;
 mod records;
 mod screening;
@@ -23,9 +24,10 @@ mod words;
 
 use std::cell::{Cell, RefCell};
 
-use rune::{Color, Cx, El, Live, Tx, WakeKey, col, el};
+use rune::{Color, Cx, El, Live, TextStyle, Tx, WakeKey, col, el};
 use sung_model::{Backdrop, Command, Scene, Season, Setting, Staged, Status, Track, Video};
 use sung_theme::{Theme, glow, metrics, motion, shape, space, wash};
+use sung_ui::line as line_of;
 
 use crate::App;
 use crate::animated::Runs;
@@ -127,8 +129,8 @@ pub(crate) struct Scenery {
     drawn: RefCell<backdrop::Drawn>,
     /// Whether the graphics card cannot draw the setting. What can be drawn without it is.
     pub(crate) plain: Cell<bool>,
-    /// The colours of the page and of what floats over it, where they are not the window's.
-    pub(crate) dark: Cell<Option<Theme>>,
+    /// The colours of the page and of what floats over it, while it is open.
+    pub(crate) dress: Cell<Option<Theme>>,
     /// How much of the window's own colour lies over the backdrop behind every page, where there is
     /// one.
     veil: Cell<Option<f32>>,
@@ -182,9 +184,14 @@ impl Stand {
 /// setting with a cover of its own size hands it on to the next. To the others, and from them, it
 /// comes in where it is.
 pub(crate) fn flies(from: Scene, to: Scene) -> bool {
-    let is_held = |scene| matches!(scene, Scene::Cover | Scene::Records | Scene::Horizon);
+    let is_held = |scene| {
+        matches!(
+            scene,
+            Scene::Cover | Scene::Flow | Scene::Records | Scene::Horizon
+        )
+    };
     match to {
-        Scene::Records | Scene::Horizon => is_held(from),
+        Scene::Flow | Scene::Records | Scene::Horizon => is_held(from),
         Scene::Wide => false,
         // The buttons on the cover come after it.
         Scene::Cover | Scene::Words | Scene::Film => true,
@@ -229,7 +236,7 @@ impl App {
     pub(crate) fn has_cover_on_stage(&self) -> bool {
         matches!(
             self.seen(),
-            Some(Scene::Records | Scene::Horizon | Scene::Wide)
+            Some(Scene::Flow | Scene::Records | Scene::Horizon | Scene::Wide)
         )
     }
 
@@ -246,6 +253,25 @@ impl App {
     /// Chooses a setting. The page has to know that somebody asked for what moves now.
     pub(crate) fn set_scene(&self, scene: Scene) {
         self.send(Command::Set(Setting::Stage(Staged::Scene(scene))));
+    }
+
+    /// The words belong to one of the settings: who chooses it has them beside the cover where there
+    /// is room for both.
+    pub(crate) fn bring_words(&mut self, to: Scene, tx: &mut Tx) {
+        let has_room = self.layout.get().class.panes() > 1;
+        let has_words = crate::verses::words(self).is_some_and(|words| !words.lines.is_empty());
+        if to == Scene::Flow && self.full == Some(Face::Cover) && has_room && has_words {
+            self.show_full(Face::Lyrics, tx);
+        }
+    }
+
+    /// What lies behind the page: as was chosen, but one stage is made of the colours that flow.
+    pub(crate) fn backdrop(&self) -> Backdrop {
+        if self.full.is_some() && self.scene() == Scene::Flow {
+            Backdrop::Drift
+        } else {
+            self.now.settings.stage.backdrop
+        }
     }
 
     /// Chooses what lies behind the page.
@@ -269,7 +295,7 @@ impl App {
     /// Whether the now playing page is dark whatever the rest of the window is.
     pub(crate) fn is_page_dark(&self) -> bool {
         self.full.is_some()
-            && match self.now.settings.stage.backdrop {
+            && match self.backdrop() {
                 Backdrop::Black | Backdrop::Picture => true,
                 Backdrop::Quiet | Backdrop::Drift | Backdrop::Cover => false,
             }
@@ -278,7 +304,7 @@ impl App {
     /// Whether the backdrop of the now playing page lies behind the others too.
     pub(crate) fn is_everywhere(&self) -> bool {
         let stage = &self.now.settings.stage;
-        stage.everywhere && stage.backdrop.is_of_cover() && self.now.player.track.is_some()
+        stage.everywhere && self.backdrop().is_of_cover() && self.now.player.track.is_some()
     }
 
     /// What a pane stands on: the surface, or some of it over what shines through, so that it can
@@ -346,7 +372,7 @@ impl App {
 
     /// What `draw` draws, in the colours of the now playing page while it is open.
     pub(crate) fn on_page<T>(&self, draw: impl FnOnce() -> T) -> T {
-        let Some(page) = self.scenery.dark.get() else {
+        let Some(page) = self.scenery.dress.get() else {
             return draw();
         };
         let window = self.theme.replace(page);
@@ -360,8 +386,7 @@ impl App {
     pub(crate) fn stage(&mut self, clock: f64, key: WakeKey, tx: &mut Tx) -> bool {
         let seen = self.seen();
         let behind = self.full.is_none() && self.is_everywhere() && !self.mini.open;
-        let drifts =
-            (self.full.is_some() || behind) && self.now.settings.stage.backdrop == Backdrop::Drift;
+        let drifts = (self.full.is_some() || behind) && self.backdrop() == Backdrop::Drift;
         if seen != Some(Scene::Records) {
             self.scenery.records = None;
         }
@@ -420,7 +445,7 @@ impl App {
                 let horizon = self.scenery.horizon.get_or_insert_default();
                 pace = pace.or(runs(horizon.go(bands.as_ref(), passed, rests)));
             }
-            Some(Scene::Cover | Scene::Words | Scene::Wide | Scene::Film) | None => {}
+            Some(Scene::Cover | Scene::Flow | Scene::Words | Scene::Wide | Scene::Film) | None => {}
         }
         if drifts && let Some(next) = self.wander(clock, SOFT, plays && !rests, rests) {
             pace = pace.or(Pace::At(next));
@@ -561,13 +586,34 @@ pub(crate) fn beside(layout: &Layout, face: Option<Face>) -> f32 {
     }
 }
 
-/// Where the cover stands in a setting.
-fn place(scene: Scene, layout: &Layout, beside: f32) -> Place {
-    let taken = if beside > 0.0 {
+/// What a setting leaves free at its right for what stands `beside` it.
+fn taken(beside: f32) -> f32 {
+    if beside > 0.0 {
         beside + space::HUGE
     } else {
         0.0
-    };
+    }
+}
+
+/// How far words stand from the edge of the page.
+fn edge(layout: &Layout) -> f32 {
+    if layout.compact() {
+        layout.class.margin()
+    } else {
+        space::HUGE
+    }
+}
+
+/// The song, in one line for its title and one for who made it.
+fn names(t: &Theme, track: &Track, [title, artist]: [TextStyle; 2]) -> El {
+    col()
+        .child(line_of(&*track.title, title, t.on_surface))
+        .child(line_of(track.artist_line(), artist, t.on_surface_variant))
+}
+
+/// Where the cover stands in a setting.
+fn place(scene: Scene, layout: &Layout, beside: f32) -> Place {
+    let taken = taken(beside);
     // From under the controls at the top to over the bar.
     let room = [
         layout.width - taken,
@@ -576,7 +622,7 @@ fn place(scene: Scene, layout: &Layout, beside: f32) -> Place {
     match scene {
         Scene::Records => records::place(room),
         Scene::Horizon => horizon::place(layout, room),
-        Scene::Wide | Scene::Words | Scene::Cover | Scene::Film => Place::default(),
+        Scene::Wide | Scene::Flow | Scene::Words | Scene::Cover | Scene::Film => Place::default(),
     }
 }
 
@@ -588,6 +634,7 @@ pub(crate) fn body(app: &App, t: &Theme, track: &Track, text: impl FnOnce(Room) 
     let shown = match scene {
         Scene::Records => records::view(app, t),
         Scene::Horizon => horizon::view(app, t, track),
+        Scene::Flow => flow::view(app, t, track, beside),
         Scene::Words => words::view(app, t, track, beside),
         Scene::Wide => wide::view(app, t, track, beside),
         Scene::Film => screening::view(app, track, beside),

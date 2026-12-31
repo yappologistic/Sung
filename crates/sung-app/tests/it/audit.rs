@@ -203,9 +203,12 @@ fn layer(all: &[ElementInfo], at: usize) -> (&str, bool) {
     )
 }
 
-/// Whether two lie in the very same place.
+/// Whether two lie in the very same place, but for what is lost in adding it up in another order.
 fn on(a: &ElementInfo, b: &ElementInfo) -> bool {
-    a.rect.map(f32::to_bits) == b.rect.map(f32::to_bits)
+    a.rect
+        .iter()
+        .zip(b.rect)
+        .all(|(a, b)| (a - b).abs() < 0.001)
 }
 
 /// Texts and controls of one layer that lie over one another without one holding the other.

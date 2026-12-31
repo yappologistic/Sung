@@ -10,6 +10,7 @@
 
 mod changing;
 mod entering;
+mod odd;
 mod pages;
 mod playing;
 mod rig;

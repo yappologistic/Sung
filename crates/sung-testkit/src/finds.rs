@@ -254,6 +254,7 @@ fn beats(line: &LyricLine) -> Arc<[Beat]> {
     let ends = ends.chain((!line.text.is_empty()).then_some(line.text.len()));
     let beats = (0..).zip(ends).map(|(n, end)| Beat {
         start: start + Duration::from_millis(600) * n,
+        stop: None,
         end,
     });
     beats.collect()

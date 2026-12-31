@@ -346,8 +346,9 @@ fn another_one_leaves_nothing_of_the_last() {
     cinema.show(None);
     assert!(canvas.look(Duration::ZERO, 1.0).picture.is_none());
     until("its program ends", || programs().is_empty());
-    // One that makes no sense is no reason to ask anybody.
-    let before = server.asked().len();
+    // One that makes no sense is no reason to ask anybody. What the last had asked for may still be on
+    // its way, so this one has a server of its own.
+    let server = Server::open();
     let mut bad = server.reel();
     bad.width = 0;
     cinema.show(Some(bad));
@@ -355,5 +356,5 @@ fn another_one_leaves_nothing_of_the_last() {
         canvas.look(Duration::ZERO, 1.0);
         canvas.is_blank()
     });
-    assert_eq!(server.asked().len(), before);
+    assert_eq!(server.asked(), []);
 }

@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use sung_model::{Source, Track};
 
@@ -97,6 +97,22 @@ pub(crate) fn read(bytes: &[u8], folder: &Path) -> List {
         }
     }
     list
+}
+
+/// Whether a path is on another computer than this one and than the playlist in `folder`. Windows
+/// calls any computer that a path names, and may tell it who asks, so a playlist of a stranger must
+/// not choose one.
+pub(crate) fn is_strange(path: &Path, folder: &Path) -> bool {
+    let computer = |path: &Path| match path.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => None,
+            Prefix::UNC(name, _) | Prefix::VerbatimUNC(name, _) => Some(name.to_ascii_lowercase()),
+            // Other ways to name something in the system, some of which lead out as well.
+            _ => Some(prefix.as_os_str().to_ascii_lowercase()),
+        },
+        _ => None,
+    };
+    computer(path).is_some_and(|name| computer(folder) != Some(name))
 }
 
 /// A path as an address that has neither blanks nor signs with a meaning in it.
@@ -254,6 +270,41 @@ mod tests {
         assert_eq!(latin.files, [PathBuf::from(whole("/café.mp3"))]);
         let long = "a.mp3\n".repeat(MOST + 7);
         assert_eq!(read(long.as_bytes(), Path::new("/")).others, 7);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_playlist_leads_to_no_computer_but_its_own() {
+        for (path, folder, strange) in [
+            (r"C:\Music\a.mp3", r"D:\Lists", false),
+            (r"\\?\C:\Music\a.mp3", r"D:\Lists", false),
+            (r"\\NAS\music\a.mp3", r"\\nas\lists", false),
+            (r"\\nas\music\a.mp3", r"C:\Lists", true),
+            (r"//nas/music/a.mp3", r"C:\Lists", true),
+            (r"\\nas@SSL\music\a.mp3", r"\\nas\lists", true),
+            (r"\\?\UNC\nas\music\a.mp3", r"C:\Lists", true),
+            (r"\\.\UNC\nas\music\a.mp3", r"C:\Lists", true),
+            (r"\\?\GLOBALROOT\Device\Mup\nas\a.mp3", r"C:\Lists", true),
+        ] {
+            let is = is_strange(Path::new(path), Path::new(folder));
+            assert_eq!(is, strange, "{path} from {folder}");
+        }
+        let list = read(
+            b"file://nas/music/a.mp3\n\\\\nas\\b.mp3",
+            Path::new(r"C:\Lists"),
+        );
+        assert!(
+            list.files
+                .iter()
+                .all(|path| is_strange(path, Path::new(r"C:\Lists")))
+        );
+    }
+
+    #[test]
+    fn a_file_of_this_computer_is_not_strange() {
+        let folder = std::env::temp_dir();
+        assert!(!is_strange(&folder.join("a.mp3"), &folder));
+        assert!(!is_strange(&folder.join("a.mp3"), Path::new("lists")));
     }
 
     /// Windows reaches files of other computers by their name, and the rest does not.

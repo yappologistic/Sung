@@ -9,6 +9,7 @@
 //! belongs to it, and [`film()`], which has `ffmpeg` make one.
 
 pub mod covers;
+mod dice;
 mod facts;
 mod film;
 mod finds;
@@ -17,6 +18,7 @@ mod songs;
 mod usage;
 mod world;
 
+pub use dice::Dice;
 pub use film::{Film, film, number_in_film};
 pub use moving::{bands, frame, showing};
 pub use songs::{album, artist, collection, playlist, track, tracks};

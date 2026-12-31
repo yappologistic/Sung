@@ -92,6 +92,9 @@ macro_rules! roles {
             pub accent: Color,
             /// Ink on `accent`.
             pub on_accent: Color,
+            /// What glass is made of and the ink on it, where a cover gives it a colour. See
+            /// [`Theme::glass`].
+            pub tint: Option<(Color, Color)>,
             $($(#[$doc])* pub $name: Color),+
         }
 
@@ -104,6 +107,7 @@ macro_rules! roles {
                     shows_focus: false,
                     accent: colour(scheme.primary),
                     on_accent: colour(scheme.on_primary),
+                    tint: None,
                     $($name: colour(scheme.$name)),+
                 }
             }

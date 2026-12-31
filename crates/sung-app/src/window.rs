@@ -9,6 +9,7 @@ use sung_assets::{FONT, FONT_FAMILY};
 use sung_desktop::Wish;
 use sung_theme::metrics;
 
+use crate::lettering::MONO;
 use crate::{App, Engine, keeping, keys, mini, placing, view};
 
 /// The window's title.
@@ -100,6 +101,7 @@ pub fn window(mut app: App) -> rune::App<App> {
     // From its first frame on. Later `follow_clear` changes it.
     app.clear = app.is_clear();
     let clear = app.clear;
+    let letters = app.begin_lettering();
     #[cfg(target_os = "macos")]
     let keys = Arc::clone(&app.now.settings.desk.keys);
     let last = app.engine.place();
@@ -109,7 +111,7 @@ pub fn window(mut app: App) -> rune::App<App> {
     // The one that the build puts into the program, where Explorer finds it too.
     #[cfg(windows)]
     rune::set_app_icon_resource(1);
-    let window = spec()
+    let window = set_in(spec(), letters)
         .with_state(app)
         .transparent(clear)
         .on_open_url(|app: &mut App, link: &str, tx: &mut Tx| app.visit(link, tx))
@@ -143,7 +145,7 @@ pub(crate) const TITLED: rune::Chrome = rune::Chrome {
 /// What is made while the window rests, so that no frame waits for it. Windows takes 0.4 s for each
 /// of the scenes.
 fn shaders() -> Vec<rune::ShaderSpec> {
-    let mut shaders = vec![sung_ui::cut_shader()];
+    let mut shaders = vec![sung_ui::cut_shader(), crate::sweep::shader()];
     if cfg!(windows) {
         shaders.extend(crate::stage::shaders());
     }
@@ -172,6 +174,7 @@ pub fn mini_window(app: App) -> rune::App<App> {
         ..spec()
     };
     let mut app = app;
+    let spec = set_in(spec, app.begin_lettering());
     app.mini.open = true;
     let size = app.size_mini();
     AppSpec {
@@ -183,6 +186,15 @@ pub fn mini_window(app: App) -> rune::App<App> {
     .compositor(GlassCompositor::new(App::mini_glass))
 }
 
+/// The description with these fonts from the first frame on. The toolkit wants their names for as long
+/// as the program runs, and a program opens such a window once.
+fn set_in(spec: AppSpec<App>, families: String) -> AppSpec<App> {
+    AppSpec {
+        families: (families.leak(), MONO),
+        ..spec
+    }
+}
+
 /// The window's description, for tests that run it without drawing.
 pub fn spec() -> AppSpec<App> {
     AppSpec {
@@ -191,7 +203,7 @@ pub fn spec() -> AppSpec<App> {
         poll: Some(poll),
         on_key: Some(on_key),
         fonts: &[FONT],
-        families: (FONT_FAMILY, "ui-monospace"),
+        families: (FONT_FAMILY, MONO),
         ..AppSpec::without_init(TITLE, placing::size(), view::view)
     }
 }

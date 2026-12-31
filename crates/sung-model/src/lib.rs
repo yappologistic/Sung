@@ -36,7 +36,7 @@ pub use facts::{
     Statistics, Storage, Tags, Untidy, Version,
 };
 pub use finds::{
-    COUNTRIES, Charts, EVERYWHERE, Explore, Explored, Extra, Find, Finds, Follows, Front,
+    COUNTRIES, Charts, EVERYWHERE, Explore, Explored, Extra, Find, Finds, Follows, Front, LightUp,
     LineSpace, Listened, Looks, Mood, Ranked, Trend, country,
 };
 pub use folders::{Folder, FolderEdit};
@@ -64,6 +64,6 @@ pub use sources::{Cider, Files, Link, Listens, MusicFolder, Scan, Server, Server
 pub use stage::{Backdrop, MiniShape, Scene, Season, Staged, Staging};
 pub use table::{Column, Columns, Known, Table, time_of};
 pub use taste::{NotForMe, Unwanted};
-pub use text::{fold, has_words};
+pub use text::{fold, has_words, hex};
 pub use track::{AlbumRef, Art, ArtistRef, Source, Track, TrackId};
 pub use voices::{Piece, Voices, pieces};

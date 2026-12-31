@@ -5,10 +5,17 @@
 //! opens, `stagger` when it starts. The items stay in the view while the menu is closed, or they
 //! could not go back.
 
-use rune::{El, Icon, TextStyle, Tx};
+use rune::{El, Icon, TextStyle, Tx, icon};
+use rusty_glass::components::symbol;
 use rusty_glass::{Glass, Stage};
 
-use crate::icons::{self, icon};
+use crate::icons;
+
+static CLOSE: Icon = Icon {
+    name: "CLOSE",
+    view: 24.0,
+    body: r#"<path d="M6.300 6.300a1.200 1.200 0 0 1 1.700 0l4 4 4-4a1.200 1.200 0 1 1 1.700 1.700l-4 4 4 4a1.200 1.200 0 1 1-1.700 1.700l-4-4-4 4a1.200 1.200 0 1 1-1.700-1.700l4-4-4-4a1.200 1.200 0 0 1 0-1.700z"/>"#,
+};
 
 pub(crate) struct Item {
     pub(crate) icon: &'static Icon,
@@ -32,17 +39,15 @@ pub(crate) fn menu<S: 'static>(
 ) -> El {
     let mut group = stage.group("menu");
     let mut column = rune::col().items_end().gap(GAP);
-    let sign = if open { &icons::CLOSE } else { &icons::MORE };
-    column = column.child(
-        group
-            .piece("menu-button", glass)
-            .size(BUTTON, BUTTON)
-            .pill()
-            .label(if open { "Close menu" } else { "More" })
-            .on_press(move |state: &mut S| toggle(state))
-            .inked(icon(sign, 22.0))
-            .el(),
-    );
+    let sign = if open { &CLOSE } else { &icons::MORE };
+    let button = group
+        .piece("menu-button", glass)
+        .size(BUTTON, BUTTON)
+        .pill()
+        .label(if open { "Close menu" } else { "More" })
+        .on_press(move |state: &mut S| toggle(state));
+    let sign = symbol(sign, 22.0, &button.ink());
+    column = column.child(button.child(sign).el());
     for (index, item) in items.iter().enumerate() {
         let row = group
             .piece(item.name, glass)

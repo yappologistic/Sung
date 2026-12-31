@@ -14,6 +14,7 @@ use crate::finds::Asks;
 use crate::moving::Again;
 use crate::parts::Room;
 use crate::rising;
+use crate::sweep::{self, Piece, Place, Setting, Voice, Which};
 use crate::verses;
 
 /// The key of a line, on the now playing page if `full`, which slides over a pane that may show
@@ -111,39 +112,49 @@ fn space_of(style: TextStyle) -> f32 {
     (style.size * 0.25).round()
 }
 
-/// A line set like a poster: each word in a look of its own. A line has the same looks wherever it
-/// comes back. What was sung of it so far, in bytes, has the first ink and the rest the second.
-/// `lifted` gets each word with its place in the line.
-fn poster(
-    line: &str,
-    style: TextStyle,
-    sung: usize,
-    inks: [Color; 2],
-    lifted: impl Fn(usize, El) -> El,
-) -> El {
+/// The words of a line that is set like a poster: each has a look of its own. A line has the same
+/// looks wherever it comes back.
+fn looks_of(line: &str, style: TextStyle) -> impl Iterator<Item = Piece> {
     let begin = line.chars().fold(0_usize, |sum, letter| {
         sum.wrapping_mul(31).wrapping_add(letter as usize) % 997
     });
-    let words = line
-        .split_whitespace()
-        .zip(LOOKS.iter().cycle().skip(begin % LOOKS.len()))
-        .enumerate();
-    row()
-        .flex_wrap()
-        .children(words.map(|(at, (word, (weight, axes)))| {
+    let looks = LOOKS.iter().cycle().skip(begin % LOOKS.len());
+    line.split_whitespace()
+        .zip(looks)
+        .map(move |(word, (weight, axes))| {
+            // Where the word stands in the line.
+            let from = word.as_ptr().addr() - line.as_ptr().addr();
             let look = TextStyle {
                 weight: *weight,
                 ..style
             };
-            // Where the word stands in the line.
-            let from = word.as_ptr().addr() - line.as_ptr().addr();
-            let word = text(word)
-                .font(look.variations(axes))
-                .color(if from < sung { inks[0] } else { inks[1] })
-                .motion(motion::DEFAULT_EFFECTS)
-                .mr(space_of(style));
-            lifted(at, word)
-        }))
+            Piece {
+                bytes: from..from + word.len(),
+                style: look.variations(axes),
+                gap: space_of(style),
+            }
+        })
+}
+
+/// Such a line. What was sung of it so far, in bytes, has the first ink and the rest the second,
+/// and each word goes from one to the other as `turns` has it. `lifted` gets each word with its
+/// place in the line.
+fn poster(
+    line: &str,
+    style: TextStyle,
+    sung: usize,
+    [lit, quiet]: [Color; 2],
+    turns: impl Fn(El) -> El,
+    lifted: impl Fn(usize, El) -> El,
+) -> El {
+    let words = looks_of(line, style).enumerate().map(|(at, piece)| {
+        let word = text(line.get(piece.bytes.clone()).unwrap_or_default())
+            .font(piece.style)
+            .color(if piece.bytes.start < sung { lit } else { quiet })
+            .mr(piece.gap);
+        lifted(at, turns(word))
+    });
+    row().flex_wrap().children(words)
 }
 
 /// How the Latin letters under a line are set: a step smaller, as those that explain a title are.
@@ -207,6 +218,7 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
     let timed = lyrics.timed();
     let settings = &app.now.settings;
     let looks = &settings.finds.looks;
+    let lights_words = app.lights_words();
     let style = style(settings.lyrics_size, large);
     let inside = |el: El| {
         el.w_full()
@@ -259,8 +271,18 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         } else {
             ink
         };
-        // What is not sung yet of the line that is.
-        let sung = if now && looks.by_word {
+        // Light runs through the line that is sung. It takes the ink from the words that are not
+        // sung yet, so they have the one of the others from the first picture on.
+        let swept = now && !marked && app.is_swept(i);
+        let turns = |words: El| {
+            if swept {
+                words
+            } else {
+                words.motion(motion::DEFAULT_EFFECTS)
+            }
+        };
+        // What is not sung yet of it, where words are lit one after the other.
+        let sung = if now && lights_words {
             words.sung(app.beat)
         } else {
             words.text.len()
@@ -274,11 +296,14 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         // The ink is that of what was sung, so that the first word lights up and the whole line
         // goes out as other lines do.
         let set = |words: &str, sung: usize, style: TextStyle| {
+            // Nobody sings the same words in another language.
+            let sung = if swept {
+                sweep::sung(words).len()
+            } else {
+                sung
+            };
             let still = Span::new(sung, words.len()).color(t.on_surface_variant);
-            text(words)
-                .font(style)
-                .color(ink)
-                .motion(motion::DEFAULT_EFFECTS)
+            turns(text(words).font(style).color(ink))
                 .spans(if sung < words.len() {
                     vec![still]
                 } else {
@@ -316,13 +341,42 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         let (said, sung) = voices
             .as_ref()
             .map_or((&*words.text, sung), |said| (&*said.main.0, said.main.1));
+        // The words as they are set, with the light on its way through them.
+        let light = |said: &str, style: TextStyle, voice: Voice, el: El| {
+            if !swept || said.trim().is_empty() {
+                return el;
+            }
+            let which = Which {
+                place: Place::List { full: large },
+                line: i,
+                voice: voices.is_some().then_some(voice),
+            };
+            let piece = |(bytes, spaced)| Piece {
+                bytes,
+                style,
+                gap: if spaced { space_of(style) } else { 0.0 },
+            };
+            let pieces = if settings.lyrics_poster && voice == Voice::Main {
+                Some(looks_of(said, style).collect())
+            } else {
+                let pieces = apart.then(|| rising::pieces(said)).flatten();
+                pieces.map(|pieces| pieces.into_iter().map(piece).collect())
+            };
+            let whole = Setting::whole(said, style, looks.centred);
+            let setting = match pieces {
+                Some(pieces) => Setting { pieces, ..whole },
+                None => whole,
+            };
+            app.swept(which, said, setting, [ink, t.on_surface_variant], el)
+        };
         let main = if quiet {
             Some(dots(now))
         } else if said.is_empty() {
             None
         } else if settings.lyrics_poster {
             let inks = [ink, t.on_surface_variant];
-            let poster = poster(said, style, sung, inks, |at, word| app.lifted(i, at, word));
+            let lifted = |at, word| app.lifted(i, at, word);
+            let poster = poster(said, style, sung, inks, turns, lifted);
             Some(if looks.centred {
                 poster.justify_center()
             } else {
@@ -331,14 +385,15 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         } else {
             Some(part(said, sung, style, 0))
         };
-        let main = main.map(|main| main.opacity(faint).motion(motion::DEFAULT_EFFECTS));
+        let main = main.map(|main| light(said, style, Voice::Main, turns(main.opacity(faint))));
         let second = second.map(|(words, sung)| {
             let first = if apart {
                 rising::parts(said, settings.lyrics_poster).len()
             } else {
                 0
             };
-            part(words, *sung, behind, first)
+            let words_el = part(words, *sung, behind, first);
+            light(words, behind, Voice::Second, words_el)
         });
         let latin = words.latin.as_ref().map(|latin| {
             text(&**latin)
@@ -501,7 +556,7 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
     list.on_scroll_offset_state(|app: &mut App, at: ScrollPos, tx: &mut Tx| {
         // Scrolled by hand: leave the words where they were put for a while.
         if at.source == ScrollSource::Direct {
-            app.read_at = Some(std::time::Instant::now());
+            app.in_words.touch(std::time::Instant::now());
         }
         tx.live_only();
     })

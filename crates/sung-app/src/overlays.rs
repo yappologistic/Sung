@@ -285,6 +285,7 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         Some(Overlay::Resting(edit)) => Some(crate::resting::draw(app, edit)),
         Some(Overlay::Earlier) => Some(crate::earlier::draw(app)),
         Some(Overlay::Proxy(edit)) => Some(crate::proxy::draw(app, edit)),
+        Some(Overlay::Fonts(edit)) => Some(crate::lettering::dialog_of(app, edit)),
         Some(Overlay::Unwanted) => Some(crate::taste::dialog_of(app)),
         Some(Overlay::Closing) => Some(crate::keeping::ask(app)),
         Some(Overlay::Told(title, words)) => Some(asking::told(app, title, words)),

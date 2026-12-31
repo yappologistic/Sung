@@ -10,6 +10,7 @@ use sung_model::{
     SearchFilter, SearchResults, Source, Tags, Track, TrackId, View, fold, has_words,
 };
 use sung_store::{Event, Marks, OwnFile, Store, StoreError};
+use sung_testkit::Dice;
 
 use crate::{open, titles};
 
@@ -288,8 +289,8 @@ fn what_changed_is_said_and_replaces_what_was_known() {
     let mut moved = file("/n/1", "One, corrected", "Ann", "", "");
     moved.track.id = new.track.id;
     store.keep_files(vec![moved.clone()]);
-    next_files(&inbox);
-    assert_eq!(next_files(&inbox).songs, 1);
+    // Both may be written in one step, and then only the end of it is told.
+    while next_files(&inbox).songs != 1 {}
     assert_eq!(*browse(&store, View::Songs).tracks[0], moved.track);
 }
 
@@ -342,13 +343,8 @@ fn looked_for(all: &[Arc<Track>], words: &str, most: usize) -> Vec<String> {
 fn a_search_is_the_same_as_looking_at_every_file() {
     // Few letters, so that words are found often, across words and at the ends of both parts.
     const PARTS: [&str; 10] = ["a", "ab", "ba", "Å", "b b", " ", "", "æ", "aa b", "夜"];
-    let mut seed = 11_u64;
-    let mut random = move |below: usize| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        usize::try_from(seed % below as u64).unwrap_or(0)
-    };
+    let mut dice = Dice(11);
+    let mut random = |below: usize| dice.below(below);
     let home = tempfile::tempdir().unwrap();
     let (store, _, inbox) = open(home.path());
     let (mut found, mut named_ones) = (0, 0);
@@ -448,6 +444,48 @@ fn files_are_found_and_part_of_the_library() {
 
 /// Prints what a large collection costs. Run by hand:
 /// `cargo nextest run -p sung-store --release --run-ignored only measure --no-capture`
+/// Whoever reads a folder is faster than the disk, so that what is to be written waits and is
+/// written together. What is there then is the same as if each had been written by itself.
+#[test]
+fn files_that_wait_for_each_other_are_kept_as_one_by_one() {
+    let mut dice = Dice(17);
+    for round in 0..12 {
+        let jobs: Vec<_> = (0..30)
+            .map(|step| {
+                let mut one = || {
+                    let (path, title) = (dice.below(40), format!("{step} {}", dice.below(9)));
+                    file(&format!("/m/{path}.flac"), &title, "Ann", "One", "Ann")
+                };
+                let files: Vec<_> = (0..4).map(|_| one()).collect();
+                (files, dice.below(6) == 0)
+            })
+            .collect();
+        let kept = |waits: bool| {
+            let home = tempfile::tempdir().unwrap();
+            let (store, _, inbox) = open(home.path());
+            for (files, hides) in jobs.clone() {
+                let ids = vec![files[0].track.id.clone()];
+                store.keep_files(files);
+                if hides {
+                    store.hide_files(ids, true);
+                }
+                if waits {
+                    store.files().unwrap();
+                }
+            }
+            let mut known = store.files().unwrap();
+            known.sort();
+            let shown = store.browse_files(View::Songs).unwrap().unwrap().tracks;
+            let said = inbox.try_iter().filter_map(|event| match event {
+                Event::Files(files) => Some(files.songs),
+                _ => None,
+            });
+            (known, shown, said.last())
+        };
+        assert_eq!(kept(true), kept(false), "round {round}");
+    }
+}
+
 #[test]
 #[ignore = "it measures and proves nothing"]
 fn measure_a_large_collection() -> Result<(), StoreError> {

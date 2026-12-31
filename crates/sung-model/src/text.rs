@@ -1,4 +1,6 @@
-//! Comparing words as a person does who types them.
+//! Comparing words as a person does who types them, and writing bytes as text.
+
+use std::fmt::Write as _;
 
 /// The words of `text` in small letters, without accents, one space between them: "Björk  Živá"
 /// becomes "bjork ziva". Two texts that a person would call the same fold to the same. Only Latin
@@ -58,9 +60,24 @@ fn plain(letter: char) -> Option<&'static str> {
     })
 }
 
+/// Bytes as two digits each, as checksums are written.
+pub fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        // Writing to a string cannot fail.
+        let _ = write!(out, "{byte:02x}");
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bytes_have_two_digits_each() {
+        assert_eq!(hex(&[0, 9, 0xab, 0xff]), "0009abff");
+    }
 
     #[test]
     fn what_is_typed_finds_what_is_written() {

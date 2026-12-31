@@ -751,6 +751,7 @@ msgstr "Desconectar"
 
 #: crates/sung-app/src/connect.rs
 #: crates/sung-app/src/folders.rs
+#: crates/sung-app/src/lettering.rs
 #: crates/sung-app/src/picking.rs
 #: crates/sung-app/src/shelving.rs
 #: crates/sung-app/src/taste.rs
@@ -1413,6 +1414,40 @@ msgstr "La música se detendrá."
 #: crates/sung-app/src/keeping.rs
 msgid "Close Sung?"
 msgstr "¿Cerrar Sung?"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Font"
+msgstr "Fuente"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Choose"
+msgstr "Elegir"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Find a font"
+msgstr "Buscar una fuente"
+
+#: crates/sung-app/src/lettering.rs
+msgid "No fonts"
+msgstr "Ninguna fuente"
+
+#: crates/sung-app/src/lettering.rs
+msgid "1 font"
+msgid_plural "{count} fonts"
+msgstr[0] "1 fuente"
+msgstr[1] "{count} fuentes"
+
+#: crates/sung-app/src/lettering.rs
+msgid "No font has this name"
+msgstr "Ninguna fuente tiene ese nombre"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Looking for fonts"
+msgstr "Buscando fuentes"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Fonts"
+msgstr "Fuentes"
 
 #: crates/sung-app/src/level.rs
 msgid "Solid, as the system asks"
@@ -3804,8 +3839,8 @@ msgid "Lines"
 msgstr "Líneas"
 
 #: crates/sung-app/src/verses.rs
-msgid "Light up word by word"
-msgstr "Iluminar palabra por palabra"
+msgid "Light up"
+msgstr "Iluminar"
 
 #: crates/sung-app/src/verses.rs
 msgid "Centre the lines"
@@ -3844,8 +3879,20 @@ msgid "Space between lines"
 msgstr "Espacio entre líneas"
 
 #: crates/sung-app/src/verses.rs
-msgid "Asks lrclib.net when a song brings none"
-msgstr "Consulta lrclib.net cuando una canción no trae letra"
+msgid "Asks lrclib.net for lyrics and for the time of each word"
+msgstr "Pide a lrclib.net la letra y el momento de cada palabra"
+
+#: crates/sung-app/src/verses.rs
+msgid "Each letter"
+msgstr "Letras"
+
+#: crates/sung-app/src/verses.rs
+msgid "Each word"
+msgstr "Palabras"
+
+#: crates/sung-app/src/verses.rs
+msgid "Whole line"
+msgstr "Líneas"
 
 #: crates/sung-app/src/verses.rs
 msgid "For Korean, Russian, Greek and Japanese without kanji"
@@ -4709,6 +4756,10 @@ msgid "Lively"
 msgstr "Animado"
 
 #: crates/sung-model/src/stage.rs
+msgid "Flow"
+msgstr "Flujo"
+
+#: crates/sung-model/src/stage.rs
 msgid "Horizon"
 msgstr "Horizonte"
 
@@ -5481,6 +5532,10 @@ msgstr "Puede haber como máximo 20 colas guardadas."
 #: crates/sung-store/src/settings.rs
 msgid "Unreadable settings are kept as {file}."
 msgstr "Los ajustes ilegibles se conservan como {file}."
+
+#: crates/sung-store/src/settings.rs
+msgid "All others stay."
+msgstr "Todos los demás se quedan como están."
 
 #: crates/sung-store/src/settings.rs
 msgid "The proxy stays."

@@ -5,7 +5,6 @@
 //! own among what cannot be fetched without a network. Nothing there is needed for a start, and
 //! nothing is used before it was seen to work.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,6 +15,7 @@ use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use sung_catalog::Catalog;
 use sung_language::tr;
+use sung_model::hex;
 use sung_net::{Cancel, CancelOnDrop, Client, Limits};
 use sung_process::{Program, Stop, StopOnDrop};
 
@@ -338,12 +338,7 @@ impl Work {
             let file = file.ok_or_else(|| tr!("there is no {name} for every computer", name))?;
             let bytes = self.client.get(&file.url, PACKAGE, &self.cancel);
             let bytes = bytes.map_err(|error| error.to_string())?;
-            let mut digest = String::with_capacity(64);
-            for byte in Sha256::digest(&bytes) {
-                // Writing into a text cannot fail.
-                let _ = write!(digest, "{byte:02x}");
-            }
-            if digest != file.digests.sha256 {
+            if hex(&Sha256::digest(&bytes)) != file.digests.sha256 {
                 return Err(tr!("{name} arrived damaged", name));
             }
             let kept = part.join(format!("{name}.whl"));

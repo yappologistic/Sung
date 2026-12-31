@@ -3,6 +3,9 @@
 //! Words the person chose come first, then those in a file beside the music, then those of the place
 //! the song is from, which is the catalogue or the music server, if they have times, then
 //! lrclib.net's, then those of that place without times.
+//!
+//! The catalogue has times for lines only. Where light runs through words or letters, lrclib.net is
+//! asked for the time of each word as well, and only those times are taken over.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -48,6 +51,8 @@ pub(crate) enum Found {
     /// In the form of a file, with times or without.
     AtServer(Result<Option<String>, Trouble>),
     AtLrclib(Result<Option<Lyrics>, sung_net::Error>),
+    /// Words with a time for each, for a song that has some with times for its lines.
+    Finer(Result<Option<Lyrics>, sung_net::Error>),
 }
 
 /// Where the search is. Dropping it ends the search.
@@ -62,6 +67,15 @@ enum Search {
     Afar {
         _cancel: CancelOnDrop,
     },
+}
+
+/// The words of a song that was on.
+#[derive(Debug)]
+struct Remembered {
+    id: TrackId,
+    lyrics: Option<Lyrics>,
+    /// Whether somebody was asked for a time for each word, whatever came of it.
+    is_fine: bool,
 }
 
 #[derive(Debug)]
@@ -82,10 +96,12 @@ pub(crate) struct Words {
     shift: i32,
     /// Whether lines in other letters have Latin ones beneath.
     latin: bool,
+    /// Whether a time for each word is of use.
+    by_word: bool,
     /// The words as their source has them.
     found: Option<Lyrics>,
     view: Arc<Loadable<Option<Lyrics>>>,
-    remembered: VecDeque<(TrackId, Option<Lyrics>)>,
+    remembered: VecDeque<Remembered>,
     /// After what cancels them.
     jobs: Jobs,
 }
@@ -109,6 +125,7 @@ impl Words {
             problem: None,
             shift: 0,
             latin: false,
+            by_word: false,
             found: None,
             view: Arc::new(Loadable::Ready(None)),
             remembered: VecDeque::new(),
@@ -144,9 +161,10 @@ impl Words {
         if let Some(text) = saved.text {
             return self.show(kept(&text, track.duration));
         }
-        let known = self.remembered.iter().find(|(id, _)| *id == track.id);
-        if let Some((_, lyrics)) = known {
-            return self.show(lyrics.clone());
+        let known = self.remembered.iter().find(|song| song.id == track.id);
+        if let Some(song) = known {
+            self.show(song.lyrics.clone());
+            return self.ask_finer(online);
         }
         self.found = None;
         self.view = Arc::new(Loadable::Loading);
@@ -210,6 +228,13 @@ impl Words {
         }
     }
 
+    /// Whether a time for each word is of use.
+    pub(crate) fn set_by_word(&mut self, on: bool, online: bool) {
+        if !std::mem::replace(&mut self.by_word, on) && matches!(self.search, Search::Done) {
+            self.ask_finer(online);
+        }
+    }
+
     fn keep(&mut self, id: &TrackId, text: String, online: bool, store: &Store) {
         store.save_words(id.clone(), Some(text.clone()));
         // What is on the disk may still be the state from before.
@@ -247,7 +272,7 @@ impl Words {
     /// Asks everybody again about the current song.
     pub(crate) fn retry(&mut self, online: bool, store: &Store) {
         if let Some(track) = &self.track {
-            self.remembered.retain(|(id, _)| *id != track.id);
+            self.remembered.retain(|song| song.id != track.id);
         }
         let track = self.track.take();
         self.follow(track.as_ref(), online, store);
@@ -299,6 +324,7 @@ impl Words {
                 }
                 self.go_on(online);
             }
+            Found::Finer(answer) => self.refine(answer.ok().flatten()),
             Found::AtLrclib(Ok(lyrics)) => self.finish(lyrics),
             Found::AtLrclib(Err(error)) => {
                 self.problem.get_or_insert(match error {
@@ -314,6 +340,7 @@ impl Words {
     fn go_on(&mut self, online: bool) {
         if self.plain.as_ref().is_some_and(Lyrics::timed) {
             self.finish(None);
+            self.ask_finer(online);
         } else {
             self.ask_lrclib(online);
         }
@@ -370,6 +397,53 @@ impl Words {
         }
     }
 
+    /// Asks lrclib.net for the time of each word of the song that is on, once, if it is one of the
+    /// catalogue's and has its words from there with times for lines only.
+    fn ask_finer(&mut self, online: bool) {
+        let Some(track) = self.track.clone().filter(|_| online && self.by_word) else {
+            return;
+        };
+        let has_lines = self.found.as_ref().is_some_and(|lyrics| {
+            let rough = lyrics.lines.iter().all(|line| line.beats.is_empty());
+            lyrics.source == LyricsSource::YouTube && lyrics.timed() && rough
+        });
+        let mut songs = self.remembered.iter_mut();
+        let song = songs.find(|song| song.id == track.id && !song.is_fine);
+        let Some(song) = song.filter(|_| has_lines && track.source == Source::YouTube) else {
+            return;
+        };
+        song.is_fine = true;
+        let cancel = Cancel::new();
+        let guard = cancel.on_drop();
+        let (lrclib, inbox, number) = (Arc::clone(&self.lrclib), self.inbox.clone(), self.number);
+        let started = self.jobs.start(move || {
+            let answer = lrclib.find_by_word(&track, &cancel);
+            let _ = inbox.send(Message::Words(number, Found::Finer(answer)));
+        });
+        // Without them the words stay as they are.
+        if started.is_ok() {
+            self.search = Search::Afar { _cancel: guard };
+        }
+    }
+
+    /// Takes the times of each word over into the words that are shown, if they are the same.
+    fn refine(&mut self, finer: Option<Lyrics>) {
+        self.search = Search::Done;
+        let (Some(found), Some(finer)) = (&mut self.found, finer) else {
+            return;
+        };
+        let Some(lines) = sung_lyrics::finer(&found.lines, &finer.lines) else {
+            return;
+        };
+        found.lines = lines.into();
+        let track = self.track.as_ref().map(|track| &track.id);
+        let mut songs = self.remembered.iter_mut();
+        if let Some(song) = songs.find(|song| Some(&song.id) == track) {
+            song.lyrics.clone_from(&self.found);
+        }
+        self.show_shifted();
+    }
+
     /// Every source was asked. `better` is what the last one had.
     fn finish(&mut self, better: Option<Lyrics>) {
         self.search = Search::Done;
@@ -383,8 +457,11 @@ impl Words {
             return;
         }
         if let Some(track) = &self.track {
-            self.remembered
-                .push_back((track.id.clone(), lyrics.clone()));
+            self.remembered.push_back(Remembered {
+                id: track.id.clone(),
+                lyrics: lyrics.clone(),
+                is_fine: false,
+            });
             if self.remembered.len() > REMEMBERED {
                 self.remembered.pop_front();
             }

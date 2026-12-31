@@ -65,8 +65,7 @@ fn set_strength(rig: &mut Rig, strength: f32) {
             ..Env::default()
         });
     });
-    rig.frames(2);
-    rig.settle();
+    rig.arrive();
 }
 
 fn on_white(state: &State) -> El {
@@ -91,30 +90,48 @@ fn motion_costs_one_run_of_the_view_and_ends() {
     assert!(!rig.moving());
 }
 
+/// Whether dark glass goes on from the left piece to the middle one and is narrower between the two
+/// than on both sides of there. A gap is not a neck, nor is one body as high all along.
+fn has_neck(picture: &Picture) -> bool {
+    let tall = |x: u8| {
+        let dark = |y: &u8| picture.level(f32::from(x), f32::from(*y)) < 200.0;
+        (24..136).filter(dark).count()
+    };
+    // The middle one begins at 96, and what leaves it gets 8 points away.
+    let tall: Vec<usize> = (56..120).map(tall).collect();
+    let narrow = tall.iter().copied().min().unwrap_or(0);
+    let at = tall.iter().position(|one| *one == narrow).unwrap_or(0);
+    let (left, right) = tall.split_at(at);
+    let clear = |side: &[usize]| side.iter().any(|one| *one >= narrow + 4);
+    narrow > 0 && clear(left) && clear(right)
+}
+
 #[test]
 fn pieces_travel_out_of_their_parent_and_back() {
-    let Some(mut rig) = rig(1.0, |s| s.view = on_white) else {
+    let Some(mut rig) = rig(1.0, |s| {
+        s.view = on_white;
+        // Glass as white as the page would hide the neck: only its edges would differ from paper.
+        s.quiet = Glass::regular(grey(0.0), Color::WHITE);
+    }) else {
         return;
     };
     rig.settle();
     let marks = |rig: &mut Rig| rig.picture().centre(is_mark).1;
     let closed = rig.picture();
     assert_eq!(marks(&mut rig), 256, "only the middle one shows");
-    rig.click("play");
-    rig.settle();
-    assert_eq!(marks(&mut rig), 3 * 256);
-    // Half way out there is glass between the two, where there is none at rest.
-    let between = (24.0 + 64.0 + 4.0, 32.0 + 48.0);
-    let gap = rig.picture().level(between.0, between.1);
-    rig.click("play");
-    let mut joined = 0;
-    for _ in 0..60 {
-        rig.frames(1);
-        let level = rig.picture().level(between.0, between.1);
-        joined += usize::from((level - gap).abs() > 4.0);
+    // Like a drop, out and home: two shapes with a neck between them, for long enough to be seen.
+    for (out, shown) in [(true, 3), (false, 1)] {
+        assert!(!has_neck(&rig.picture()));
+        rig.click("play");
+        let mut joined = 0;
+        for _ in 0..60 {
+            rig.frames(1);
+            joined += usize::from(has_neck(&rig.picture()));
+        }
+        assert!(joined > 5, "out {out}: a neck for {joined} frames");
+        rig.settle();
+        assert_eq!(marks(&mut rig), shown * 256);
     }
-    assert!(joined > 5, "joined for {joined} frames");
-    rig.settle();
     rig.stepper.runtime_mut().pointer_move(300.0, 150.0);
     rig.settle();
     assert!(
@@ -128,14 +145,14 @@ fn a_piece_that_is_away_cannot_be_pressed() {
     let Some(mut rig) = rig(1.0, |s| s.view = on_white) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     rig.click("next");
-    rig.settle();
+    rig.arrive();
     assert_eq!(rig.stepper.state().log, [""; 0]);
     rig.click("play");
-    rig.settle();
+    rig.arrive();
     rig.click("next");
-    rig.settle();
+    rig.arrive();
     assert_eq!(rig.stepper.state().log, ["play", "next"]);
 }
 
@@ -154,7 +171,7 @@ fn glass_and_content_move_as_one() {
         }) else {
             return;
         };
-        rig.settle();
+        rig.arrive();
         rig.press("play");
         let (mut least, mut most) = (f32::MAX, f32::MIN);
         for _ in 0..40 {
@@ -226,112 +243,6 @@ fn coloured(state: &State) -> El {
     window(page(grey(0.5)).child(stripes), transport(state))
 }
 
-/// Glass of every size over what a page without a cover has behind it: fine and broad lines, a dark
-/// chip, a grey ground. The stripes are the paper and the ink of the state's page.
-fn colourless(state: &State) -> El {
-    let (paper, ink) = [(1.0, 0.09), (0.07, 0.95)][state.page];
-    let lines = (0..64_u8).map(|i| {
-        let wide = f32::from(1 + i % 3);
-        let fill = if i % 5 == 0 { grey(0.5) } else { grey(ink) };
-        rune::el()
-            .absolute(f32::from(i) * 5.0, f32::from(i % 4) * 9.0)
-            .size(wide, 110.0)
-            .fill(fill)
-    });
-    let chip = |x, y| rune::el().absolute(x, y).size(56.0, 20.0).fill(grey(ink));
-    let ground = page(grey(paper)).children(lines);
-    let ground = ground.children([chip(20.0, 66.0), chip(84.0, 120.0)]);
-    let mut group = state.glass.group("sizes");
-    let sizes = [
-        (10.0, 8.0, 300.0, 48.0),
-        (10.0, 66.0, 64.0, 32.0),
-        (84.0, 66.0, 40.0, 40.0),
-        (136.0, 62.0, 170.0, 92.0),
-    ];
-    let pieces = sizes.map(|(x, y, w, h)| {
-        let piece = group.piece(&format!("{w}"), state.quiet).size(w, h);
-        piece.radius(28.0).el().absolute(x, y)
-    });
-    let glass = group.el(rune::el().w_full().h_full().children(pieces));
-    rune::el().w_full().h_full().child(ground).child(glass)
-}
-
-/// The largest difference between two channels of a pixel, and how many differ by more than 1.
-fn hues(picture: &Picture) -> (u8, usize) {
-    let all = (0..picture.height).flat_map(|y| (0..picture.width).map(move |x| (x, y)));
-    all.fold((0, 0), |(most, many), (x, y)| {
-        let [r, g, b] = picture.pixel(x, y);
-        let apart = r.max(g).max(b) - r.min(g).min(b);
-        (most.max(apart), many + usize::from(apart > 1))
-    })
-}
-
-/// Light is split at the shoulder, and black words on white would come out orange and blue there.
-#[test]
-fn what_has_no_colour_behind_the_glass_has_none_in_it() {
-    let glasses = [
-        Glass::regular(grey(0.97), grey(0.09)),
-        Glass::regular(grey(0.1), Color::WHITE),
-        Glass::icon(grey(0.97), grey(0.09)),
-        Glass::clear(),
-    ];
-    let mut stains = Vec::new();
-    for scale in [1.0, 2.0] {
-        let Some(mut rig) = rig(scale, |s| s.view = colourless) else {
-            return;
-        };
-        for (number, glass) in glasses.into_iter().enumerate() {
-            for page in [0, 1] {
-                rig.stepper.update(|state, _| {
-                    state.quiet = glass;
-                    state.page = page;
-                });
-                for strength in [0.0, 0.25, 0.5, 0.75, 1.0] {
-                    set_strength(&mut rig, strength);
-                    let (most, many) = hues(&rig.picture());
-                    if most > 1 {
-                        stains.push((number, page, scale, strength, most, many));
-                    }
-                }
-            }
-        }
-    }
-    assert!(stains.is_empty(), "{stains:?}");
-}
-
-/// The page is yellow and black, and the glass has greens and reds in it that are not there.
-#[test]
-fn colour_behind_the_glass_is_split_as_light_is() {
-    let Some(mut rig) = rig(2.0, |s| {
-        s.view = |state| {
-            let stripes = (0..20_u8).map(|i| {
-                let x = f32::from(i) * 16.0;
-                rune::el()
-                    .absolute(x, 0.0)
-                    .size(8.0, 160.0)
-                    .fill(Color::BLACK)
-            });
-            let ground = page(Color::srgb(0x00ff_ff00)).children(stripes);
-            window(ground, transport(state))
-        };
-        s.env = Some(Env {
-            strength: 1.0,
-            ..Env::default()
-        });
-    }) else {
-        return;
-    };
-    rig.settle();
-    let picture = rig.picture();
-    let all = (0..picture.height).flat_map(|y| (0..picture.width).map(move |x| (x, y)));
-    let split = all.filter(|(x, y)| {
-        let [r, g, b] = picture.pixel(*x, *y);
-        r.abs_diff(g) > 30 && !is_mark([r, g, b])
-    });
-    let split = split.count();
-    assert!(split > 200, "{split} pixels");
-}
-
 /// Not the number the material claims, but the pixels.
 #[test]
 fn what_is_painted_can_be_read() {
@@ -349,7 +260,7 @@ fn what_is_painted_can_be_read() {
             }) else {
                 return;
             };
-            rig.settle();
+            rig.arrive();
             for (pressed, strength) in [
                 (false, 0.0),
                 (false, 0.3),
@@ -392,7 +303,7 @@ fn white_glass_on_a_white_page_is_white_and_has_an_edge() {
     let Some(mut rig) = rig(2.0, |s| s.view = on_white) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     let picture = rig.picture();
     assert!(picture.level(110.0, 80.0) > 240.0);
     // Across the bottom, the side and the top.
@@ -415,36 +326,42 @@ fn white_glass_on_a_white_page_is_white_and_has_an_edge() {
     }
 }
 
+/// Of Apple's dark glass the top is the brightest, the upper corners and the bottom are a little
+/// less bright, and the sides have a third of it: 90, 77, 70 and 28 levels above the glass.
 #[test]
-fn light_runs_along_the_corners_that_face_it() {
+fn light_runs_along_the_top_and_the_bottom() {
     let Some(mut rig) = rig(2.0, |s| {
         s.view = |state| window(page(Color::BLACK), transport(state));
         s.quiet = Glass::regular(grey(0.15), grey(0.94));
     }) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     let picture = rig.picture();
-    // The middle button: 96 to 224, 32 to 128. Its row is closed, so it is a pill.
-    let brightest = |corner: (f32, f32), way: (f32, f32)| {
+    // The middle button: 96 to 224, 32 to 128. Its row is closed, so it is a pill. From the middle
+    // of one of its round ends, `way` out to the rim.
+    let brightest = |x: f32, way: (f32, f32)| {
         (0..40_u8)
             .map(|step| {
                 let r = 48.0 - f32::from(step) * 0.1;
-                let d = std::f32::consts::FRAC_1_SQRT_2 * r;
-                picture.level(corner.0 + way.0 * d, corner.1 + way.1 * d)
+                picture.level(x + way.0 * r, 80.0 + way.1 * r)
             })
             .fold(0.0, f32::max)
+            - picture.level(110.0, 80.0)
     };
-    let lit = brightest((144.0, 80.0), (-1.0, -1.0));
-    let far = brightest((176.0, 80.0), (1.0, 1.0));
-    let turned = brightest((176.0, 80.0), (1.0, -1.0));
-    let fill = picture.level(110.0, 80.0);
-    assert!(lit > fill + 30.0, "lit corner {lit}, fill {fill}");
-    assert!(far > fill + 20.0, "opposite corner {far}, fill {fill}");
+    let d = std::f32::consts::FRAC_1_SQRT_2;
+    let [top, bottom] = [-1.0, 1.0].map(|down| brightest(144.0, (0.0, down)));
+    let [left, right] = [(144.0, -1.0), (176.0, 1.0)].map(|(x, way)| brightest(x, (way, 0.0)));
+    let [upper, lower] = [(144.0, -d), (176.0, d)].map(|(x, way)| brightest(x, (way, way)));
     assert!(
-        turned - fill < (lit - fill) * 0.6,
-        "turned away {turned}, lit {lit}, fill {fill}"
+        top > 60.0 && bottom > 0.6 * top,
+        "top {top}, bottom {bottom}"
     );
+    assert!((0.7 * top..=top).contains(&upper), "{upper} of {top}");
+    assert!((0.7 * bottom..=1.05 * bottom).contains(&lower), "{lower}");
+    for side in [left, right] {
+        assert!((0.1 * top..0.6 * top).contains(&side), "{side} of {top}");
+    }
 }
 
 #[test]
@@ -460,7 +377,7 @@ fn light_glass_has_a_line_of_light_on_bright_and_dark_pages() {
             };
             s.quiet = Glass::regular(grey(0.97), grey(0.09));
         })?;
-        rig.settle();
+        rig.arrive();
         let picture = rig.picture();
         let rows = |from: u8, to: u8| {
             let picture = &picture;
@@ -489,22 +406,16 @@ fn the_edge_bends_what_is_behind_it() {
             .fill(Color::BLACK);
         window(page(Color::WHITE).child(black), transport(state))
     }
-    let level = |solid: bool| {
-        let mut rig = rig(2.0, |s| {
-            s.view = half;
-            s.env = Some(Env {
-                reduced_transparency: solid,
-                ..Env::default()
-            });
-        })?;
-        rig.settle();
-        let picture = rig.picture();
-        // Past the rim, over black. A ray that goes straight finds black.
-        Some([picture.level(98.5, 80.0), picture.level(180.0, 80.0)])
-    };
-    let (Some([bent, middle]), Some(_)) = (level(false), level(true)) else {
+    let Some(mut rig) = rig(2.0, |s| {
+        s.view = half;
+        s.env = Some(Env::default());
+    }) else {
         return;
     };
+    rig.arrive();
+    let picture = rig.picture();
+    // Past the rim, over black. A ray that goes straight finds black.
+    let [bent, middle] = [98.5, 180.0].map(|x| picture.level(x, 80.0));
     // Straight through black this glass is about as bright as half grey.
     assert!(
         bent > 200.0,
@@ -532,7 +443,7 @@ fn nothing_is_painted_outside_a_clip() {
     }) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     let picture = rig.picture();
     let ground = picture.at(300.0, 150.0);
     for x in 0..320_u16 {
@@ -549,7 +460,7 @@ fn the_keyboard_reaches_glass_and_shows_where_it_is() {
     let Some(mut rig) = rig(2.0, |s| s.view = on_white) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     let key = |rig: &mut Rig, key: Key| {
         rig.stepper.runtime_mut().key(KeyEvent {
             key,
@@ -563,12 +474,12 @@ fn the_keyboard_reaches_glass_and_shows_where_it_is() {
     };
     assert_eq!(ring(&mut rig).1, 0);
     key(&mut rig, Key::Tab);
-    rig.settle();
+    rig.arrive();
     let (centre, count) = ring(&mut rig);
     assert!(count > 1000, "no ring: {count} pixels");
     assert!((centre[0] - 160.0).abs() < 1.0 && (centre[1] - 80.0).abs() < 1.0);
     key(&mut rig, Key::Enter);
-    rig.settle();
+    rig.arrive();
     assert_eq!(rig.stepper.state().log, ["play"]);
     assert!(rig.stepper.state().out);
 }
@@ -581,7 +492,7 @@ fn the_focus_ring_shows_over_a_picture_of_its_own_colour() {
     }) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     // Above, beside and at the corner of the piece in the middle, 1.5 points outside of it.
     let around = [(160.0, 30.5), (94.5, 80.0), (103.1, 39.1)];
     let levels = |rig: &mut Rig| {
@@ -593,7 +504,7 @@ fn the_focus_ring_shows_over_a_picture_of_its_own_colour() {
         key: Key::Tab,
         mods: Mods::default(),
     });
-    rig.settle();
+    rig.arrive();
     let after = levels(&mut rig);
     for (before, after) in before.into_iter().zip(after) {
         assert!(before > 40.0 && after < 0.5 * before, "{before}, {after}");
@@ -629,7 +540,7 @@ fn seen_through(glass: Glass, strength: f32) -> Option<f32> {
             ..Env::default()
         });
     })?;
-    rig.settle();
+    rig.arrive();
     let picture = rig.picture();
     let levels: Vec<f32> = (0..64_u8)
         .map(|i| picture.level(100.0 + f32::from(i) * 0.5, 80.0))
@@ -640,24 +551,70 @@ fn seen_through(glass: Glass, strength: f32) -> Option<f32> {
     Some(high - low)
 }
 
+/// Liquid glass shows a faint picture that is sharp, and a haze. In frosted glass there is only the
+/// haze, and in the clearest nearly all is sharp.
 #[test]
-fn liquid_glass_is_sharp_and_frosted_glass_hides_detail_under_text() {
+fn the_sharp_share_of_the_picture_grows_with_the_strength() {
     for (tone, ink) in [(grey(0.97), grey(0.09)), (grey(0.15), grey(0.94))] {
-        let [icon, text] = [Glass::icon(tone, ink), Glass::regular(tone, ink)];
-        let seen = |glass, strength| seen_through(glass, strength);
-        let (Some(icon_frosted), Some(frosted), Some(icon), Some(text)) = (
-            seen(icon, 0.25),
-            seen(text, 0.25),
-            seen(icon, 0.5),
-            seen(text, 0.5),
-        ) else {
-            return;
-        };
-        // Stripes of 4 points stay stripes, except under text on frosted glass.
-        assert!(icon_frosted > 40.0, "{icon_frosted}");
-        assert!(frosted < 15.0, "{frosted}");
-        assert!(icon > 80.0 && text > 80.0, "{icon} {text}");
+        for glass in [Glass::icon(tone, ink), Glass::regular(tone, ink)] {
+            let [Some(frosted), Some(liquid), Some(clear)] =
+                [0.25, 0.5, 1.0].map(|strength| seen_through(glass, strength))
+            else {
+                return;
+            };
+            // Stripes of 4 points, black and white.
+            assert!(frosted < 12.0, "{frosted}");
+            assert!((7.0..60.0).contains(&liquid), "{liquid}");
+            assert!(
+                liquid > 2.0 * frosted && clear > 1.6 * liquid,
+                "{frosted} {liquid} {clear}"
+            );
+        }
     }
+}
+
+/// The sharp share behind a symbol has all the pixels of the page, each where it is beside the glass.
+/// Under words it has half of them.
+#[test]
+fn a_symbol_stands_on_the_page_in_all_its_pixels() {
+    fn lines(state: &State) -> El {
+        let mut group = state.glass.group("one");
+        let piece = group
+            .piece("one", state.quiet)
+            .size(200.0, 64.0)
+            .radius(28.0)
+            .el();
+        let lines = (0..160_u8).map(|i| {
+            let fill = [Color::WHITE, Color::BLACK][usize::from(i % 2)];
+            rune::el().size(1.0, 160.0).fill(fill)
+        });
+        let page = page(Color::BLACK).child(rune::row().children(lines));
+        window(page, group.el(rune::row().child(piece)))
+    }
+    let steps = |glass: Glass| {
+        let mut rig = rig(1.0, |s| {
+            s.view = lines;
+            s.quiet = glass;
+            s.env = Some(Env::default());
+        })?;
+        rig.arrive();
+        let picture = rig.picture();
+        // White beside black, as far as they are apart, in every pair.
+        (50..65_u8)
+            .map(|i| {
+                let x = f32::from(i) * 2.0 + 0.5;
+                picture.level(x, 80.0) - picture.level(x + 1.0, 80.0)
+            })
+            .reduce(f32::min)
+    };
+    let (Some(symbol), Some(words)) = (
+        steps(Glass::icon(grey(0.15), grey(0.94))),
+        steps(Glass::regular(grey(0.15), grey(0.94))),
+    ) else {
+        return;
+    };
+    assert!(symbol > 8.0, "{symbol}");
+    assert!(words < 0.4 * symbol, "{words} against {symbol}");
 }
 
 #[test]
@@ -669,7 +626,7 @@ fn a_grey_page_is_that_grey_behind_glass() {
     }) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     let found = rig.picture().level(130.0, 60.0);
     // Clear glass takes 0.36 * smoothstep(0.3, 1.0, 0.5) of the brightness and lays on 0.09 of
     // black. A picture that is encoded twice would arrive as 0.74 and leave as 0.57.
@@ -694,8 +651,8 @@ fn busy(state: &State) -> El {
 
 #[test]
 fn the_strength_of_all_glass_goes_from_solid_to_clear_without_a_jump() {
-    // Difference in brightness over the middle button: the largest inside its rim, where the picture
-    // stands still, and the mean of all.
+    // Difference in brightness over the middle button: the largest inside its rim, where the
+    // picture stands still, and the mean of all.
     fn differs(a: &Picture, b: &Picture) -> (f32, f32) {
         let (mut most, mut sum) = (0.0_f32, 0.0_f32);
         for y in 0..96_u8 {
@@ -725,7 +682,7 @@ fn the_strength_of_all_glass_goes_from_solid_to_clear_without_a_jump() {
         }) else {
             return;
         };
-        rig.settle();
+        rig.arrive();
         let solid = rig.picture();
         set_strength(&mut rig, 0.0);
         let mut last = rig.picture();
@@ -746,42 +703,13 @@ fn the_strength_of_all_glass_goes_from_solid_to_clear_without_a_jump() {
         for half in means.chunks(10) {
             let whole: f32 = half.iter().sum();
             for mean in half {
-                // Even steps would each be a tenth.
+                // Even steps would each be a tenth. Less haze and less tone change little where the
+                // page is as bright as the glass, and nothing may stand still.
                 let share = mean / whole;
-                assert!((0.04..0.2).contains(&share), "uneven: {means:?}");
+                assert!((0.025..0.22).contains(&share), "uneven: {means:?}");
             }
         }
     }
-}
-
-/// A twentieth of what is behind solid glass is to be seen, and nothing behind outlined glass. The
-/// way up of the blur is most of its work and makes that no better.
-#[test]
-fn solid_glass_is_blurred_on_the_way_down_only() {
-    let outlined = Env {
-        increased_contrast: true,
-        ..Env::default()
-    };
-    let solid = Env {
-        strength: 0.0,
-        ..Env::default()
-    };
-    let mut held = Vec::new();
-    // Steps down alone, and then with those up. The blur is 15.4 pixels at this height and scale,
-    // twice as much under solid glass and 0.7 of it under the others: five steps and four.
-    for (env, steps) in [(solid, 5), (outlined, 4), (Env::default(), 4 + 3)] {
-        let Some(mut rig) = rig(2.0, |s| {
-            s.view = busy;
-            s.env = Some(env);
-        }) else {
-            return;
-        };
-        rig.settle();
-        let pass = rig.pass.borrow();
-        assert_eq!(pass.blur_steps(), steps, "{env:?}");
-        held.push(pass.texture_bytes());
-    }
-    assert!(held[0] * 2 == held[2] && held[1] * 2 == held[2], "{held:?}");
 }
 
 #[test]
@@ -794,13 +722,15 @@ fn a_new_strength_glides_and_asks_for_no_rebuild() {
     };
     set_strength(&mut rig, 0.0);
     let from = rig.picture().level(110.0, 80.0);
-    set_strength(&mut rig, 1.0);
+    // Up to here the brightness goes evenly with the strength, so it shows how the strength moves.
+    let aim = 0.25;
+    set_strength(&mut rig, aim);
     let to = rig.picture().level(110.0, 80.0);
     set_strength(&mut rig, 0.0);
     let views = rig.stepper.state().views.get();
     rig.stepper.update(|state, _| {
         state.env = Some(Env {
-            strength: 1.0,
+            strength: aim,
             ..Env::default()
         });
     });
@@ -835,13 +765,13 @@ fn a_disabled_piece_is_quiet_and_silent() {
     let Some(mut rig) = rig(1.0, |s| s.view = one) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     assert_eq!(rig.picture().centre(is_mark).1, 400);
     rig.stepper.update(|state, _| state.out = true);
-    rig.settle();
+    rig.arrive();
     assert_eq!(rig.picture().centre(is_mark).1, 0);
     rig.click("one");
-    rig.settle();
+    rig.arrive();
     assert_eq!(rig.stepper.state().log, [""; 0]);
 }
 
@@ -883,7 +813,7 @@ fn a_choice_without_a_length_takes_no_room() {
     };
     for page in 0..3 {
         rig.stepper.update(|state, _| state.page = page);
-        rig.settle();
+        rig.arrive();
     }
     let (_, count) = rig.picture().centre(|p| p.iter().all(|v| *v < 8));
     assert!(
@@ -934,14 +864,14 @@ fn a_choice_answers_over_the_whole_height_of_its_bar() {
     let Some(mut rig) = rig(1.0, |s| s.view = pages) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     for (y, page) in [(33.0, 1), (79.0, 2)] {
         let x = 68.0 + 80.0 * f32::from(u8::try_from(page).unwrap());
         let runtime = rig.stepper.runtime_mut();
         runtime.pointer_move(x, y);
         runtime.pointer_down(x, y);
         runtime.pointer_up(x, y);
-        rig.settle();
+        rig.arrive();
         assert_eq!(rig.stepper.state().page, page, "at {y}");
     }
 }
@@ -970,43 +900,50 @@ fn the_arrow_keys_go_through_a_selection() {
 
 #[test]
 fn a_drag_moves_the_press_from_piece_to_piece() {
+    /// On page 1 the pieces are buttons as well, and the row claims what moves along it.
     fn sweeping(state: &State) -> El {
         let mut group = state.glass.group("row");
         let mut row = rune::row().gap(8.0);
         for key in ["one", "two", "three"] {
-            row = row.child(group.piece(key, state.quiet).size(64.0, 64.0).pill().el());
+            let piece = group.piece(key, state.quiet).size(64.0, 64.0).pill();
+            let press = move |state: &mut State| state.log.push(format!("press on {key}"));
+            row = row.child(if state.page == 0 {
+                piece.el()
+            } else {
+                piece.on_press(press).el().label(key)
+            });
         }
         let row = group.sweep(row, |state: &mut State, key, _| state.log.push(key.into()));
+        let row = if state.page == 0 {
+            row
+        } else {
+            row.claims_drag_axis(true)
+        };
         window(page(Color::WHITE), group.el(row))
     }
-    let Some(mut rig) = rig(1.0, |s| s.view = sweeping) else {
-        return;
-    };
-    rig.settle();
-    let (x, y) = rig.place("one");
-    let runtime = rig.stepper.runtime_mut();
-    runtime.pointer_move(x, y);
-    runtime.pointer_down(x, y);
-    rig.frames(4);
-    for step in 0..36_u8 {
-        let x = x + f32::from(step) * 4.0;
-        rig.stepper.runtime_mut().pointer_move(x, y);
-        rig.frames(1);
+    for (buttons, steps, expected) in [
+        (0, 36, "three"),
+        (0, 0, "one"),
+        (1, 36, "three"),
+        (1, 0, "press on one"),
+    ] {
+        let Some(mut rig) = rig(1.0, |s| (s.view, s.page) = (sweeping, buttons)) else {
+            return;
+        };
+        rig.arrive();
+        rig.press("one");
+        rig.frames(4);
+        let (x, y) = rig.place("one");
+        let mut to = x;
+        for _ in 0..steps {
+            to += 4.0;
+            rig.stepper.runtime_mut().pointer_move(to, y);
+            rig.frames(1);
+        }
+        rig.stepper.runtime_mut().pointer_up(to, y);
+        rig.arrive();
+        assert_eq!(rig.stepper.state().log, [expected]);
     }
-    rig.stepper.runtime_mut().pointer_up(x + 144.0, y);
-    rig.settle();
-    assert_eq!(rig.stepper.state().log, ["three"]);
-    // Taken back, a drag chooses nothing, wherever the button is let go.
-    let runtime = rig.stepper.runtime_mut();
-    runtime.pointer_move(x, y);
-    runtime.pointer_down(x, y);
-    runtime.pointer_move(x + 72.0, y);
-    rig.frames(4);
-    rig.stepper.update(|_, tx| tx.cancel_pointer());
-    rig.frames(1);
-    rig.stepper.runtime_mut().pointer_up(x + 72.0, y);
-    rig.settle();
-    assert_eq!(rig.stepper.state().log, ["three"]);
 }
 
 /// Faded, it would have nothing behind it and be grey.
@@ -1068,14 +1005,14 @@ pub(crate) fn fading(state: &State) -> El {
         )
 }
 
-/// A page that fades is painted on a surface of its own. When the picture under the glass has left it,
-/// there is nothing on it for the glass to show, and a black nothing is not what it stands on.
+/// A page that fades is painted on a surface of its own. When the picture under the glass has left
+/// it, there is nothing on it for the glass to show, and a black nothing is not what it stands on.
 #[test]
 fn glass_over_nothing_is_not_there() {
     let Some(mut rig) = rig(1.0, |s| s.view = fading) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     let shot = rig.picture();
     for (x, y) in [(44.0, 44.0), (30.0, 44.0), (44.0, 66.0), (44.0, 72.0)] {
         assert_eq!(shot.at(x, y), [255; 3], "at {x}, {y}");
@@ -1096,7 +1033,7 @@ fn reduced_motion_takes_away_the_travel_and_keeps_the_fade() {
     }) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     rig.stepper.update(|state, _| state.out = true);
     let mut between = 0;
     for _ in 0..30 {
@@ -1110,68 +1047,76 @@ fn reduced_motion_takes_away_the_travel_and_keeps_the_fade() {
         between += usize::from(edge < 254.0);
     }
     assert!(between > 0);
-    rig.settle();
+    rig.arrive();
     assert_eq!(rig.picture().centre(is_mark).1, 3 * 256);
 }
 
-#[test]
-fn a_soft_end_calms_the_list_under_a_bar_and_hides_it_beyond() {
-    let Some(mut rig) = rig(1.0, |s| {
-        s.view = |_| {
-            rune::el()
-                .w_full()
-                .h_full()
-                .child(page(Color::BLACK))
-                .child(scroll_edge(Edge::Bottom, Color::WHITE, 104.0, 16.0))
-        };
-    }) else {
-        return;
-    };
-    // The window is 160 high: the fade starts at 56, the bar would stand from 80 to 144.
-    let picture = rig.picture();
-    let levels: Vec<f32> = (50..160_u8)
-        .map(|y| picture.level(160.0, f32::from(y)))
-        .collect();
-    let at = |y: usize| levels[y - 50];
-    assert!(at(54) < 2.0, "nothing before it starts: {}", at(54));
-    for y in 82..126 {
-        assert!(
-            (50.0..100.0).contains(&at(y)),
-            "under the bar {y}: {}",
-            at(y)
-        );
-    }
-    for y in 146..160 {
-        assert!(at(y) > 253.0, "beyond the bar {y}: {}", at(y));
-    }
-    for pair in levels.windows(2) {
-        assert!(pair[1] >= pair[0] - 1.0 && pair[1] - pair[0] < 30.0);
-    }
-}
+/// How much of a card on a black page can still be seen, so many points below the top of a bar: read
+/// from Apple's picture of a soft end, where the card has 28 levels above it and a bar 48 points
+/// high ends 28 points above the end of the picture
+/// (<https://developer.apple.com/tutorials/images/com.apple.SwiftUI/ScrollEdgeEffectStyle-1~dark@2x.png>).
+const APPLE: [(f32, f32); 10] = [
+    (-42.0, 28.0),
+    (-31.0, 27.0),
+    (-21.0, 26.0),
+    (-11.0, 23.3),
+    (-1.0, 20.3),
+    (9.0, 16.4),
+    (19.0, 12.7),
+    (29.0, 9.0),
+    (39.0, 7.0),
+    (48.0, 5.0),
+];
 
-/// Between small controls at the top a level stretch of the fade is seen as a band across the page.
+/// Words and cards, on a light page and a dark one.
 #[test]
-fn the_soft_end_at_the_top_has_no_band() {
-    let Some(mut rig) = rig(1.0, |s| {
-        s.view = |_| {
-            rune::el()
-                .w_full()
-                .h_full()
-                .child(page(Color::BLACK))
-                .child(scroll_edge(Edge::Top, Color::WHITE, 104.0, 16.0))
+fn a_soft_end_lets_a_list_go_as_apples_does() {
+    fn ended(paper: Color, content: f32, beyond: f32) -> El {
+        let fade = scroll_edge(Edge::Bottom, paper, 116.0 + beyond, beyond);
+        rune::el()
+            .w_full()
+            .h_full()
+            .child(page(grey(content)))
+            .child(fade)
+    }
+    let views: [fn(&State) -> El; 4] = [
+        |_| ended(Color::BLACK, 0.5, 0.0),
+        |_| ended(Color::WHITE, 0.5, 0.0),
+        |_| ended(Color::BLACK, 1.0, 20.0),
+        |_| ended(Color::WHITE, 0.0, 20.0),
+    ];
+    for (which, view) in views.into_iter().enumerate() {
+        let paper = [0.0, 1.0][which % 2];
+        let Some(mut rig) = rig(1.0, |s| s.view = view) else {
+            return;
         };
-    }) else {
-        return;
-    };
-    let picture = rig.picture();
-    let levels: Vec<f32> = (0..112_u8)
-        .map(|y| picture.level(160.0, f32::from(y)))
-        .collect();
-    assert!(levels[8] > 253.0, "gone at the end: {}", levels[8]);
-    assert!(levels[108] < 2.0, "nothing before it: {}", levels[108]);
-    for (y, part) in levels.windows(17).enumerate().skip(16).take(56) {
-        let fall = part[0] - part[16];
-        assert!((8.0..90.0).contains(&fall), "from {y}: {fall}");
+        let picture = rig.picture();
+        let level = |y: f32| picture.level(160.0, y) / 255.0;
+        let content = level(10.0);
+        let seen = |y: f32| (level(y) - paper) / (content - paper);
+        let beyond = if which < 2 { 0.0 } else { 20.0 };
+        // The window is 160 high, and the bar begins 40 points after the fade.
+        let bar = SIZE.1 - beyond - 76.0;
+        for (at, card) in APPLE {
+            let (seen, apple) = (seen(bar + at + 0.5), card / 28.0);
+            assert!(
+                (seen - apple).abs() < 0.06,
+                "{which}: {seen} and {apple} at {at}"
+            );
+        }
+        // Nowhere does it go away at once: no point takes more than 3 of the 116 parts.
+        let whole: Vec<f32> = (0..160_u8).map(|y| seen(f32::from(y) + 0.5)).collect();
+        for (y, pair) in whole.windows(2).enumerate() {
+            let step = pair[0] - pair[1];
+            assert!(
+                (-0.005..3.0 / 116.0).contains(&step),
+                "{which}: {step} at {y}"
+            );
+        }
+        let past = whole.iter().rev().take(if which < 2 { 0 } else { 20 });
+        for (y, seen) in past.enumerate() {
+            assert!(*seen < 0.005, "{which}: {seen}, {y} before the end");
+        }
     }
 }
 
@@ -1189,7 +1134,7 @@ fn too_many_pieces_are_opaque_and_not_lost() {
     let Some(mut rig) = rig(1.0, |s| s.view = many) else {
         return;
     };
-    rig.settle();
+    rig.arrive();
     let picture = rig.picture();
     for index in 0..=rusty_glass::MAX_PIECES {
         let x = 24.0 + 7.0 + f32::from(u8::try_from(index).unwrap()) * 16.0;

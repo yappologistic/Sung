@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 default-members = ["crates/sung-app"]
 
 [workspace.package]
-version = "1.2.0"
+version = "1.3.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -97,7 +97,7 @@ ureq = { version = "3.6", features = ["socks-proxy"] }
 windows = "0.62"
 # What its macro for interfaces names.
 windows-core = "0.62"
-zbus = "6.8"
+zbus = "6.10"
 toml = "1.2"
 toml_edit = { version = "0.25", features = ["serde"] }
 

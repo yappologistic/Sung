@@ -9,12 +9,12 @@ use serde_json::Value;
 use sung_model::{
     Album, AlbumRef, Artist, ArtistRef, Collection, CollectionId, CollectionKind, More, PageBody,
     Playlist, SearchFilter, SearchResults, Secret, ServerFolder, Shelf, Source, Track, TrackId,
-    View,
+    View, hex,
 };
-use sung_net::{Cancel, Client, Limits, Method, Question};
+use sung_net::{Cancel, Client, Limits, Method, Question, escaped};
 
-use crate::connection::{Row, escaped, millis};
-use crate::ids::{Ids, chance, hex, shared};
+use crate::connection::{Row, millis};
+use crate::ids::{Ids, chance, shared};
 use crate::rows::{
     MOST, PAGE, after, list, lyrics, number, of_playlists, of_tracks, on_discs, search, songs,
     start, text,

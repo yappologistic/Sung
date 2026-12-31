@@ -1,6 +1,7 @@
 //! lrclib.net, a free collection of lyrics that needs no account. Its interface is described at
 //! <https://lrclib.net/docs>.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -9,13 +10,14 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::Value;
 use sung_model::{LyricLine, Lyrics, LyricsSource, OtherWords, Track};
-use sung_net::{Cancel, Client, Error, Limits};
+use sung_net::{Cancel, Client, Error, Limits, escaped};
 
-use crate::parse;
+use crate::{lyricsfile, parse};
 
 const SITE: &str = "https://lrclib.net";
 const LIMITS: Limits = Limits {
-    bytes: 1024 * 1024,
+    // Twenty songs with a time for every word are half a megabyte.
+    bytes: 4 * 1024 * 1024,
     time: Duration::from_secs(8),
 };
 /// The site itself accepts a length this far off.
@@ -47,6 +49,11 @@ struct Entry {
     instrumental: bool,
     plain_lyrics: Option<String>,
     synced_lyrics: Option<String>,
+    #[serde(default)]
+    has_word_sync: bool,
+    /// The same with a time for each word, if there is one.
+    #[serde(default)]
+    lyricsfile: Option<String>,
 }
 
 impl Lrclib {
@@ -76,32 +83,75 @@ impl Lrclib {
         if self.is_quiet() {
             return Ok(None);
         }
-        let mut exact = format!(
-            "{}/api/get?track_name={}&artist_name={}&duration={}",
-            self.site,
-            encode(&track.title),
-            encode(&artist.name),
-            length.as_secs()
-        );
-        if let Some(album) = &track.album {
-            let _ = write!(exact, "&album_name={}", encode(&album.title));
-        }
-        if let Some(entry) = self.ask::<Entry>(&exact, cancel)?
-            && fits(&entry, track, &artist.name, length)
-            && let Some(lyrics) = lyrics(&entry, length)
-        {
+        let exact = self.exact(track, &artist.name, length, cancel)?;
+        if let Some(lyrics) = exact.and_then(|entry| lyrics(&entry, length)) {
             return Ok(Some(lyrics));
         }
         // Stores write "Song (feat. B)" by "A, B" where the site has "Song" by "A". The album
         // also differs between editions. A search with the bare names finds those.
-        let found = self.search(&track.title, &artist.name, cancel)?;
-        let mut fitting: Vec<&Entry> = found
-            .iter()
-            .filter(|entry| fits(entry, track, &artist.name, length))
-            .collect();
-        // Timed words first, then the closest length.
-        fitting.sort_by_key(|entry| (entry.synced_lyrics.is_none(), apart(entry, length)));
-        Ok(fitting.into_iter().find_map(|entry| lyrics(entry, length)))
+        let found = self.fitting(track, &artist.name, length, cancel)?;
+        Ok(found.iter().find_map(|entry| lyrics(entry, length)))
+    }
+
+    /// The words of a song with a time for each of them, or `None`. Asks no more often than
+    /// [`Self::find`] does.
+    pub fn find_by_word(&self, track: &Track, cancel: &Cancel) -> Result<Option<Lyrics>, Error> {
+        let (Some(artist), Some(length)) = (track.artists.first(), track.duration) else {
+            return Ok(None);
+        };
+        if self.is_quiet() {
+            return Ok(None);
+        }
+        let fine = |entry: &Entry| {
+            let has_times = |lyrics: &Lyrics| lyrics.lines.iter().any(|l| !l.beats.is_empty());
+            lyrics(entry, length).filter(has_times)
+        };
+        let exact = self.exact(track, &artist.name, length, cancel)?;
+        if let Some(lyrics) = exact.as_ref().and_then(fine) {
+            return Ok(Some(lyrics));
+        }
+        let found = self.fitting(track, &artist.name, length, cancel)?;
+        Ok(found.iter().find_map(fine))
+    }
+
+    /// The entry for just this song, if there is one for this recording.
+    fn exact(
+        &self,
+        track: &Track,
+        artist: &str,
+        length: Duration,
+        cancel: &Cancel,
+    ) -> Result<Option<Entry>, Error> {
+        let mut exact = format!(
+            "{}/api/get?track_name={}&artist_name={}&duration={}",
+            self.site,
+            escaped(&track.title),
+            escaped(artist),
+            length.as_secs()
+        );
+        if let Some(album) = &track.album {
+            let _ = write!(exact, "&album_name={}", escaped(&album.title));
+        }
+        let found = self.ask::<Entry>(&exact, cancel)?;
+        Ok(found.filter(|entry| fits(entry, track, artist, length)))
+    }
+
+    /// The entries a search has for this recording, the best first.
+    fn fitting(
+        &self,
+        track: &Track,
+        artist: &str,
+        length: Duration,
+        cancel: &Cancel,
+    ) -> Result<Vec<Entry>, Error> {
+        let mut fitting = self.search(&track.title, artist, cancel)?;
+        fitting.retain(|entry| fits(entry, track, artist, length));
+        // Timed words first, then those with a time for each, then the closest length.
+        fitting.sort_by_key(|entry| {
+            let is_bare = entry.synced_lyrics.is_none() && !entry.has_word_sync;
+            (is_bare, !entry.has_word_sync, apart(entry, length))
+        });
+        Ok(fitting)
     }
 
     /// All the words there are for songs of this name by this artist, the likeliest first: those of
@@ -154,8 +204,8 @@ impl Lrclib {
         let search = format!(
             "{}/api/search?track_name={}&artist_name={}",
             self.site,
-            encode(&bare_title(title)),
-            encode(main_artist(artist))
+            escaped(&bare_title(title)),
+            escaped(main_artist(artist))
         );
         // An entry without a length or a name is left out, not the whole answer with it.
         let found: Vec<Value> = self.ask(&search, cancel)?.unwrap_or_default();
@@ -190,14 +240,21 @@ impl Lrclib {
 }
 
 /// The best text of an entry and its lines, for a song of this length.
-fn best(entry: &Entry, length: Duration) -> Option<(&str, Vec<LyricLine>)> {
+fn best(entry: &Entry, length: Duration) -> Option<(Cow<'_, str>, Vec<LyricLine>)> {
     if entry.instrumental {
         return None;
     }
-    [&entry.synced_lyrics, &entry.plain_lyrics]
+    let file = entry.lyricsfile.as_deref().filter(|_| entry.has_word_sync);
+    let by_word = file.and_then(lyricsfile::as_lrc).map(Cow::Owned);
+    let others = [&entry.synced_lyrics, &entry.plain_lyrics];
+    let others = others.into_iter().flatten().map(Into::into);
+    by_word
         .into_iter()
-        .flatten()
-        .map(|text| (text.as_str(), parse(text, Some(length))))
+        .chain(others)
+        .map(|text: Cow<'_, str>| {
+            let lines = parse(&text, Some(length));
+            (text, lines)
+        })
         .find(|(_, lines)| !lines.is_empty())
 }
 
@@ -264,17 +321,4 @@ fn fold(text: &str) -> String {
     } else {
         folded
     }
-}
-
-/// Percent-encodes everything a query value may not hold (RFC 3986, section 2.3).
-fn encode(text: &str) -> String {
-    let mut encoded = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    encoded
 }

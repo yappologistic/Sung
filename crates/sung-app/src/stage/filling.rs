@@ -10,10 +10,9 @@
 
 use std::cell::Cell;
 
-use rune::{Cursor, Drag, El, Phase, PointerEvent, Tx, WakeKey, WheelEvent, col, el};
+use rune::{Cursor, Drag, El, Phase, PointerEvent, Tx, WakeKey, WheelEvent, el};
 use sung_model::{Scene, Status, TrackId};
 use sung_theme::{metrics, motion, space, type_scale};
-use sung_ui::line;
 
 use crate::App;
 use crate::app::Face;
@@ -276,25 +275,15 @@ pub(crate) fn told(app: &App) -> Option<El> {
         return None;
     }
     let t = &app.theme();
-    let edge = if layout.compact() {
-        layout.class.margin()
-    } else {
-        space::HUGE
-    };
+    let edge = super::edge(&layout);
     Some(
-        col()
+        super::names(t, track, [type_scale::TITLE_LARGE, type_scale::BODY_LARGE])
             .key(format!("told {}", track.id.0))
             .pin(Some(edge), None, Some(edge), Some(space::XL))
             .h(metrics::PLAYER)
             .justify_center()
             .inert()
             .a11y_hidden()
-            .transition(motion::fade())
-            .child(line(&*track.title, type_scale::TITLE_LARGE, t.on_surface))
-            .child(line(
-                track.artist_line(),
-                type_scale::BODY_LARGE,
-                t.on_surface_variant,
-            )),
+            .transition(motion::fade()),
     )
 }

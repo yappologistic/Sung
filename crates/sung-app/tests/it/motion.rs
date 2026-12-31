@@ -91,8 +91,8 @@ fn a_playing_song_wakes_no_hidden_window() {
         let runtime = rig.runtime();
         assert!(runtime.next_wake().is_some(), "{name}, seen");
         runtime.set_live_visible(false);
-        // The wake that was asked for before still comes.
-        rig.wait(0.5);
+        // The wake that was asked for before still comes: the next word may be a second away.
+        rig.wait(1.5);
         assert_eq!(rig.runtime().next_wake(), None, "{name}, hidden");
         rig.runtime().set_live_visible(true);
         rig.wait(0.1);

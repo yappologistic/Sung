@@ -1996,7 +1996,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rusty-glass"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "rune",
  "sung-testkit",
@@ -2181,7 +2181,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "sung-app"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "allocation-counter",
  "parking_lot",
@@ -2205,14 +2205,14 @@ dependencies = [
 
 [[package]]
 name = "sung-assets"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "rune",
 ]
 
 [[package]]
 name = "sung-audio"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "allocation-counter",
  "cpal",
@@ -2230,7 +2230,7 @@ dependencies = [
 
 [[package]]
 name = "sung-catalog"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2246,7 +2246,7 @@ dependencies = [
 
 [[package]]
 name = "sung-cider"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2260,7 +2260,7 @@ dependencies = [
 
 [[package]]
 name = "sung-covers"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "serde_json",
@@ -2275,7 +2275,7 @@ dependencies = [
 
 [[package]]
 name = "sung-desktop"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -2297,7 +2297,7 @@ dependencies = [
 
 [[package]]
 name = "sung-files"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "dunce",
  "parking_lot",
@@ -2308,12 +2308,13 @@ dependencies = [
  "sung-model",
  "sung-native",
  "sung-process",
+ "sung-testkit",
  "tempfile",
 ]
 
 [[package]]
 name = "sung-language"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2321,7 +2322,7 @@ dependencies = [
 
 [[package]]
 name = "sung-lyrics"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2332,16 +2333,17 @@ dependencies = [
 
 [[package]]
 name = "sung-model"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "serde",
  "serde_json",
  "sung-language",
+ "sung-testkit",
 ]
 
 [[package]]
 name = "sung-native"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -2362,11 +2364,12 @@ dependencies = [
 
 [[package]]
 name = "sung-net"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "allocation-counter",
  "parking_lot",
  "sung-language",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
  "ureq",
@@ -2374,7 +2377,7 @@ dependencies = [
 
 [[package]]
 name = "sung-process"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "rustix",
@@ -2387,7 +2390,7 @@ dependencies = [
 
 [[package]]
 name = "sung-server"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "md-5",
  "parking_lot",
@@ -2403,7 +2406,7 @@ dependencies = [
 
 [[package]]
 name = "sung-state"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "serde",
@@ -2428,7 +2431,7 @@ dependencies = [
 
 [[package]]
 name = "sung-store"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "memchr",
  "parking_lot",
@@ -2445,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "sung-testkit"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "sung-model",
@@ -2454,7 +2457,7 @@ dependencies = [
 
 [[package]]
 name = "sung-theme"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "rune",
  "sung-language",
@@ -2462,10 +2465,11 @@ dependencies = [
 
 [[package]]
 name = "sung-ui"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "parking_lot",
  "rune",
+ "rusty-glass",
  "sung-assets",
  "sung-language",
  "sung-theme",
@@ -3049,7 +3053,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -3060,9 +3064,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "6.8.0"
+version = "6.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9aefdaeb64fd23280fd64bb0a13426ee68489806517c05b2702156b0c7199882"
+checksum = "7f5d46d7b6e3404f3c333cd18f628991141ba5eb5af92f66fd4f358f2135ffca"
 dependencies = [
  "async-trait",
  "bitflags",
@@ -3089,9 +3093,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "6.8.0"
+version = "6.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1dfa059ddc1df07102fa4990cce0fa04b784ed11da0633e4ef77b0fdf088b9e8"
+checksum = "681247bdd0bae41f81cf1de7e53b4560b9d561fc9e40864ddab890b4f2cf1ba4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3101,9 +3105,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_utils"
-version = "6.2.0"
+version = "6.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b180774785a9d3ae6695dbf0d0baac91eb4facef62f7be0007d3e3965d86fc6"
+checksum = "c5b2310dfa134c532b09cb7449ff9ffa9eae99b4bbfb405dc65d8a9e1dce0e9b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3141,19 +3145,19 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zocket"
-version = "0.2.1"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c1011bb7a399425406a26c6f596feccb54832e0aa26faec7281561a5c514cc1"
+checksum = "be8eafa6d56f6eb4297814ce6df32f8a08a4f48a045e6afcc64704ef7c5cb291"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "zoter"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f443372a23cd604c033c0ada0ac496fab76f72d77bc994ab6a25b71a293bb71b"
+checksum = "b726c9307cab4f40398255f35c4fcab7388ab2a842a1833cef0c33d25c7e35b8"
 dependencies = [
  "libc",
  "tracing",
@@ -3162,14 +3166,14 @@ dependencies = [
 
 [[package]]
 name = "zruntime"
-version = "0.2.5"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48c0667dd8e1db295f4b839a567215743351653ab1668026f47bf8ebc848eb23"
+checksum = "e2cd8a3fd6e3ebdf7f59450972a15f22d86fb97c6e6b07b574f9c7391ec20e4f"
 dependencies = [
  "futures-core",
  "futures-io",
  "libc",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zocket",
 ]

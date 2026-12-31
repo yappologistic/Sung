@@ -14,7 +14,7 @@ const PARTS: usize = 4;
 /// film. All others are still,
 /// also with a song on: its clock stands in these. So is the weather, which rests in a window that
 /// nobody uses, as this one is.
-const ALIVE: [&str; 21] = [
+const ALIVE: [&str; 23] = [
     "home-loading",
     "discover-loading",
     "home-buffering",
@@ -35,6 +35,8 @@ const ALIVE: [&str; 21] = [
     "horizon",
     "horizon-lyrics",
     "drift",
+    "flow",
+    "flow-lyrics",
     "glow",
 ];
 

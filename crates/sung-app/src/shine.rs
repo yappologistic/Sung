@@ -244,6 +244,7 @@ mod tests {
         let ms = Duration::from_millis;
         let beat = |start, end| Beat {
             start: ms(start),
+            stop: None,
             end,
         };
         let line = LyricLine {

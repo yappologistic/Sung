@@ -1,6 +1,9 @@
 //! Draws every screen and state into pictures, without a window.
 //!
-//! `cargo run -p sung-app --example scenes -- <directory> [scene or all] [width or all] [scale]`
+//! `cargo run -p sung-app --example scenes -- <directory> [scenes or all] [width or all] [scale] [cover]`
+//!
+//! Several scenes stand side by side with commas between them. With `cover` at the end the colour of
+//! buttons comes from the cover, whatever the scene says.
 //!
 //! The width is one of those below, or any size of a window, as in `2560x1440`.
 //!
@@ -22,6 +25,7 @@ use std::time::Duration;
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use scenes::{SCENES, Scene, act, open};
 use sung_app::App;
+use sung_model::Colour;
 use sung_testkit::State;
 
 /// The window sizes, one in each class of width but the fourth, which differs from the third
@@ -56,17 +60,21 @@ fn main() -> io::Result<()> {
             .collect(),
     };
     let scale = arguments.next().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+    let of_cover = arguments.next().is_some_and(|word| word == "cover");
     fs::create_dir_all(&folder)?;
     let mut gpu = None;
     for scene in SCENES {
-        if only.as_ref().is_some_and(|only| only != scene.name) {
+        if only
+            .as_ref()
+            .is_some_and(|only| only.split(',').all(|name| name != scene.name))
+        {
             continue;
         }
         for &size in &sizes {
             for dark in [false, true] {
                 let theme = if dark { "dark" } else { "light" };
                 let name = format!("{}-{}-{theme}", scene.name, size.0);
-                match draw(scene, size, scale, dark, &mut gpu) {
+                match draw(scene, size, (scale, of_cover), dark, &mut gpu) {
                     Ok(picture) => save(&Path::new(&folder).join(name + ".ppm"), &picture)?,
                     Err(problem) => writeln!(io::stderr(), "{name}: {problem}")?,
                 }
@@ -77,7 +85,7 @@ fn main() -> io::Result<()> {
     if only.is_none_or(|only| only == "mini") {
         for dark in [false, true] {
             let theme = if dark { "dark" } else { "light" };
-            let picture = draw(&MINI, MINI_SIZE, scale, dark, &mut gpu);
+            let picture = draw(&MINI, MINI_SIZE, (scale, of_cover), dark, &mut gpu);
             let picture = picture.map_err(io::Error::other)?;
             save(
                 &Path::new(&folder).join(format!("mini-{theme}.ppm")),
@@ -100,11 +108,14 @@ const MINI_SIZE: (f32, f32) = (440.0, 220.0);
 fn draw(
     scene: &Scene,
     size: (f32, f32),
-    scale: f32,
+    (scale, of_cover): (f32, bool),
     dark: bool,
     gpu: &mut Option<Arc<rune::Gpu>>,
 ) -> Result<RgbaFrame, String> {
     let (app, engine) = open(scene);
+    if of_cover {
+        engine.change(|now| Arc::make_mut(&mut now.settings).colour = Colour::Cover);
+    }
     let config = HeadlessStepperConfig::default()
         .size(size.0, size.1)
         .scale(scale)
