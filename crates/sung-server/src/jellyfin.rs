@@ -11,9 +11,9 @@ use sung_model::{
     Album, AlbumRef, Artist, ArtistRef, Collection, CollectionId, CollectionKind, More, PageBody,
     Playlist, SearchFilter, SearchResults, Secret, ServerFolder, Source, Track, TrackId, View,
 };
-use sung_net::{Cancel, Client, Limits, Method, Question};
+use sung_net::{Cancel, Client, Limits, Method, Question, escaped};
 
-use crate::connection::{Row, escaped};
+use crate::connection::Row;
 use crate::ids::{Ids, chance, joined};
 use crate::rows::{
     MOST, PAGE, after, list, lyrics, number, of_playlists, of_tracks, on_discs, search, songs,

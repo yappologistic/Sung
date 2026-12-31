@@ -87,6 +87,8 @@ pub(crate) struct SavedQueue {
 /// them, but once this many times as long as it took has passed: at most a tenth of the time goes
 /// into it, however large it is.
 const REST: u32 = 9;
+/// The most files that are written in one step. If it fails, none of them is there.
+const TOGETHER: usize = 5_000;
 
 impl Writer {
     /// Works until every sender is gone and nothing is waiting.
@@ -436,12 +438,20 @@ pub(crate) fn set_note(
     Ok(())
 }
 
-/// Removes writes that a later one replaces.
+/// Removes writes that a later one replaces, and does those of files that follow each other at once.
+/// The ids of files are spread over the whole library, so that a few songs change as many pages of
+/// it as many do.
 fn drop_superseded(jobs: &mut Vec<Job>) {
     let (mut queue, mut player, mut settings) = (false, false, false);
     let (mut notes, mut shifts) = (HashSet::new(), HashSet::new());
     let mut kept: Vec<Job> = Vec::with_capacity(jobs.len());
-    for job in jobs.drain(..).rev() {
+    for mut job in jobs.drain(..).rev() {
+        if let (Job::KeepFiles(files), Some(Job::KeepFiles(later))) = (&mut job, kept.last_mut())
+            && files.len() + later.len() <= TOGETHER
+        {
+            files.append(later);
+            kept.pop();
+        }
         let replaced = match &job {
             Job::Queue(..) => std::mem::replace(&mut queue, true),
             Job::Player(_) => std::mem::replace(&mut player, true),

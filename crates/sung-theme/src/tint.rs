@@ -27,7 +27,12 @@ const GREY: f64 = 6.0;
 impl Tint {
     /// The tint of `source`, which is `0xRRGGBB`.
     pub fn new(source: u32, dark: bool, high_contrast: bool) -> Self {
-        let from = measure(Rgb::from_u32(source));
+        Self::of(Rgb::from_u32(source), dark, high_contrast)
+    }
+
+    /// The same for a colour that was measured.
+    pub fn of(source: Rgb, dark: bool, high_contrast: bool) -> Self {
+        let from = measure(source);
         // Material's `primaryContainer` has 48 of a vivid colour and a figure on it may have more.
         let strength = |most: f64| {
             if from.chroma < GREY {

@@ -25,6 +25,7 @@ sung-native.workspace = true
 dunce.workspace = true
 
 [dev-dependencies]
+sung-testkit.workspace = true
 tempfile.workspace = true
 
 [lints]

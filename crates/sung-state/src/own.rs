@@ -64,8 +64,8 @@ impl Own {
             .get_or_insert_with(|| songs.iter().map(|song| text(song)).collect());
         let mut found: Vec<_> = texts
             .iter()
-            .zip(&**songs)
-            .filter_map(|((title, line), song)| {
+            .enumerate()
+            .filter_map(|(place, (title, line))| {
                 let rank = if title.starts_with(&words) {
                     0
                 } else if has_words(title, &words) {
@@ -78,17 +78,20 @@ impl Own {
                 } else {
                     return None;
                 };
-                Some((rank, title, song))
+                // The songs are by id, so among equals that decides.
+                Some((rank, title, place))
             })
             .collect();
-        found.sort_unstable_by(|(rank, title, song), (other_rank, other_title, other)| {
-            (rank, title, &song.id.0).cmp(&(other_rank, other_title, &other.id.0))
-        });
+        // One letter is in nearly every song, and only the first few are shown.
+        if found.len() > SONGS {
+            found.select_nth_unstable(SONGS);
+            found.truncate(SONGS);
+        }
+        found.sort_unstable();
         Loadable::Ready(PageBody::Search(SearchResults {
             tracks: found
                 .into_iter()
-                .take(SONGS)
-                .map(|(_, _, song)| Arc::clone(song))
+                .filter_map(|(_, _, place)| songs.get(place).cloned())
                 .collect(),
             albums: groups(&library.albums, &words),
             artists: groups(&library.artists, &words),
@@ -172,6 +175,50 @@ mod tests {
         assert_eq!(find("nothing"), Vec::<String>::new());
     }
 
+    /// What is shown is the beginning of all that is found, in its order.
+    #[test]
+    fn the_first_few_are_those_of_all_that_is_found() {
+        let mut dice = sung_testkit::Dice(9);
+        let words = ["a", "an", "ann", "night", "Níght", "song", "b"];
+        for _ in 0..200 {
+            let mut songs: Vec<_> = (0..dice.below(60))
+                .map(|number| {
+                    let title = format!("{} {}", dice.one(&words), dice.one(&words));
+                    let mut song = (*song(&title, dice.one(&words), dice.one(&words))).clone();
+                    song.id = TrackId(format!("{number:02}").into());
+                    Arc::new(song)
+                })
+                .collect();
+            songs.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+            let asked = fold(dice.one(&words));
+            let mut all: Vec<_> = songs
+                .iter()
+                .filter_map(|song| {
+                    let (title, line) = text(song);
+                    let rank = if title.starts_with(&asked) {
+                        0
+                    } else if has_words(&title, &asked) {
+                        1
+                    } else if title.contains(&asked) || line.contains(&asked) {
+                        2
+                    } else {
+                        return None;
+                    };
+                    Some((rank, title, song.id.clone()))
+                })
+                .collect();
+            all.sort_unstable();
+            let wanted: Vec<_> = all.into_iter().take(SONGS).map(|(_, _, id)| id).collect();
+            let mut own = Own::new(songs.into());
+            let Loadable::Ready(PageBody::Search(found)) = own.find(&asked, &Library::default())
+            else {
+                panic!("an answer of another kind");
+            };
+            let found: Vec<_> = found.tracks.iter().map(|song| song.id.clone()).collect();
+            assert_eq!(found, wanted, "{asked}");
+        }
+    }
+
     /// Making the texts of a large library takes a tenth of a second, in which nothing else is
     /// answered, and there may be a change with each song that plays.
     #[test]
@@ -206,6 +253,40 @@ mod tests {
         for words in ["bob", "song 1", "ann 5", "song 30", ""] {
             let found = own.find(words, &library);
             assert_eq!(found, Own::new(now.clone().into()).find(words, &library));
+        }
+    }
+
+    #[test]
+    #[ignore = "it measures and proves nothing"]
+    fn measure_a_large_library() {
+        for count in [1_000, 10_000, 100_000] {
+            let songs = |number: usize| {
+                let words = ["Amber", "Song", "Night", "River", "Stone", "Glass", "Paper"];
+                let word = |by: usize| words[number / by % words.len()];
+                let title = format!("{} {} {number:06}", word(1), word(7));
+                let artist = format!("{} Ann {}", word(140), number / 140);
+                song(&title, &artist, &format!("{} {}", word(14), number / 14))
+            };
+            let mut songs: Vec<_> = (0..count).map(songs).collect();
+            songs.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+            let mut own = Own::new(songs.into());
+            let library = Library::default();
+            for words in [
+                "first", "s", "so", "son", "song", "song a", "ann 77", "nothing",
+            ] {
+                let mut times: Vec<_> = (0..5)
+                    .map(|_| {
+                        let begin = std::time::Instant::now();
+                        own.find(words, &library);
+                        begin.elapsed()
+                    })
+                    .collect();
+                times.sort_unstable();
+                println!(
+                    "{count:>6} {words:<8} {:?}, at most {:?}",
+                    times[2], times[4]
+                );
+            }
         }
     }
 }

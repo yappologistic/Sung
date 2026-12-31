@@ -13,8 +13,13 @@ pub(crate) type Encoded = [f32; 3];
 /// `sqrt(1.05 * 0.05) - 0.05`, from the contrast formula in WCAG 2.2.
 pub(crate) const EVEN: f32 = 0.179;
 
+/// `clamp` lets through what is no number, and `max` makes it 0.
+fn channel(v: f32) -> f32 {
+    v.clamp(0.0, 1.0).max(0.0)
+}
+
 fn encode_channel(v: f32) -> f32 {
-    let v = v.clamp(0.0, 1.0);
+    let v = channel(v);
     if v <= 0.003_130_8 {
         v * 12.92
     } else {
@@ -23,12 +28,22 @@ fn encode_channel(v: f32) -> f32 {
 }
 
 fn decode_channel(v: f32) -> f32 {
-    let v = v.clamp(0.0, 1.0);
+    let v = channel(v);
     if v <= 0.040_45 {
         v / 12.92
     } else {
         ((v + 0.055) / 1.055).powf(2.4)
     }
+}
+
+/// Every value of eight bits, decoded.
+pub(crate) fn decoded() -> [f32; 256] {
+    let mut value = 0_u16;
+    [(); 256].map(|()| {
+        let light = decode_channel(f32::from(value) / 255.0);
+        value += 1;
+        light
+    })
 }
 
 pub(crate) fn encode(colour: Color) -> Encoded {
@@ -64,5 +79,26 @@ pub(crate) fn pole(ground: Encoded) -> Encoded {
         [0.0; 3]
     } else {
         [1.0; 3]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// All of the eight bits come back, in their order, and what is no colour is one of the ends.
+    #[test]
+    fn every_value_comes_back() {
+        let light = decoded();
+        assert!(light.is_sorted_by(|a, b| a < b));
+        for (value, light) in (0_u8..=255).zip(light) {
+            let back = encode_channel(light) * 255.0;
+            assert!((back - f32::from(value)).abs() < 1e-2, "{value} is {back}");
+        }
+        for turn in [encode_channel, decode_channel] {
+            let ends = [f32::NAN, f32::NEG_INFINITY, -1.0, 7.0, f32::INFINITY].map(turn);
+            assert_eq!(ends.map(f32::round), [0.0, 0.0, 0.0, 1.0, 1.0]);
+            assert!(ends.iter().all(|v| (0.0..=1.0).contains(v)), "{ends:?}");
+        }
     }
 }

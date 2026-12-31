@@ -3,7 +3,6 @@
 //! A file's modification time is when it was last used, so the directory needs no index and
 //! nothing can disagree with it. Every method may be called from any thread.
 
-use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,6 +11,7 @@ use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
 use sha2::{Digest as _, Sha256};
+use sung_model::hex;
 
 /// Unfinished files have this ending. One left behind by a crash is removed after a day, which
 /// is longer than any download takes.
@@ -44,11 +44,8 @@ impl DiskCache {
     }
 
     fn path(&self, key: &str) -> PathBuf {
-        let digest = Sha256::digest(key.as_bytes());
-        let mut name = String::with_capacity(32);
-        for byte in digest.iter().take(16) {
-            let _ = write!(name, "{byte:02x}");
-        }
+        let mut name = hex(&Sha256::digest(key.as_bytes()));
+        name.truncate(32);
         self.directory.join(name)
     }
 

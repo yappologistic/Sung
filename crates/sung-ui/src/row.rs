@@ -58,6 +58,8 @@ pub struct Row<'a> {
     /// A word about it, of which the first letter is seen.
     mark: Option<&'static str>,
     chosen: bool,
+    /// The font of its title, where that is not the usual one.
+    family: Option<String>,
     aside: Option<Aside>,
 }
 
@@ -111,6 +113,7 @@ impl<'a> Row<'a> {
             dim: false,
             mark: None,
             chosen: false,
+            family: None,
             aside: None,
         }
     }
@@ -253,6 +256,13 @@ impl<'a> Row<'a> {
         self
     }
 
+    /// Its title is set in this font, for a list of fonts.
+    #[must_use]
+    pub fn set_in(mut self, family: impl Into<String>) -> Self {
+        self.family = Some(family.into());
+        self
+    }
+
     /// The element. Chain `on_press` and `on_secondary_press` to it.
     pub fn build(self) -> El {
         let t = self.t;
@@ -260,6 +270,10 @@ impl<'a> Row<'a> {
         let loud = if self.dim { quiet } else { t.on_surface };
         let title = |style: TextStyle| {
             let name = line(&self.title, style, loud);
+            let name = match &self.family {
+                Some(family) => name.span_family(0..self.title.len(), &**family),
+                None => name,
+            };
             if let Some(word) = self.mark {
                 // A long name loses its end, never the letter.
                 row()

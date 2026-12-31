@@ -4,6 +4,7 @@ use rune::Color;
 
 use crate::hct::Rgb;
 use crate::scheme::{Scheme, Theme, colour, content_accent, usual_containers};
+use crate::tint::Tint;
 use crate::{contrast, state, wash};
 
 impl Theme {
@@ -37,12 +38,12 @@ impl Theme {
     /// drawn on it, for a control in `ink` on whatever this theme is for.
     ///
     /// A shade of the ink is enough beside another sign, and it lets glass through. With high
-    /// contrast it is the ink itself.
+    /// contrast it is the ink itself, and on the page of a cover it has the cover's colour.
     pub fn chosen(&self, ink: Color) -> (Color, Color) {
         if self.high_contrast {
             (ink, contrast::pole(ink))
         } else {
-            (state::selected(ink), ink)
+            self.tint.unwrap_or((state::selected(ink), ink))
         }
     }
 
@@ -99,5 +100,35 @@ impl Theme {
         } else {
             self
         }
+    }
+
+    /// Makes the glass on the page of a cover from that cover's colour: a quiet container of its
+    /// hue. Every control there goes along with play, whose colour has to be set before. The
+    /// surfaces and the words stay as they are.
+    ///
+    /// With high contrast glass is black or white, whatever the colour.
+    #[must_use]
+    pub fn with_tint(self, source: Rgb) -> Self {
+        if self.high_contrast {
+            return self;
+        }
+        let tint = Tint::of(source, self.dark, false);
+        Self {
+            tint: Some((tint.ground, tint.ink)),
+            primary: self.accent,
+            on_primary: self.on_accent,
+            ..self
+        }
+    }
+
+    /// What glass is made of, and the ink on it.
+    pub fn glass(&self) -> (Color, Color) {
+        self.tint
+            .unwrap_or((self.surface_container_highest, self.on_surface))
+    }
+
+    /// Whether glass has the colour of a cover.
+    pub fn is_tinted(&self) -> bool {
+        self.tint.is_some()
     }
 }

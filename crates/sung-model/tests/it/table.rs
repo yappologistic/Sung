@@ -1,4 +1,5 @@
 use sung_model::{Column, Columns, Layout, Setting, Settings, Sort, SortBy};
+use sung_testkit::Dice;
 
 #[test]
 fn a_list_has_the_columns_it_always_had() {
@@ -18,22 +19,16 @@ fn a_list_has_the_columns_it_always_had() {
 
 #[test]
 fn whatever_is_chosen_every_column_stays_wide_enough_and_comes_back() {
-    let mut seed = 11_u64;
-    let mut random = move |below: u64| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed % below
-    };
+    let mut dice = Dice(11);
     for _ in 0..300 {
         let mut columns = Columns::default();
         for _ in 0..40 {
-            let column = Column::ALL[random(11) as usize];
-            if random(3) == 0 {
+            let column = *dice.one(&Column::ALL);
+            if dice.below(3) == 0 {
                 columns = columns.turned(column);
             } else {
                 let before: Vec<_> = columns.shown().collect();
-                let wide = f32::from(u16::try_from(random(40_000)).unwrap()) - 10_000.0;
+                let wide = f32::from(u16::try_from(dice.below(40_000)).unwrap()) - 10_000.0;
                 columns = columns.drawn(&[(column, wide)]);
                 let after: Vec<_> = columns.shown().collect();
                 assert_eq!(after, before, "how wide it is does not take it away");

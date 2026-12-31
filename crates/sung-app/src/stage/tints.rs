@@ -61,7 +61,7 @@ impl App {
     /// Goes on to the colours of the song that plays. Returns whether they are on their way, and
     /// whether the view has to look at them anew.
     pub(super) fn tint(&mut self, scene: Scene, passed: f32, still: bool) -> (bool, bool) {
-        let page = self.scenery.dark.get();
+        let page = self.scenery.dress.get();
         let dark = page.map_or_else(|| self.theme().dark, |page| page.dark);
         let kept = self.scenery.tints.take();
         let kept = kept.filter(|tints| tints.scene == scene);

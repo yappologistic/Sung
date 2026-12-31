@@ -49,6 +49,7 @@ mod keeping;
 mod keys;
 mod launch;
 pub mod layout;
+mod lettering;
 mod level;
 mod lifting;
 mod lyrics;

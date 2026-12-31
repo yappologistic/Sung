@@ -751,6 +751,7 @@ msgstr "Desconectar"
 
 #: crates/sung-app/src/connect.rs
 #: crates/sung-app/src/folders.rs
+#: crates/sung-app/src/lettering.rs
 #: crates/sung-app/src/picking.rs
 #: crates/sung-app/src/shelving.rs
 #: crates/sung-app/src/taste.rs
@@ -1413,6 +1414,40 @@ msgstr "La música se detendrá."
 #: crates/sung-app/src/keeping.rs
 msgid "Close Sung?"
 msgstr "¿Cerrar Sung?"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Font"
+msgstr "Fuente"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Choose"
+msgstr "Elegir"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Find a font"
+msgstr "Buscar una fuente"
+
+#: crates/sung-app/src/lettering.rs
+msgid "No fonts"
+msgstr "Ninguna fuente"
+
+#: crates/sung-app/src/lettering.rs
+msgid "1 font"
+msgid_plural "{count} fonts"
+msgstr[0] "1 fuente"
+msgstr[1] "{count} fuentes"
+
+#: crates/sung-app/src/lettering.rs
+msgid "No font has this name"
+msgstr "Ninguna fuente tiene ese nombre"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Looking for fonts"
+msgstr "Buscando fuentes"
+
+#: crates/sung-app/src/lettering.rs
+msgid "Fonts"
+msgstr "Fuentes"
 
 #: crates/sung-app/src/level.rs
 msgid "Solid, as the system asks"

@@ -129,8 +129,8 @@ pub(crate) struct Scenery {
     drawn: RefCell<backdrop::Drawn>,
     /// Whether the graphics card cannot draw the setting. What can be drawn without it is.
     pub(crate) plain: Cell<bool>,
-    /// The colours of the page and of what floats over it, where they are not the window's.
-    pub(crate) dark: Cell<Option<Theme>>,
+    /// The colours of the page and of what floats over it, while it is open.
+    pub(crate) dress: Cell<Option<Theme>>,
     /// How much of the window's own colour lies over the backdrop behind every page, where there is
     /// one.
     veil: Cell<Option<f32>>,
@@ -372,7 +372,7 @@ impl App {
 
     /// What `draw` draws, in the colours of the now playing page while it is open.
     pub(crate) fn on_page<T>(&self, draw: impl FnOnce() -> T) -> T {
-        let Some(page) = self.scenery.dark.get() else {
+        let Some(page) = self.scenery.dress.get() else {
             return draw();
         };
         let window = self.theme.replace(page);

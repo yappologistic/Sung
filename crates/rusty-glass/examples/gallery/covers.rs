@@ -3,8 +3,10 @@
 
 use rune::Pixels;
 
-/// Pixels per side.
-const SIDE: u16 = 320;
+/// Pixels per side: enough for a picture 256 points wide at scale 2.
+const SIDE: u16 = 512;
+/// Samples per side of a pixel that has an edge in it.
+const FINE: u8 = 3;
 /// How many different pictures there are.
 pub(crate) const COUNT: usize = 12;
 
@@ -21,9 +23,10 @@ fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [ar + (br - ar) * t, ag + (bg - ag) * t, ab + (bb - ab) * t]
 }
 
-/// 1 inside, 0 outside, soft over one pixel. `d` is a distance in picture widths.
+/// 1 inside, 0 outside. `d` is a distance in picture widths. Edges are smoothed later, for all
+/// kinds of them alike.
 fn inside(d: f32) -> f32 {
-    (0.5 - d * f32::from(SIDE)).clamp(0.0, 1.0)
+    if d < 0.0 { 1.0 } else { 0.0 }
 }
 
 fn disc(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 {
@@ -195,22 +198,76 @@ fn colour(picture: usize, x: f32, y: f32) -> Rgb {
 /// All pictures, once, at the start.
 pub(crate) fn all() -> Vec<Pixels> {
     (0..COUNT)
-        .map(|picture| {
-            let side = f32::from(SIDE);
-            let mut rgba = Vec::with_capacity(usize::from(SIDE).pow(2) * 4);
-            for row in 0..SIDE {
-                for column in 0..SIDE {
-                    let (x, y) = (
-                        (f32::from(column) + 0.5) / side,
-                        (f32::from(row) + 0.5) / side,
-                    );
-                    rgba.extend(colour(picture, x, y).map(rune_byte));
-                    rgba.push(255);
-                }
-            }
-            Pixels::from_rgba(u32::from(SIDE), u32::from(SIDE), rgba)
-        })
+        .map(|picture| paint(picture, [SIDE, SIDE]))
         .collect()
+}
+
+/// One picture, on as many threads as there are. What is wider than high shows more of the same.
+pub(crate) fn paint(picture: usize, [width, height]: [u16; 2]) -> Pixels {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    let rows: Vec<u16> = (0..height).collect();
+    let bands = rows.chunks(rows.len().div_ceil(threads).max(1));
+    let rgba = std::thread::scope(|scope| {
+        let bands: Vec<_> = bands
+            .map(|band| scope.spawn(move || paint_rows(picture, [width, height], band)))
+            .collect();
+        bands
+            .into_iter()
+            .flat_map(|band| band.join().unwrap_or_default())
+            .collect()
+    });
+    Pixels::from_rgba(u32::from(width), u32::from(height), rgba)
+}
+
+/// Every pixel gets one sample, at the corners, and those with an edge between their corners get
+/// more. Few do, and that takes a fraction of the time. Plain loops: this has to be quick in a
+/// build for debugging as well.
+#[expect(
+    clippy::many_single_char_names,
+    reason = "corners, coordinates and channels"
+)]
+fn paint_rows(picture: usize, [width, height]: [u16; 2], rows: &[u16]) -> Vec<u8> {
+    let scale = 1.0 / f32::from(height);
+    let line = |row: f32| -> Vec<Rgb> {
+        (0..=width)
+            .map(|column| colour(picture, f32::from(column) * scale, row * scale))
+            .collect()
+    };
+    let mut rgba = Vec::with_capacity(rows.len() * usize::from(width) * 4);
+    let mut above = line(rows.first().copied().map_or(0.0, f32::from));
+    for row in rows {
+        let row = f32::from(*row);
+        let below = line(row + 1.0);
+        let mut column = 0.0;
+        for (above, below) in above.windows(2).zip(below.windows(2)) {
+            let ([a, b], [c, d]) = (above, below) else {
+                continue;
+            };
+            let mut shown = *a;
+            if differ(a, b) || differ(a, c) || differ(a, d) {
+                shown = [0.0; 3];
+                for v in 0..FINE {
+                    let y = (row + (f32::from(v) + 0.5) / f32::from(FINE)) * scale;
+                    for u in 0..FINE {
+                        let x = (column + (f32::from(u) + 0.5) / f32::from(FINE)) * scale;
+                        let [r, g, b] = colour(picture, x, y);
+                        let [red, green, blue] = shown;
+                        shown = [red + r, green + g, blue + b];
+                    }
+                }
+                shown = shown.map(|v| v / f32::from(FINE).powi(2));
+            }
+            let [r, g, b] = shown;
+            rgba.extend_from_slice(&[rune_byte(r), rune_byte(g), rune_byte(b), 255]);
+            column += 1.0;
+        }
+        above = below;
+    }
+    rgba
+}
+
+fn differ([red, green, blue]: &Rgb, [r, g, b]: &Rgb) -> bool {
+    (red - r).abs() + (green - g).abs() + (blue - b).abs() > 0.08
 }
 
 #[expect(

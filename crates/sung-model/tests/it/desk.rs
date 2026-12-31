@@ -1,6 +1,7 @@
 //! What a person types and leaves out: the address of a proxy, songs and artists.
 
 use sung_model::{ArtistRef, DeskChoice, NotForMe, Setting, Settings, Unwanted, proxy_address};
+use sung_testkit::Dice;
 
 #[test]
 fn an_address_is_written_as_every_program_reads_it() {
@@ -76,15 +77,11 @@ fn what_is_no_address_stays_until_it_is_put_right() {
 #[test]
 fn what_is_kept_is_an_address_already() {
     let signs: Vec<char> = "ab1.-:/@[]#? \n%socks5http".chars().collect();
-    let mut seed = 11_u64;
+    let mut dice = Dice(11);
     let mut sound = 0;
     for _ in 0..200_000 {
-        let mut next = |below: usize| {
-            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-            (seed >> 33) as usize % below
-        };
-        let start = ["", "http://", "socks5://", "socks5h://"][next(4)];
-        let rest: String = (0..next(9)).map(|_| signs[next(signs.len())]).collect();
+        let start = dice.one(&["", "http://", "socks5://", "socks5h://"]);
+        let rest: String = (0..dice.below(9)).map(|_| *dice.one(&signs)).collect();
         let typed = format!("{start}{rest}");
         let Some(address) = proxy_address(&typed) else {
             continue;

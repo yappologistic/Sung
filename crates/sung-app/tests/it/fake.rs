@@ -179,6 +179,12 @@ impl Engine for Fake {
         self.0.now.borrow().clone()
     }
 
+    fn fonts(&self) -> Option<Arc<[Arc<str>]>> {
+        let made_up = (1..=40).map(|number| format!("Made Up {number}").into());
+        let long = "A Font With A Name That Somebody Made As Long As They Could Condensed".into();
+        Some(std::iter::once(long).chain(made_up).collect())
+    }
+
     fn has_discord(&self) -> bool {
         self.0.discord.get()
     }

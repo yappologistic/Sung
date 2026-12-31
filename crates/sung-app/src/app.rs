@@ -276,6 +276,8 @@ pub(crate) enum Overlay {
     Earlier,
     /// What every request goes through, as it was typed.
     Proxy(Box<TextEdit>),
+    /// The fonts there are, and what one is looked for with.
+    Fonts(Box<TextEdit>),
     /// Whether to stop the music and close.
     Closing,
     /// Something the person has to know, with a title.
@@ -441,6 +443,7 @@ pub struct App {
     pub(crate) transport: Transport,
     /// The slider for the glass in Settings.
     pub(crate) level: Dial,
+    pub(crate) lettering: crate::lettering::Lettering,
     /// The one for how long songs overlap.
     pub(crate) sliders: Sliders,
     /// The row of a list the keyboard was in last. See [`near`](crate::jumping::near).
@@ -645,6 +648,7 @@ impl App {
             shelves: Shelves::default(),
             transport: Transport::default(),
             level: level::dial(),
+            lettering: crate::lettering::Lettering::default(),
             sliders: Sliders::default(),
             near: None,
             beneath: None,
@@ -809,6 +813,7 @@ impl App {
         changed |= self.rest_controls(clock, FILLING, tx);
         self.follow_pane(tx);
         self.follow_clear(tx);
+        changed |= self.follow_font(tx);
         changed |= self.stage(clock, STAGE, tx);
         changed |= self.blow(clock, WEATHER, tx);
         self.wave(clock, SWELL, tx);

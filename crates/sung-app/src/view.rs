@@ -38,9 +38,9 @@ pub(crate) fn dress(app: &App, cx: &mut Cx<App>) -> bool {
     app.wishes.set(wishes);
     app.see_accent(cx.accent());
     let contrast = settings.high_contrast || wishes.more_contrast;
-    let mut theme = Theme::neutral(dark, contrast);
+    let theme = Theme::neutral(dark, contrast);
     // The now playing page may be dark in a light window.
-    let mut page = Theme::neutral(true, contrast);
+    let page = Theme::neutral(true, contrast);
     let track = app.now.player.track.as_ref();
     let art = track.and_then(|track| track.art.as_ref());
     let image = art.map(|art| app.covers.song(&art.0, SAMPLE, app.scale.get()));
@@ -50,18 +50,23 @@ pub(crate) fn dress(app: &App, cx: &mut Cx<App>) -> bool {
     // What stands on the cover is told from the cover, whatever the rest of the window is.
     let mut on_cover = Theme::neutral(background.under_transport().unwrap_or(dark), contrast);
     let seed = background.seed();
-    [theme, page] = [theme, page].map(|one| crate::colour::wear(app, &one, seed));
+    let [mut theme, page] = [theme, page].map(|one| crate::colour::wear(app, &one, seed));
     if let Some((seed, _)) = crate::colour::source(app, seed, on_cover.dark) {
-        on_cover = on_cover.with_cover(seed);
+        on_cover = on_cover.with_cover(seed).with_tint(seed);
     }
     drop(background);
+    // The page is that of one cover, and all glass on it has the colour that play has there.
+    let mut page = if app.is_page_dark() { page } else { theme };
+    if let Some((seed, _)) = crate::colour::source(app, seed, page.dark) {
+        page = page.with_tint(seed);
+    }
     for one in [&mut theme, &mut page, &mut on_cover] {
         one.shows_focus = settings.stage.focus_ring;
     }
     sung_ui::set_bolder(settings.stage.bold_text);
     app.on_cover.set(on_cover);
     let before = app.theme.replace(theme);
-    app.scenery.dark.set(app.is_page_dark().then_some(page));
+    app.scenery.dress.set(app.full.is_some().then_some(page));
     app.glass.set_env(Env {
         strength: app.strength(),
         increased_contrast: contrast,

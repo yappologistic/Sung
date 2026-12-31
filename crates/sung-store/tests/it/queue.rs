@@ -7,8 +7,8 @@ use rusqlite::Connection;
 use sung_model::{Origin, Queue, QueueItem, TrackId};
 use sung_store::{SavedPlayer, Store};
 
-use crate::edits::Dice;
 use crate::{next, open, song};
+use sung_testkit::Dice;
 
 /// Copies the library as it is on the disk and opens the copy, which reads all of it.
 pub(crate) fn afresh(home: &Path) -> (tempfile::TempDir, Store, sung_store::Saved) {

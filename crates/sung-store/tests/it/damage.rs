@@ -8,9 +8,9 @@ use rusqlite::Connection;
 use sung_model::{Edit, Queue, Span, Track, TrackId};
 use sung_store::{Event, SavedExplored, SavedHome, SavedPlayer, StoreError};
 
-use crate::edits::Dice;
 use crate::import::old_library;
 use crate::{next, open, song, try_open};
+use sung_testkit::Dice;
 
 /// A library with a few hundred songs that is not open. Its file, and what is in it.
 pub(crate) fn full(home: &Path) -> Vec<u8> {

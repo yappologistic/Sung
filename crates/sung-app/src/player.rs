@@ -35,9 +35,20 @@ use crate::{choosing, notice, words};
 /// The glass everything floats on, and the theme for what stands on it: its ink, and a quieter
 /// one that is still 4.5:1 over anything.
 pub(crate) fn glass(app: &App) -> (Glass, Theme) {
-    let t = app.theme();
-    let glass = Glass::regular(t.surface_container_highest, t.on_surface);
+    let glass = regular(&app.theme());
     (glass, on_glass(app, &glass))
+}
+
+/// Glass that carries text, in the colours of `t`.
+fn regular(t: &Theme) -> Glass {
+    let (tone, ink) = t.glass();
+    let glass = Glass::regular(tone, ink);
+    // A thin tone is no colour. Neutral glass takes that from what is behind it.
+    if t.is_tinted() {
+        glass.prominent()
+    } else {
+        glass
+    }
 }
 
 /// The theme for what stands on a glass.
@@ -45,6 +56,8 @@ pub(crate) fn on_glass(app: &App, glass: &Glass) -> Theme {
     Theme {
         on_surface: glass.ink(),
         on_surface_variant: quiet_ink(&app.glass.env(), glass),
+        // It would not show on glass of the same colour.
+        tint: None,
         ..app.theme()
     }
 }
@@ -923,14 +936,26 @@ impl App {
 #[cfg(test)]
 mod tests {
     use sung_theme::contrast;
+    use sung_theme::hct::Rgb;
 
     use super::*;
 
     #[test]
     fn second_lines_on_glass_can_be_read_at_every_strength() {
-        for (dark, high) in [(false, false), (true, false), (false, true), (true, true)] {
+        let covers = [
+            None,
+            Some(0xc6_2828),
+            Some(0xff_ee00),
+            Some(0x10_1080),
+            Some(0x80_8080),
+        ];
+        for (dark, high, cover) in [(false, false), (true, false), (false, true), (true, true)]
+            .into_iter()
+            .flat_map(|(dark, high)| covers.map(|cover| (dark, high, cover)))
+        {
             let t = Theme::neutral(dark, high);
-            let glass = Glass::regular(t.surface_container_highest, t.on_surface);
+            let t = cover.map_or(t, |rgb| t.with_tint(Rgb::from_u32(rgb)));
+            let glass = regular(&t);
             for percent in 0..=100_u8 {
                 let env = Env {
                     strength: f32::from(percent) / 100.0,

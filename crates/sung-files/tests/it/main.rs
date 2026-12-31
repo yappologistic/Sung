@@ -7,6 +7,7 @@
     reason = "helpers here are only called by tests, which wait for the file system"
 )]
 
+mod large;
 mod looking;
 #[cfg(any(windows, target_os = "macos"))]
 mod native;

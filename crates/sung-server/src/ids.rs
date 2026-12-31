@@ -2,11 +2,10 @@
 //!
 //! The names say which server they are from, so that those of one are never asked of another.
 
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use sha2::{Digest as _, Sha256};
-use sung_model::{Art, CollectionId, CollectionKind, Source, Track, TrackId};
+use sung_model::{Art, CollectionId, CollectionKind, Source, Track, TrackId, hex};
 
 use crate::Trouble;
 
@@ -24,15 +23,6 @@ pub(crate) struct Ids {
 
 pub(crate) fn hash(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
-}
-
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        // Writing into a text cannot fail.
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
 }
 
 impl Ids {

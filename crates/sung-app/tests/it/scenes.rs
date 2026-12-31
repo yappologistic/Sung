@@ -167,6 +167,7 @@ const VOLUME: Step = Click(&["bar volume", "player song"]);
 const TAB: Step = Step::Press(Press::Tab);
 
 const SETTINGS: Step = Ctrl(',');
+const FONTS: Step = Click(&["set Font"]);
 const REACH: Step = Step::Reach("settings Server");
 const SERVER: Step = Click(&["settings Server"]);
 const CIDER: Step = Click(&["settings Cider"]);
@@ -1589,6 +1590,12 @@ pub(crate) const SCENES: &[Scene] = &[
         "settings-desktop",
         State::Playing,
         &[Ctrl(','), Step::Reach("settings keys")],
+    ),
+    scene("fonts", State::Playing, &[Ctrl(','), FONTS]),
+    scene(
+        "fonts-none",
+        State::Playing,
+        &[Ctrl(','), FONTS, Type("zz")],
     ),
     Scene {
         name: "closing",

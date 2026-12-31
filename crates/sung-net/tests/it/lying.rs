@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use sung_net::{Cancel, Client, Download, Error, Limits, Method, Question};
+use sung_testkit::Dice;
 
 use crate::client::{body, fetch};
 use crate::server::{Request, part, read, serve, status, whole};
@@ -46,6 +47,17 @@ fn misbehave(kind: usize, song: &[u8], request: &Request, stream: &mut TcpStream
         }
         11 => whole(stream, song),
         12 => part(stream, song, request, 1_000),
+        // It says how much comes, and goes away after a part of it.
+        13 | 14 => {
+            let all = if kind == 13 { 0 } else { long };
+            let head = format!(
+                "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{to}/{all}\r\n\
+                 Content-Length: {}\r\n\r\n",
+                piece.len()
+            );
+            stream.write_all(head.as_bytes()).ok();
+            stream.write_all(&piece[..piece.len() / 2]).ok();
+        }
         _ => part(stream, song, request, usize::MAX),
     }
 }
@@ -62,11 +74,8 @@ fn a_song_is_whole_or_an_error() {
             for run in 0..12 {
                 let kept = song.clone();
                 let (url, _) = serve(move |number, request, stream| {
-                    let mut dice = (seed * 1_000 + run * 40 + number as u64).wrapping_add(1);
-                    for _ in 0..3 {
-                        dice = dice.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(11);
-                    }
-                    let kind = usize::try_from(dice >> 33).unwrap() % 26;
+                    let mut dice = Dice(seed * 1_000 + run * 40 + number as u64);
+                    let kind = dice.below(28);
                     misbehave(kind, &kept, request, stream);
                 });
                 let (answer, steps) = fetch(&url, 2_000_000, &Cancel::new());

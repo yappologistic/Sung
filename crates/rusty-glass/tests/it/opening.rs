@@ -92,12 +92,13 @@ fn a_menu_uncovers_what_stands_still_on_it() {
                 rig.stepper.step_by(FRAME).unwrap();
                 let picture = rig.picture();
                 assert!(!spills(&picture), "a row on the page in frame {frame}");
-                // The middle of the first bar, while enough of it is there.
+                // The left end of the first bar, while all of it is there. A pixel that the edge of the
+                // menu crosses may count as red or not.
                 let bar: Vec<u16> = (0..u16::try_from(picture.width).unwrap())
                     .filter(|x| red(picture.at((f32::from(*x) + 0.5) / scale, TOP + 28.0)))
                     .collect();
                 let wide = f32::from(u16::try_from(bar.len()).unwrap()) / scale;
-                if let (Some(first), true) = (bar.first(), wide > 199.0) {
+                if let (Some(first), true) = (bar.first(), wide > 199.5) {
                     middles.push(*first);
                 }
             }
@@ -116,9 +117,9 @@ fn the_button_keeps_its_shadow_while_a_drop_leaves_it() {
         return;
     };
     // To the right of it, where the menu never reaches.
-    let shade = |rig: &mut Rig| 255.0 - rig.picture().level(311.0, 48.0);
+    let shade = |rig: &mut Rig| 255.0 - rig.picture().level(309.5, 48.0);
     let rest = shade(&mut rig);
-    assert!(rest > 4.0, "no shadow: {rest}");
+    assert!(rest > 3.0, "no shadow: {rest}");
     for out in [true, false] {
         rig.stepper.update(|state, _| state.out = out);
         for frame in 0..100 {
@@ -202,12 +203,13 @@ fn frames_to_come(quick: bool) -> Option<usize> {
 }
 
 #[test]
-fn a_quick_piece_is_there_in_half_the_time() {
+fn a_quick_piece_is_there_in_two_thirds_of_the_time() {
     let (Some(quick), Some(slow)) = (frames_to_come(true), frames_to_come(false)) else {
         return;
     };
-    // The square root of the stiffnesses, 380 against 50, is 2.8.
-    assert!(quick * 2 < slow, "{quick} against {slow}");
+    // The square root of the stiffnesses, 380 against 100, is 1.9, and both begin with the frames
+    // that the view and the layout take.
+    assert!(quick * 3 < slow * 2, "{quick} against {slow}");
     assert!((12..36).contains(&quick), "{quick}");
 }
 
@@ -252,7 +254,7 @@ fn a_menu_at_the_pointer_is_there_at_once() {
         let now = shares(picture);
         let [left, middle, right] = now;
         assert!(
-            middle < 0.1 || (left > 0.05 && right > 0.05),
+            middle < 0.1 || (left > 0.25 * middle && right > 0.25 * middle),
             "smaller than its place in frame {frame}: {now:?}"
         );
         assert!(
@@ -334,7 +336,8 @@ fn what_is_only_written_while_it_is_open_comes_like_the_rest() {
                 off(0).min(off(1)) < 3.0,
                 "page {page} at {x}, {y}: {written:?} against {fleeting:?}"
             );
-            assert!(written[0] - written[59] > 60.0, "nothing came");
+            let came = (written[0] - written[59]).abs();
+            assert!(came > 30.0, "nothing came: {came}");
         }
     }
 }

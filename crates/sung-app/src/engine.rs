@@ -33,6 +33,12 @@ pub trait Engine {
         false
     }
 
+    /// The families of fonts to choose from, where that is known already. Else the window looks what
+    /// is installed.
+    fn fonts(&self) -> Option<Arc<[Arc<str>]>> {
+        None
+    }
+
     /// How strong each part of the sound is now. Being asked is what has it measured.
     fn bands(&self) -> Bands;
 

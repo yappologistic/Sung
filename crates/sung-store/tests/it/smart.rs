@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use sung_model::{Edit, PageBody, Rules, SmartOrder, Source, Tags, Track, TrackId, Unheard};
 use sung_store::{Play, Store};
+use sung_testkit::Dice;
 
 use crate::{next_library, open, song, titles};
 
@@ -477,11 +478,11 @@ fn rules_together_are_what_each_is_alone() {
             filled(&store, &inbox, rules)
         })
         .collect();
-    let mut seed = 21_u64;
+    let mut dice = Dice(21);
     for _ in 0..25 {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        let picked = dice.any();
         let which: Vec<usize> = (0..singles.len())
-            .filter(|n| (seed >> (40 + n)) & 1 == 1)
+            .filter(|n| (picked >> n) & 1 == 1)
             .collect();
         if which.is_empty() {
             continue;

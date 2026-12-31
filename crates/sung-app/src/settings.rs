@@ -115,6 +115,7 @@ pub(crate) fn titles(app: &App) -> Vec<&'static str> {
         mark!("Theme"),
         sizing::NAME,
         speaking::NAME,
+        crate::lettering::NAME,
         mark!("Colour"),
         mark!("Liquid glass"),
         mark!("Compact rows"),
@@ -373,6 +374,7 @@ fn appearance(app: &App, room: f32) -> Group {
         crate::themes::row_of(app, room),
         sizing::row_of(app),
         speaking::row_of(app),
+        crate::lettering::row_of(app),
         crate::colour::setting(app),
         level::row_of(app, room),
     ];
