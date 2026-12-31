@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::Cursor;
-use std::process::Command;
+use std::process::Command as Program;
 
 use sung_testkit::Dice;
 
@@ -39,7 +39,7 @@ fn years_and_places_as_people_write_them() {
 fn made(ending: &str, choices: &[&str]) -> Vec<u8> {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join(ending);
-    let mut program = Command::new("ffmpeg");
+    let mut program = Program::new("ffmpeg");
     program.args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"]);
     program.args(["sine=440:r=44100:d=2"]);
     if choices.contains(&"attached_pic") {
