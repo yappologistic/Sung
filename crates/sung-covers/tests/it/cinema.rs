@@ -356,5 +356,5 @@ fn another_one_leaves_nothing_of_the_last() {
         canvas.look(Duration::ZERO, 1.0);
         canvas.is_blank()
     });
-    assert!(server.asked().is_empty());
+    assert_eq!(server.asked(), []);
 }
