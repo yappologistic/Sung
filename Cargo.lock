@@ -2308,6 +2308,7 @@ dependencies = [
  "sung-model",
  "sung-native",
  "sung-process",
+ "sung-testkit",
  "tempfile",
 ]
 
