@@ -486,6 +486,7 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
                         }
                         // Another line comes to lie where this one was.
                         app.guard(Again::Nothing, tx);
+                        app.played_from = tx.by_keys().then_some(i);
                         app.seek_to(start, tx);
                     }),
             ),
