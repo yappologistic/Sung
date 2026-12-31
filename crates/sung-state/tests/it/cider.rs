@@ -1,7 +1,7 @@
 //! Apple Music through Cider, with a stand-in for Cider that speaks its interface.
 
 use std::fs;
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead as _, BufReader, ErrorKind};
 use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -136,8 +136,14 @@ fn an_account_is_kept_and_nobody_sees_the_token() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 directories.push(path);
-            } else if fs::read(&path)
-                .unwrap()
+                continue;
+            }
+            let bytes = match fs::read(&path) {
+                // What is written beside a file and takes its place may have done so by now.
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                bytes => bytes.unwrap(),
+            };
+            if bytes
                 .windows(TOKEN.len())
                 .any(|part| part == TOKEN.as_bytes())
             {
