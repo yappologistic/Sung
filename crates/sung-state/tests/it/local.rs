@@ -235,7 +235,16 @@ fn stopping_keeps_what_was_read() {
     let mut rig = Rig::new();
     let music = rig.home.join("music");
     // Of a kind that is asked about with a program, which takes a while.
-    song(&music.join("0.wav"), "Song");
+    fs::create_dir_all(&music).unwrap();
+    let sound = [
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=440:d=2",
+        "-metadata",
+        "title=Song",
+    ];
+    ffmpeg(&sound, &music.join("0.wav"));
     for copy in 1..200 {
         fs::hard_link(music.join("0.wav"), music.join(format!("{copy}.wav"))).unwrap();
     }
