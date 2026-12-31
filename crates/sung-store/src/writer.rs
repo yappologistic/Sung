@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::{Connection, params};
+use sung_language::tr;
 use sung_model::{
     Collection, CollectionId, Edit, Queue, QueueItem, Settings, Smart, Tags, Track, TrackId,
 };
@@ -137,7 +138,8 @@ impl Writer {
             Job::Words(id, text) => {
                 let text = text.as_deref();
                 if !self.change(|change| library::put_words(change, &id, text))? {
-                    let full = "The lyrics you chose take 8 MB, which is all there is for them";
+                    let full =
+                        tr!("The lyrics you chose take 8 MB, which is all there is for them");
                     (self.changed)(Event::Failed(full.to_owned()));
                 }
                 return Ok(());

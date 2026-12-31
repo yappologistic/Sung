@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use sung_language::tr;
+
 use crate::Cancel;
 
 /// Why a request did not work.
@@ -11,10 +13,10 @@ pub enum Error {
     #[error("cancelled")]
     Cancelled,
     /// No connection, or it broke, or nothing came for too long.
-    #[error("no connection: {0}")]
+    #[error("{}", tr!("no connection: {error}", error = .0))]
     Offline(String),
     /// The server answered with a failure.
-    #[error("the server answered {code}")]
+    #[error("{}", tr!("the server answered {code}", code))]
     Status {
         /// The HTTP status.
         code: u16,
@@ -22,16 +24,16 @@ pub enum Error {
         retry_after: Option<Duration>,
     },
     /// More arrived, or was announced, than the caller allows.
-    #[error("the answer is larger than {0} bytes")]
+    #[error("{}", tr!("the answer is larger than {count} bytes", count = .0))]
     TooLarge(u64),
     /// The address or a header cannot be sent.
-    #[error("not a usable request: {0}")]
+    #[error("{}", tr!("not a usable request: {error}", error = .0))]
     Invalid(String),
     /// The answer breaks HTTP's rules, or the file changed between two ranges.
-    #[error("unexpected answer: {0}")]
+    #[error("{}", tr!("unexpected answer: {error}", error = .0))]
     Protocol(String),
     /// Writing the download failed.
-    #[error("could not write the download: {0}")]
+    #[error("{}", tr!("could not write the download: {error}", error = .0))]
     File(#[from] std::io::Error),
 }
 

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 use parking_lot::RwLock;
+use sung_language::tr;
 use sung_model::{Art, Command};
 use sung_native::line::{Closer, Door};
 use sung_native::power::{Awake, Battery};
@@ -158,7 +159,7 @@ impl Teller {
         if !awake {
             self.awake = None;
         } else if self.awake.is_none() {
-            self.awake = Awake::hold("Music is playing").ok();
+            self.awake = Awake::hold(tr!("Music is playing")).ok();
         }
         if !saves {
             self.battery = None;

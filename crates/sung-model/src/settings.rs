@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use sung_language::Language;
 
 use crate::{Colour, Columns, Desk, DeskChoice, Find, Finds, Shape, Shaping, Staged, Staging};
 
@@ -150,6 +151,8 @@ pub struct Layout {
 pub struct Settings {
     /// About Discover, podcasts, followed artists and words.
     pub finds: Finds,
+    /// What the interface speaks. A language this version does not know is that of the system.
+    pub language: Language,
     /// Light or dark.
     pub appearance: Appearance,
     /// How much of a glass there is to the glass, in percent: 0 is a solid surface, 100 the
@@ -243,6 +246,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             finds: Finds::default(),
+            language: Language::System,
             appearance: Appearance::System,
             glass: 50,
             reduce_motion: false,
@@ -292,6 +296,8 @@ impl Default for Settings {
 pub enum Setting {
     /// See [`Settings::finds`].
     Finds(Find),
+    /// See [`Settings::language`].
+    Language(Language),
     /// See [`Settings::appearance`].
     Appearance(Appearance),
     /// See [`Settings::glass`]. More than 100 is 100.
@@ -468,6 +474,7 @@ impl Settings {
     pub fn apply(&mut self, setting: Setting) {
         match setting {
             Setting::Finds(choice) => self.finds.apply(choice),
+            Setting::Language(value) => self.language = value,
             Setting::Appearance(value) => self.appearance = value,
             Setting::Glass(value) => self.glass = value.min(100),
             Setting::ReduceMotion(value) => self.reduce_motion = value,

@@ -9,6 +9,7 @@ use sung_assets::{
     CHART, CHECK, DISC, FOLDER, Glyph, HEART, LIBRARY, LIBRARY_OUTLINE, PLUS, QUEUE, REFRESH,
     SETTINGS, SHUFFLE, TRASH,
 };
+use sung_language::{mark, tr};
 use sung_model::{
     Collection, CollectionId, Command, Edit, Fact, Link, Loadable, More, PageBody, PageRequest,
     Question, Scan, SearchResults, Source, Track, View,
@@ -37,22 +38,22 @@ use crate::words;
 pub(crate) fn views(source: Source) -> &'static [(View, &'static str)] {
     match source {
         Source::Local => &[
-            (View::Songs, "Songs"),
-            (View::Albums, "Albums"),
-            (View::Artists, "Artists"),
-            (View::Genres, "Genres"),
-            (View::Folders, "Folders"),
+            (View::Songs, mark!("Songs")),
+            (View::Albums, mark!("Albums")),
+            (View::Artists, mark!("Artists")),
+            (View::Genres, mark!("Genres")),
+            (View::Folders, mark!("Folders")),
         ],
         Source::AppleMusic => &[
-            (View::Playlists, "Playlists"),
-            (View::Albums, "Albums"),
-            (View::Artists, "Artists"),
+            (View::Playlists, mark!("Playlists")),
+            (View::Albums, mark!("Albums")),
+            (View::Artists, mark!("Artists")),
         ],
         Source::Subsonic | Source::Jellyfin | Source::YouTube => &[
-            (View::Playlists, "Playlists"),
-            (View::Albums, "Albums"),
-            (View::Artists, "Artists"),
-            (View::Genres, "Genres"),
+            (View::Playlists, mark!("Playlists")),
+            (View::Albums, mark!("Albums")),
+            (View::Artists, mark!("Artists")),
+            (View::Genres, mark!("Genres")),
         ],
     }
 }
@@ -61,16 +62,17 @@ pub(crate) fn views(source: Source) -> &'static [(View, &'static str)] {
 /// library.
 fn leads(source: Source) -> &'static [(View, &'static str)] {
     match source {
-        Source::AppleMusic => &[(View::Discover, "Chart")],
+        Source::AppleMusic => &[(View::Discover, mark!("Chart"))],
         Source::Subsonic | Source::Jellyfin => &[
-            (View::Liked, "Liked songs"),
-            (View::Discover, "A hundred by chance"),
+            (View::Liked, mark!("Liked songs")),
+            (View::Discover, mark!("A hundred by chance")),
         ],
         Source::Local | Source::YouTube => &[],
     }
 }
 
-/// The name of a list of songs with a page of its own, if `view` is one.
+/// The name of a list of songs with a page of its own, if `view` is one. In English, like all names in
+/// these tables: keys are made of some of them.
 fn lead(source: Source, view: View) -> Option<&'static str> {
     let of = |(lead, name): &(View, &'static str)| (*lead == view).then_some(*name);
     leads(source).iter().find_map(of)
@@ -78,7 +80,7 @@ fn lead(source: Source, view: View) -> Option<&'static str> {
 
 /// What a page of a source is called.
 pub(crate) fn title(app: &App, source: Source, view: View) -> String {
-    lead(source, view).map_or_else(|| app.source_name(source), str::to_owned)
+    lead(source, view).map_or_else(|| app.source_name(source), |name| tr(name).to_owned())
 }
 
 /// Whether the kinds of thing stand at the top of the page.
@@ -94,14 +96,23 @@ fn plain_name(name: &str) -> String {
 }
 
 impl App {
-    /// What a source is called.
+    /// What a source is called, in the language of the person.
     pub(crate) fn source_name(&self, source: Source) -> String {
+        match source {
+            Source::Local | Source::YouTube => tr(&self.source_title(source)).to_owned(),
+            // The others bring names of their own.
+            _ => self.source_title(source),
+        }
+    }
+
+    /// The same in English, for the keys that are made of it.
+    pub(crate) fn source_title(&self, source: Source) -> String {
         let server = &self.now.sources.server;
         let known = || Some(plain_name(&server.name)).filter(|name| !name.is_empty());
         match source {
-            Source::Local => "This computer".to_owned(),
+            Source::Local => mark!("This computer").to_owned(),
             Source::AppleMusic => "Apple Music".to_owned(),
-            Source::YouTube => "Online".to_owned(),
+            Source::YouTube => mark!("Online").to_owned(),
             Source::Subsonic | Source::Jellyfin if server.source != source => {
                 kind_name(source).to_owned()
             }
@@ -136,10 +147,14 @@ impl App {
     /// after every start, nobody knows yet, and a press on it is answered.
     pub(crate) fn unplayable(&self, track: &Track) -> Option<String> {
         if self.now.is_gone(&track.id) {
-            return Some("The file is missing".to_owned());
+            return Some(tr!("The file is missing").to_owned());
         }
-        (!matches!(self.link(track.source), Link::Ready | Link::Connecting))
-            .then(|| format!("{} is not connected", self.source_name(track.source)))
+        (!matches!(self.link(track.source), Link::Ready | Link::Connecting)).then(|| {
+            tr!(
+                "{name} is not connected",
+                name = self.source_name(track.source)
+            )
+        })
     }
 
     /// Opens the page of a source at its first kind.
@@ -197,15 +212,17 @@ pub(crate) fn page(app: &App, source: Source, view: View) -> El {
 /// The page before there is a folder.
 fn no_folders(app: &App) -> El {
     let t = &app.theme();
-    let add = Button::new(t, "first folder", "Add a folder", Look::Tonal)
+    let add = Button::new(t, "first folder", tr!("Add a folder"), Look::Tonal)
         .glyph(&FOLDER)
         .build()
         .on_press(|_: &mut App, tx: &mut Tx| files::choose(Purpose::Folder, tx));
     blank(
         t,
         &FOLDER,
-        "No music folders",
-        Some("Songs in a folder you add are found and kept up to date"),
+        tr!("No music folders"),
+        Some(tr!(
+            "Songs in a folder you add are found and kept up to date"
+        )),
         Some(add),
     )
 }
@@ -216,15 +233,15 @@ fn away(app: &App, source: Source, link: &Link) -> El {
     let name = app.source_name(source);
     let kind = Kind::of(source);
     let (title, detail) = crate::connect::trouble(app, kind, link)
-        .unwrap_or_else(|| (format!("{name} is not connected"), None));
+        .unwrap_or_else(|| (tr!("{name} is not connected", name), None));
     // A wrong password does not get better by asking again.
     let button = if matches!(link, Link::Off | Link::Refused) {
-        Button::new(t, "connect", "Connect", Look::Tonal)
+        Button::new(t, "connect", tr!("Connect"), Look::Tonal)
             .build()
             .has_popup(HasPopup::Dialog)
             .on_press(move |app: &mut App| app.ask_connection(kind))
     } else {
-        Button::new(t, "try again", "Try again", Look::Tonal)
+        Button::new(t, "try again", tr!("Try again"), Look::Tonal)
             .build()
             .on_press(move |app: &mut App| app.connect_again(kind))
     };
@@ -237,7 +254,7 @@ fn scan(app: &App, source: Source) -> Option<El> {
     let words = words::scan(files.scan).filter(|_| source == Source::Local)?;
     let t = &app.theme();
     let margin = app.layout.get().class.margin();
-    let stop = Button::new(t, "stop scan", "Stop", Look::Text)
+    let stop = Button::new(t, "stop scan", tr!("Stop"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.send(Command::StopScan));
     let line = row()
@@ -269,9 +286,9 @@ fn content(
     let width = app.layout.get().main.width;
     let margin = app.layout.get().class.margin();
     let nothing = |words: &str| blank(&app.theme(), &LIBRARY_OUTLINE, words, None, None);
-    let tiles = |scope: &str, name: &str, groups: &Arc<[Collection]>| {
+    let tiles = |scope: &str, (name, none): (&str, &str), groups: &Arc<[Collection]>| {
         if groups.is_empty() {
-            nothing(&format!("No {} here", name.to_lowercase()))
+            nothing(none)
         } else {
             let scope = format!("{source:?} {scope}");
             crate::density::groups(app, &layout_name(source, view), &scope, name, groups, width)
@@ -288,12 +305,12 @@ fn content(
                 size: app.tall_row(),
             }
             .sized(app);
-            let name = lead(source, view).unwrap_or("Songs");
+            let name = lead(source, view).unwrap_or(mark!("Songs"));
             let body = if found.tracks.is_empty() {
                 nothing(if view == View::Liked {
-                    "No liked songs there"
+                    tr!("No liked songs there")
                 } else {
-                    "No songs here"
+                    tr!("No songs here")
                 })
             } else {
                 let buttons = arranging::buttons(app, &list).map(|buttons| {
@@ -309,22 +326,26 @@ fn content(
                 col()
                     .w_full()
                     .children(buttons)
-                    .child(rows_of(app, &list, name, look))
+                    .child(rows_of(app, &list, tr(name), look))
             };
             (body, found.tracks.len())
         }
-        View::Albums => (tiles("albums", "Albums", &found.albums), found.albums.len()),
-        View::Artists => (
-            tiles("artists", "Artists", &found.artists),
-            found.artists.len(),
-        ),
-        View::Genres => (
-            tiles("genres", "Genres", &found.playlists),
-            found.playlists.len(),
-        ),
+        View::Albums => {
+            let words = (tr!("Albums"), tr!("No albums here"));
+            (tiles("albums", words, &found.albums), found.albums.len())
+        }
+        View::Artists => {
+            let words = (tr!("Artists"), tr!("No artists here"));
+            (tiles("artists", words, &found.artists), found.artists.len())
+        }
+        View::Genres => {
+            let words = (tr!("Genres"), tr!("No genres here"));
+            let count = found.playlists.len();
+            (tiles("genres", words, &found.playlists), count)
+        }
         View::Playlists | View::Folders => {
             let body = if view == View::Folders && found.playlists.is_empty() {
-                nothing("No folders here")
+                nothing(tr!("No folders here"))
             } else {
                 lists(app, source, view, &found.playlists, margin)
             };
@@ -369,9 +390,9 @@ fn lists(app: &App, source: Source, view: View, groups: &Arc<[Collection]>, marg
     rows(
         "lists",
         if view == View::Folders {
-            "Folders"
+            tr!("Folders")
         } else {
-            "Playlists"
+            tr!("Playlists")
         },
         Rows {
             count: before.len() + groups.len(),
@@ -403,7 +424,7 @@ fn lists(app: &App, source: Source, view: View, groups: &Arc<[Collection]>, marg
                                 rune::icon(glyph.at(metrics::GLYPH), metrics::GLYPH)
                                     .color(t.on_surface),
                             );
-                        Row::new(t, format!("{scope} {name}"), name)
+                        Row::new(t, format!("{scope} {name}"), tr(name))
                             .leading(picture)
                             .margin(margin)
                             .height(size.high)
@@ -419,10 +440,10 @@ fn lists(app: &App, source: Source, view: View, groups: &Arc<[Collection]>, marg
                 }
             },
             label: move |_: &App, i: usize| match place(i) {
-                Ok((_, name)) => name.to_owned(),
+                Ok((_, name)) => tr(name).to_owned(),
                 Err(i) => names
                     .get(i)
-                    .map_or_else(String::new, |group| group.title.to_string()),
+                    .map_or_else(String::new, |group| words::title(group).to_owned()),
             },
         },
     )
@@ -434,8 +455,8 @@ fn group_row(app: &App, scope: &str, group: &Collection, margin: f32) -> El {
     let key = format!("{scope} list {}", id_key(&group.id));
     let asks = matches!(&app.overlay, Some(Overlay::Group { id, at: At::Point(_), .. }) if *id == group.id);
     let open = group.clone();
-    let row = Row::new(t, &*key, &*group.title)
-        .detail(&*group.detail)
+    let row = Row::new(t, &*key, words::title(group))
+        .detail(words::detail(group))
         .leading(cover(app, group.art.as_ref(), app.tall_row().cover).key(COVER_OF))
         .height(app.tall_row().high)
         .margin(margin)
@@ -504,7 +525,7 @@ pub(crate) fn ways(app: &App, margin: f32) -> Option<El> {
         .px(margin)
         .gap(space::S)
         .role("group")
-        .label("Sources")
+        .label(tr!("Sources"))
         .children(chips);
     Some(row)
 }
@@ -532,7 +553,7 @@ pub(crate) fn where_to_search(app: &App) -> Option<El> {
         .px(app.layout.get().class.margin())
         .gap(space::S)
         .role("radiogroup")
-        .label("Search in")
+        .label(tr!("Search in"))
         .focus_group()
         .children(chips);
     Some(row)
@@ -546,7 +567,7 @@ pub(crate) fn settings(app: &App) -> Group {
     let mut rows = places(app, &kinds);
     rows.push(cookies(app));
     Group {
-        title: "Sources",
+        title: mark!("Sources"),
         rows,
     }
 }
@@ -556,20 +577,22 @@ fn cookies(app: &App) -> Entry {
     let t = &app.theme();
     let since = app.now.sources.cookies;
     let detail = match since {
-        Some(at) => format!("Added {}", words::ago(at, SystemTime::now())),
-        None => "For songs that need an account".to_owned(),
+        Some(at) => tr!("Added {ago}", ago = words::ago(at, SystemTime::now())),
+        None => tr!("For songs that need an account").to_owned(),
     };
-    let button = |label: &str| {
-        Button::new(t, "settings cookies", label, Look::Tonal)
+    let button = |word: &str, label: &str| {
+        Button::new(t, "settings cookies", word, Look::Tonal)
             .build()
-            .label(format!("{label} YouTube cookies"))
+            .label(label.to_owned())
     };
     let button = if since.is_some() {
-        button("Remove").on_press(|app: &mut App| app.send(Command::ForgetCookies))
+        button(tr!("Remove"), tr!("Remove YouTube cookies"))
+            .on_press(|app: &mut App| app.send(Command::ForgetCookies))
     } else {
-        button("Add").on_press(|_: &mut App, tx: &mut Tx| files::choose(Purpose::Cookies, tx))
+        button(tr!("Add"), tr!("Add YouTube cookies"))
+            .on_press(|_: &mut App, tx: &mut Tx| files::choose(Purpose::Cookies, tx))
     };
-    entry(t, "YouTube cookies", Some(&detail), button)
+    entry(t, mark!("YouTube cookies"), Some(&detail), button)
 }
 
 /// The folders and each of these connections, with the button that changes it.
@@ -577,19 +600,28 @@ pub(crate) fn places(app: &App, kinds: &[Kind]) -> Vec<Entry> {
     let t = &app.theme();
     let row = |title: &str, detail: &str, button: El| entry(t, title, Some(detail), button);
     let files = &app.now.sources.files;
-    let words = |new: bool, first: &'static str| if new { first } else { "Change" };
-    let word = words(files.folders.is_empty(), "Add");
+    let (word, label) = if files.folders.is_empty() {
+        (tr!("Add"), tr!("Add music folders"))
+    } else {
+        (tr!("Change"), tr!("Change music folders"))
+    };
     let change = Button::new(t, "settings folders", word, Look::Tonal)
         .build()
-        .label(format!("{word} music folders"))
+        .label(label)
         .has_popup(HasPopup::Dialog)
         .on_press(|app: &mut App| app.overlay = Some(Overlay::Folders));
-    let mut all = vec![row("Music folders", &folders::state_of(files), change)];
+    let state = folders::state_of(files);
+    let mut all = vec![row(mark!("Music folders"), &state, change)];
     all.extend(kinds.iter().map(|&kind| {
-        let word = words(*app.link_of(kind) == Link::Off, "Connect");
+        let name = tr(kind.title());
+        let (word, label) = if *app.link_of(kind) == Link::Off {
+            (tr!("Connect"), tr!("Connect {name}", name))
+        } else {
+            (tr!("Change"), tr!("Change {name}", name))
+        };
         let button = Button::new(t, format!("settings {kind:?}"), word, Look::Tonal)
             .build()
-            .label(format!("{word} {}", kind.title()))
+            .label(label)
             .has_popup(HasPopup::Dialog)
             .on_press(move |app: &mut App| app.ask_connection(kind));
         row(kind.title(), &crate::connect::state(app, kind), button)
@@ -615,7 +647,7 @@ pub(crate) fn menu(app: &App, source: Source) -> Vec<(Item, Act)> {
 pub(crate) fn lines(app: &App, source: Source) -> Vec<(Item, Act)> {
     let sources = &app.now.sources;
     let connection = (
-        Item::new("menu connection", &SETTINGS, "Connection"),
+        Item::new("menu connection", &SETTINGS, tr!("Connection")),
         Act::Connect(Kind::of(source)),
     );
     match source {
@@ -624,27 +656,27 @@ pub(crate) fn lines(app: &App, source: Source) -> Vec<(Item, Act)> {
             let looks = files.scan != Scan::Idle;
             let look = if looks {
                 (
-                    Item::new("menu stop scan", &sung_assets::CLOSE, "Stop looking"),
+                    Item::new("menu stop scan", &sung_assets::CLOSE, tr!("Stop looking")),
                     Act::Send(Command::StopScan),
                 )
             } else {
                 (
-                    Item::new("menu rescan", &REFRESH, "Look for changes")
+                    Item::new("menu rescan", &REFRESH, tr!("Look for changes"))
                         .enabled(!files.folders.is_empty()),
                     Act::Send(Command::Rescan),
                 )
             };
             let mut lines = vec![
                 (
-                    Item::new("menu add folder", &PLUS, "Add folder"),
+                    Item::new("menu add folder", &PLUS, tr!("Add folder")),
                     Act::File(Purpose::Folder),
                 ),
                 (
-                    Item::new("menu add files", &sung_assets::FILE, "Add files"),
+                    Item::new("menu add files", &sung_assets::FILE, tr!("Add files")),
                     Act::File(Purpose::Songs),
                 ),
                 (
-                    Item::new("menu folders", &FOLDER, "Music folders").apart(),
+                    Item::new("menu folders", &FOLDER, tr!("Music folders")).apart(),
                     Act::Folders,
                 ),
                 look,
@@ -652,7 +684,7 @@ pub(crate) fn lines(app: &App, source: Source) -> Vec<(Item, Act)> {
             if !files.gone.is_empty() {
                 let forget = Asking::forget_gone(files.gone.keys().cloned().collect());
                 lines.push((
-                    Item::new("menu forget", &TRASH, "Remove missing")
+                    Item::new("menu forget", &TRASH, tr!("Remove missing"))
                         .now(files.gone.len().to_string())
                         .apart(),
                     Act::Ask(forget),
@@ -664,7 +696,7 @@ pub(crate) fn lines(app: &App, source: Source) -> Vec<(Item, Act)> {
             let server = &sources.server;
             let mut lines = Vec::new();
             if server.folders.len() > 1 {
-                let all = std::iter::once((None, "Everything"));
+                let all = std::iter::once((None, tr!("Everything")));
                 let some = server
                     .folders
                     .iter()
@@ -684,7 +716,7 @@ pub(crate) fn lines(app: &App, source: Source) -> Vec<(Item, Act)> {
             if server.rates {
                 let queue = !app.now.queue.items.is_empty();
                 lines.push((
-                    Item::new("menu send queue", &QUEUE, "Keep the queue there")
+                    Item::new("menu send queue", &QUEUE, tr!("Keep the queue there"))
                         .enabled(queue)
                         .apart(),
                     Act::Send(Command::SendQueue),
@@ -693,14 +725,14 @@ pub(crate) fn lines(app: &App, source: Source) -> Vec<(Item, Act)> {
                     Item::new(
                         "menu take queue",
                         &sung_assets::PLAY,
-                        "Go on with its queue",
+                        tr!("Go on with its queue"),
                     ),
                     Act::Send(Command::TakeQueue),
                 ));
             }
             if server.link == Link::Ready {
                 lines.push((
-                    Item::new("menu new there", &PLUS, "New playlist").apart(),
+                    Item::new("menu new there", &PLUS, tr!("New playlist")).apart(),
                     Act::Name(Naming::NewThere(Vec::new())),
                 ));
             }
@@ -728,11 +760,11 @@ pub(crate) fn song_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
     let mut lines = Vec::new();
     if app.now.is_gone(&track.id) {
         lines.push((
-            Item::new("menu locate", &FOLDER, "Find the file").apart(),
+            Item::new("menu locate", &FOLDER, tr!("Find the file")).apart(),
             Act::File(Purpose::Locate(track.id.clone())),
         ));
         lines.push((
-            Item::new("menu forget", &TRASH, "Remove this song"),
+            Item::new("menu forget", &TRASH, tr!("Remove this song")),
             Act::Send(Command::ForgetFiles(vec![track.id.clone()])),
         ));
     }
@@ -749,7 +781,7 @@ pub(crate) fn stars(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
     });
     let line = |stars: u8| {
         let words = match stars {
-            0 => "No rating".to_owned(),
+            0 => tr!("No rating").to_owned(),
             stars => words::stars(stars),
         };
         let on = has == Some(stars);

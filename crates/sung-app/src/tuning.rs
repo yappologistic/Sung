@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rune::{Drag, El, HasPopup, Tx, col, text};
+use sung_language::{decimal, mark, tr};
 use sung_model::{Command, Repeat, Setting, Sleep, SleepAfter, Status, Track};
 use sung_theme::{metrics, shape, space, type_scale};
 use sung_ui::{Button, Item, Look, Slider, dialog, paragraph, segmented, switch, weighed};
@@ -14,6 +15,7 @@ use crate::dial::Dial;
 use crate::overlays::Act;
 use crate::settings::{Entry, choice, entry, toggle};
 use crate::verses;
+use crate::words;
 
 /// The speeds one press away, in percent.
 const SPEEDS: [u16; 3] = [75, 100, 150];
@@ -58,7 +60,9 @@ impl Default for Tuning {
 pub(crate) fn speed_words(percent: f32) -> String {
     let words = format!("{:.2}", percent / 100.0);
     let words = words.trim_end_matches('0').trim_end_matches('.');
-    format!("{words}×")
+    // As many digits as are left of it.
+    let digits = words.split_once('.').map_or(0, |(_, part)| part.len());
+    format!("{}×", decimal(f64::from(percent / 100.0), digits))
 }
 
 /// How much louder or quieter, with a real minus.
@@ -67,8 +71,7 @@ pub(crate) fn trim_words(decibels: f32) -> String {
         return "0 dB".to_owned();
     }
     let sign = if decibels < 0.0 { '−' } else { '+' };
-    let words = format!("{:.1}", decibels.abs());
-    format!("{sign}{} dB", words.trim_end_matches(".0"))
+    format!("{sign}{} dB", words::tenths(decibels.abs()))
 }
 
 /// By how much words were moved, in seconds, and which way.
@@ -76,9 +79,12 @@ pub(crate) fn shift_words(seconds: f32) -> String {
     if seconds.abs() < 0.05 {
         return "0 s".to_owned();
     }
-    let way = if seconds < 0.0 { "earlier" } else { "later" };
-    let words = format!("{:.1}", seconds.abs());
-    format!("{} s {way}", words.trim_end_matches(".0"))
+    let far = words::tenths(seconds.abs());
+    if seconds < 0.0 {
+        tr!("{seconds} s earlier", seconds = far)
+    } else {
+        tr!("{seconds} s later", seconds = far)
+    }
 }
 
 /// When the music stops, in the few words a menu has room for.
@@ -87,10 +93,10 @@ fn sleep_words(sleep: Sleep, now: Instant) -> Option<String> {
         Sleep::Off => return None,
         Sleep::At(at) => {
             let left = at.saturating_duration_since(now).as_secs().div_ceil(60);
-            format!("{left} min")
+            tr!("{minutes} min", minutes = left)
         }
-        Sleep::Song => "End of song".to_owned(),
-        Sleep::Queue => "End of queue".to_owned(),
+        Sleep::Song => tr!("End of song").to_owned(),
+        Sleep::Queue => tr!("End of queue").to_owned(),
     })
 }
 
@@ -108,15 +114,15 @@ pub(crate) fn lines(app: &App, track: &Track) -> Lines {
     let player = &app.now.player;
     // Cider makes its own sound, and there is no reaching into it.
     let ours = track.sounds_here();
-    let mut speed = Item::new("menu speed", &sung_assets::SPEED, "Speed").enabled(ours);
+    let mut speed = Item::new("menu speed", &sung_assets::SPEED, tr!("Speed")).enabled(ours);
     if ours {
         speed = speed.now(speed_words(f32::from(settings.speed)));
     }
-    let mut trim = Item::new("menu trim", &sung_assets::VOLUME, "Song volume").enabled(ours);
+    let mut trim = Item::new("menu trim", &sung_assets::VOLUME, tr!("Song volume")).enabled(ours);
     if ours && player.trim != 0.0 {
         trim = trim.now(trim_words(player.trim));
     }
-    let mut sleep = Item::new("menu sleep", &sung_assets::MOON, "Sleep timer");
+    let mut sleep = Item::new("menu sleep", &sung_assets::MOON, tr!("Sleep timer"));
     if let Some(words) = sleep_words(player.sleep, Instant::now()) {
         sleep = sleep.now(words);
     }
@@ -136,26 +142,36 @@ pub(crate) fn sleep_lines(app: &App) -> Vec<(Item, Command)> {
     };
     let runs = matches!(player.sleep, Sleep::At(_));
     let (mut off, never) = if runs {
-        line("off", "Turn off".to_owned(), false, SleepAfter::Off)
+        line("off", tr!("Turn off").to_owned(), false, SleepAfter::Off)
     } else {
         let off = player.sleep == Sleep::Off;
-        line("off", "Off".to_owned(), off, SleepAfter::Off)
+        line("off", tr!("Off").to_owned(), off, SleepAfter::Off)
     };
     if runs && let Some(words) = sleep_words(player.sleep, Instant::now()) {
         off = off.now(words);
     }
     let mut lines = vec![(off, never)];
     lines.extend(MINUTES.map(|minutes| {
-        let label = format!("{minutes} minutes");
+        let label = tr!("{minutes} minutes", minutes);
         let after = SleepAfter::Minutes(minutes);
         line(&minutes.to_string(), label, false, after)
     }));
     let song = player.sleep == Sleep::Song;
-    let (item, act) = line("song", "End of song".to_owned(), song, SleepAfter::Song);
+    let (item, act) = line(
+        "song",
+        tr!("End of song").to_owned(),
+        song,
+        SleepAfter::Song,
+    );
     let there = player.track.is_some() && player.status != Status::Idle;
     lines.push((item.apart().enabled(there), act));
     let queue = player.sleep == Sleep::Queue;
-    let (item, act) = line("queue", "End of queue".to_owned(), queue, SleepAfter::Queue);
+    let (item, act) = line(
+        "queue",
+        tr!("End of queue").to_owned(),
+        queue,
+        SleepAfter::Queue,
+    );
     // A queue that repeats has no end.
     let ends = there && player.repeat == Repeat::Off;
     lines.push((item.enabled(ends), act));
@@ -164,7 +180,7 @@ pub(crate) fn sleep_lines(app: &App) -> Vec<(Item, Command)> {
 
 /// The line for any other time.
 pub(crate) fn other_time() -> (Item, Act) {
-    let item = Item::bare("sleep other", "Another time").leads();
+    let item = Item::bare("sleep other", tr!("Another time")).leads();
     (item, Act::Rest)
 }
 
@@ -172,15 +188,15 @@ pub(crate) fn other_time() -> (Item, Act) {
 pub(crate) fn dial(app: &App, tune: &Tune) -> El {
     let t = &app.theme();
     let set = app.tuned(tune);
-    let (title, name, dial) = match tune {
-        Tune::Speed => ("Speed", "Speed", &app.tuning.speed),
-        Tune::Trim(_) => ("Song volume", "Song volume", &app.tuning.trim),
-        Tune::Shift(_) => ("Timing", "Timing", &app.tuning.shift),
+    let (title, dial) = match tune {
+        Tune::Speed => (tr!("Speed"), &app.tuning.speed),
+        Tune::Trim(_) => (tr!("Song volume"), &app.tuning.trim),
+        Tune::Shift(_) => (tr!("Timing"), &app.tuning.shift),
     };
     let value = dial.value(set);
     let said = dial.say(value);
     let width = room(app);
-    let slider = Slider::new(t, "tune", name, width).spoken(said.clone());
+    let slider = Slider::new(t, "tune", title, width).spoken(said.clone());
     let slider = match tune {
         Tune::Speed => slider,
         Tune::Trim(_) | Tune::Shift(_) => slider.centred(),
@@ -228,7 +244,7 @@ pub(crate) fn dial(app: &App, tune: &Tune) -> El {
             let quick = segmented(
                 t,
                 "speeds",
-                "Speeds",
+                tr!("Speeds"),
                 &names,
                 chosen.unwrap_or(usize::MAX),
                 |el, i| {
@@ -244,11 +260,13 @@ pub(crate) fn dial(app: &App, tune: &Tune) -> El {
                 .child(quick.mt(space::S))
                 .child(crate::sounds::edits(app))
                 .child(
-                    in_dialog(app, switch(t, "keep pitch", "Keep the pitch", None, keep)).on_press(
-                        move |app: &mut App| {
-                            app.send(Command::Set(Setting::KeepPitch(!keep)));
-                        },
-                    ),
+                    in_dialog(
+                        app,
+                        switch(t, "keep pitch", tr!("Keep the pitch"), None, keep),
+                    )
+                    .on_press(move |app: &mut App| {
+                        app.send(Command::Set(Setting::KeepPitch(!keep)));
+                    }),
                 )
         }
         Tune::Trim(track) | Tune::Shift(track) => body
@@ -264,7 +282,7 @@ pub(crate) fn dial(app: &App, tune: &Tune) -> El {
     if let Tune::Trim(_) | Tune::Shift(_) = tune {
         let there = value.abs() > 0.05;
         let tune = tune.clone();
-        let reset = Button::new(t, "reset", "Reset", Look::Text)
+        let reset = Button::new(t, "reset", tr!("Reset"), Look::Text)
             .enabled(there)
             .build();
         buttons.push(if there {
@@ -274,7 +292,7 @@ pub(crate) fn dial(app: &App, tune: &Tune) -> El {
         });
     }
     buttons.push(
-        Button::new(t, "done", "Done", Look::Text)
+        Button::new(t, "done", tr!("Done"), Look::Text)
             .build()
             .on_press(|app: &mut App| app.overlay = None),
     );
@@ -307,7 +325,10 @@ pub(crate) fn rows(app: &App) -> Vec<Entry> {
         Look::Tonal,
     )
     .build()
-    .label(format!("Speed, {}", speed_words(f32::from(now.speed))))
+    .label(tr!(
+        "Speed, {speed}",
+        speed = speed_words(f32::from(now.speed))
+    ))
     .has_popup(HasPopup::Dialog)
     .on_press(|app: &mut App| app.overlay = Some(Overlay::Tune(Tune::Speed)));
     let step = VOLUME_STEPS
@@ -316,25 +337,25 @@ pub(crate) fn rows(app: &App) -> Vec<Entry> {
     let names = VOLUME_STEPS.map(|step| format!("{step}%"));
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     vec![
-        entry(t, "Speed", None, speed),
+        entry(t, mark!("Speed"), None, speed),
         choice(
             app,
-            "Volume step",
+            mark!("Volume step"),
             &names,
             step.unwrap_or(usize::MAX),
             |i| Setting::VolumeStep(VOLUME_STEPS.get(i).copied().unwrap_or(5)),
         ),
         toggle(
             app,
-            "Fade out before sleep",
-            Some("The last 30 seconds of the sleep timer"),
+            mark!("Fade out before sleep"),
+            Some(tr!("The last 30 seconds of the sleep timer")),
             now.sleep_fade,
             Setting::SleepFade,
         ),
         toggle(
             app,
-            "Pause when the output disconnects",
-            Some("When headphones are pulled out, for example"),
+            mark!("Pause when the output disconnects"),
+            Some(tr!("When headphones are pulled out, for example")),
             now.pause_on_disconnect,
             Setting::PauseOnDisconnect,
         ),

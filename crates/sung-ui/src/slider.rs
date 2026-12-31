@@ -11,6 +11,7 @@ use std::rc::Rc;
 use rune::{
     Color, Drag, El, LineCap, Live, LiveRev, Path, Shape, canvas, canvas_with_live, el, row,
 };
+use sung_language::tr;
 use sung_theme::{Theme, metrics, motion, shape};
 
 use crate::focus::ring;
@@ -126,7 +127,7 @@ impl<'a> Slider<'a> {
                 .key(self.key)
                 .role("slider")
                 .label(self.label)
-                .a11y_value("Unknown length")
+                .a11y_value(tr!("Unknown length"))
                 .disabled(true)
                 .child(empty);
         }

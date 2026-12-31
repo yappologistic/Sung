@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime};
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
+use sung_language::tr;
 use sung_model::{
     AlbumRef, Art, ArtistRef, Collection, CollectionId, CollectionKind, Lyrics, Origin, Queue,
     QueueItem, Source, Tags, Track, TrackId,
@@ -49,10 +50,12 @@ type Row = Map<String, Value>;
 pub(crate) fn run(connection: &mut Connection, directory: &Path) -> Result<Report, StoreError> {
     let path = directory.join(FILE);
     if std::fs::metadata(&path)?.len() > LARGEST {
-        return Err(StoreError::Import("That library is too large to be one."));
+        return Err(StoreError::Import(tr!(
+            "That library is too large to be one."
+        )));
     }
     let old: Row = serde_json::from_slice(&std::fs::read(&path)?)
-        .map_err(|_| StoreError::Import("That file is not a Sung library."))?;
+        .map_err(|_| StoreError::Import(tr!("That file is not a Sung library.")))?;
     let mut report = Report::default();
     let now = millis(SystemTime::now());
     let change = connection.transaction()?;

@@ -1,5 +1,6 @@
 //! What Sung keeps on the disk, and how it is thrown away: the group "Storage" in Settings.
 
+use sung_language::{mark, tr};
 use sung_model::{Fact, Question, Setting, Storage};
 use sung_ui::{Button, Look};
 
@@ -11,11 +12,11 @@ use crate::words;
 
 /// How much room songs may take, in megabytes. See [`sung_model::Settings::kept_songs`].
 const ROOMS: [(u32, &str); 5] = [
-    (0, "Off"),
-    (512, "½ GB"),
-    (1_024, "1 GB"),
-    (4_096, "4 GB"),
-    (16_384, "16 GB"),
+    (0, mark!("Off")),
+    (512, mark!("½ GB")),
+    (1_024, mark!("1 GB")),
+    (4_096, mark!("4 GB")),
+    (16_384, mark!("16 GB")),
 ];
 
 /// The group.
@@ -27,7 +28,7 @@ pub(crate) fn settings(app: &App) -> Group {
     };
     let row =
         |key: &str, title: &str, detail: Option<String>, some: bool, asking: fn() -> Asking| {
-            let clear = Button::new(t, format!("clear {key}"), "Clear", Look::Tonal)
+            let clear = Button::new(t, format!("clear {key}"), tr!("Clear"), Look::Tonal)
                 .enabled(some)
                 .build();
             let clear = if some {
@@ -43,14 +44,14 @@ pub(crate) fn settings(app: &App) -> Group {
     let rows = vec![
         choice_over(
             app,
-            "Keep songs for playing offline",
-            &ROOMS.map(|(_, name)| name),
+            mark!("Keep songs for playing offline"),
+            &ROOMS.map(|(_, name)| tr(name)),
             chosen.unwrap_or(0),
             |i| Setting::KeptSongs(ROOMS.get(i).map_or(0, |(room, _)| *room)),
         ),
         row(
             "songs",
-            "Kept songs",
+            mark!("Kept songs"),
             kept.map(|kept| {
                 format!(
                     "{}, {}",
@@ -63,21 +64,21 @@ pub(crate) fn settings(app: &App) -> Group {
         ),
         row(
             "pictures",
-            "Pictures",
+            mark!("Pictures"),
             kept.map(|kept| words::size(kept.pictures)),
             kept.is_some_and(|kept| kept.pictures > 0),
             Asking::pictures,
         ),
         row(
             "history",
-            "Played lately",
+            mark!("Played lately"),
             Some(words::songs(history)),
             history > 0,
             Asking::history,
         ),
     ];
     Group {
-        title: "Storage",
+        title: mark!("Storage"),
         rows,
     }
 }

@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use rune::{Cx, Edge, El, Key, KeyEvent, Mods, ScrollFade, Transition, Tx, WakeKey, col, el, row};
 use sung_assets::{CLOSE, EXPAND, LOOK, PLAY, PLUS, SHUFFLE};
+use sung_language::{mark, tr};
 use sung_model::{
     ArtistRef, Collection, CollectionKind, Loadable, PageBody, PageRequest, Problem, Track,
 };
@@ -35,7 +36,7 @@ use crate::songs::{List, Place, Style, songs_in};
 use crate::words;
 
 /// What it is called wherever it is offered.
-const NAME: &str = "Look inside";
+const NAME: &str = mark!("Look inside");
 
 /// The key of the cover in the panel, which has the keyboard first.
 const COVER: &str = "inside cover";
@@ -193,7 +194,7 @@ fn is_space(key: &KeyEvent) -> bool {
 pub(crate) fn line_of(group: &Collection, key: &str) -> Option<(Item, Act)> {
     has_songs(group).then(|| {
         let act = Act::Inside(Box::new(group.clone()), Some(key.to_owned()));
-        (Item::new("menu inside", &LOOK, NAME), act)
+        (Item::new("menu inside", &LOOK, tr(NAME)), act)
     })
 }
 
@@ -214,7 +215,7 @@ pub(crate) fn action(app: &App) -> Option<(Item, Act)> {
             Some((group.clone(), Some(key.to_owned())))
         });
     let (group, key) = here.or_else(|| Some((album_of(app)?, None)))?;
-    let item = Item::new("act inside", &LOOK, NAME).now(&*group.title);
+    let item = Item::new("act inside", &LOOK, tr(NAME)).now(words::title(&group));
     Some((item, Act::Inside(Box::new(group), key)))
 }
 
@@ -571,7 +572,7 @@ pub(crate) fn draw(app: &App, cx: &Cx<App>) -> Vec<El> {
     let panel = if inside.open {
         panel
             .role("dialog")
-            .label(format!("Inside {}", inside.group.title))
+            .label(tr!("Inside {title}", title = words::title(&inside.group)))
             .on_key_preview(|app: &mut App, key: &KeyEvent, tx: &mut Tx| app.inside_key(key, tx))
             .modal_tx(true, App::close_inside)
     } else {
@@ -687,17 +688,17 @@ fn written(app: &App, inside: &Inside, seat: &Seat) -> El {
         Shown::Songs(known) => (&known.by, facts(&known.by, &known.tracks)),
         Shown::Waiting | Shown::Failed(_) => (&waiting, String::new()),
     };
-    let title = paragraph(&*group.title, type_scale::TITLE_LARGE, t.on_surface)
+    let title = paragraph(words::title(group), type_scale::TITLE_LARGE, t.on_surface)
         .max_lines(2)
         .role("heading")
         .level(2);
     let whose = whose(app, by, 1);
     let said = line(said, type_scale::BODY_MEDIUM, t.on_surface_variant);
     let buttons = buttons(app, group, &shown);
-    let page = IconButton::new(t, "inside page", &EXPAND, "Open the page")
+    let page = IconButton::new(t, "inside page", &EXPAND, tr!("Open the page"))
         .build()
         .on_press(App::enter_inside);
-    let close = IconButton::new(t, "inside close", &CLOSE, "Close")
+    let close = IconButton::new(t, "inside close", &CLOSE, tr!("Close"))
         .build()
         .on_press(App::close_inside);
     let songs = |wide: f32, high: f32| songs(app, group, &shown, (wide, high));
@@ -797,13 +798,13 @@ fn buttons(app: &App, group: &Collection, shown: &Shown) -> El {
             .enabled(enabled);
         if bare { button.bare() } else { button }.build()
     };
-    let play = button("inside play", &PLAY, "Play", false, playable);
-    let shuffle = button("inside shuffle", &SHUFFLE, "Shuffle", true, playable);
+    let play = button("inside play", &PLAY, tr!("Play"), false, playable);
+    let shuffle = button("inside shuffle", &SHUFFLE, tr!("Shuffle"), true, playable);
     let songs = tracks.filter(|tracks| !tracks.is_empty()).cloned();
     let add = button(
         "inside add",
         &PLUS,
-        "Add to playlist",
+        tr!("Add to playlist"),
         true,
         songs.is_some(),
     );
@@ -831,9 +832,10 @@ fn songs(app: &App, group: &Collection, shown: &Shown, (wide, high): (f32, f32))
             let request = PageRequest::Collection(group.id.clone());
             ("failed", centred(failed(app, problem, &request)))
         }
-        Shown::Songs(known) if known.tracks.is_empty() => {
-            ("empty", centred(message(t, "No songs yet", None, None)))
-        }
+        Shown::Songs(known) if known.tracks.is_empty() => (
+            "empty",
+            centred(message(t, tr!("No songs yet"), None, None)),
+        ),
         Shown::Songs(known) => {
             let style = Style {
                 width: wide,
@@ -843,7 +845,7 @@ fn songs(app: &App, group: &Collection, shown: &Shown, (wide, high): (f32, f32))
                 size: app.tall_row(),
             }
             .sized(app);
-            let rows = songs_in(app, &known.list, &group.title, style, Place::Panel);
+            let rows = songs_in(app, &known.list, words::title(group), style, Place::Panel);
             let list = scroll(SONGS, space::M, rows).scroll_fade(
                 ScrollFade::strength(space::M).with_end(ScrollFade::strength(space::XL)),
             );

@@ -601,8 +601,10 @@ impl App {
     /// The first state of a window over `engine`. `bell` asks for a frame when a cover arrives.
     pub fn new(engine: Box<dyn Engine>, bell: Bell) -> Self {
         let covers = covers(&*engine, &bell);
+        let now = engine.snapshot();
+        crate::speaking::speak(now.settings.language);
         let mut app = Self {
-            now: engine.snapshot(),
+            now,
             begun_with: None,
             engine,
             bell,
@@ -889,13 +891,17 @@ impl App {
             )
         };
         self.repainted |= look(&new) != look(old);
+        let spoken = new.settings.language != old.settings.language;
+        if spoken {
+            crate::speaking::speak(new.settings.language);
+        }
         if new.settings.side_width != old.settings.side_width {
             self.settle_width();
         }
         self.hold_home(&new);
         let old = std::mem::replace(&mut self.now, new);
         #[cfg(target_os = "macos")]
-        if !Arc::ptr_eq(&self.now.settings.desk.keys, &old.settings.desk.keys) {
+        if spoken || !Arc::ptr_eq(&self.now.settings.desk.keys, &old.settings.desk.keys) {
             self.mini.desk.name_keys(&self.now.settings.desk.keys);
         }
         self.settle_carried(&old);

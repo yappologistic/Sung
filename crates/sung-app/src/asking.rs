@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::El;
+use sung_language::tr;
 use sung_model::{Clearing, Collection, Command, Edit, MusicFolder, Session, TrackId};
 use sung_theme::type_scale;
 use sung_ui::{Button, Look, dialog, paragraph};
@@ -25,9 +26,9 @@ impl Asking {
     /// Before a queue that was put away takes the place of the one there is.
     pub(crate) fn open(session: &Session) -> Self {
         Self {
-            title: format!("Play “{}”?", session.name),
-            words: "It takes the place of the queue. You can undo that.",
-            yes: "Play",
+            title: tr!("Play “{title}”?", title = session.name),
+            words: tr!("It takes the place of the queue. You can undo that."),
+            yes: tr!("Play"),
             then: Command::OpenSession(session.id),
         }
     }
@@ -35,9 +36,9 @@ impl Asking {
     /// Before it is forgotten.
     pub(crate) fn delete(session: &Session) -> Self {
         Self {
-            title: format!("Delete “{}”?", session.name),
-            words: "The songs in it stay where they are.",
-            yes: "Delete",
+            title: tr!("Delete “{title}”?", title = session.name),
+            words: tr!("The songs in it stay where they are."),
+            yes: tr!("Delete"),
             then: Command::DeleteSession(session.id),
         }
     }
@@ -45,9 +46,9 @@ impl Asking {
     /// Before the queue is written over one that was put away.
     pub(crate) fn update(session: &Session) -> Self {
         Self {
-            title: format!("Replace “{}”?", session.name),
-            words: "The queue as it is now takes its place.",
-            yes: "Replace",
+            title: tr!("Replace “{title}”?", title = session.name),
+            words: tr!("The queue as it is now takes its place."),
+            yes: tr!("Replace"),
             then: Command::UpdateSession(session.id),
         }
     }
@@ -56,11 +57,16 @@ impl Asking {
     pub(crate) fn forget_gone(ids: Vec<TrackId>) -> Self {
         Self {
             title: match ids.len() {
-                1 => "Remove one missing song?".to_owned(),
-                count => format!("Remove {count} missing songs?"),
+                1 => tr!("Remove one missing song?").to_owned(),
+                count => tr!(
+                    "Remove {count} missing songs?",
+                    count = words::grouped(count)
+                ),
             },
-            words: "They stay in your playlists and likes. A file that comes back is found again.",
-            yes: "Remove",
+            words: tr!(
+                "They stay in your playlists and likes. A file that comes back is found again."
+            ),
+            yes: tr!("Remove"),
             then: Command::ForgetFiles(ids),
         }
     }
@@ -70,11 +76,17 @@ impl Asking {
     pub(crate) fn folder(folder: &MusicFolder, name: &str) -> Self {
         Self {
             title: match folder.songs {
-                0 => format!("Remove “{name}”?"),
-                songs => format!("Remove “{name}” with {}?", words::songs(songs)),
+                0 => tr!("Remove “{name}”?", name),
+                songs => tr!(
+                    "Remove “{name}” with {songs}?",
+                    name,
+                    songs = words::songs(songs)
+                ),
             },
-            words: "The files stay on the disk, and your likes and playlists stay as they are.",
-            yes: "Remove",
+            words: tr!(
+                "The files stay on the disk, and your likes and playlists stay as they are."
+            ),
+            yes: tr!("Remove"),
             then: Command::RemoveFolder(folder.path.to_path_buf()),
         }
     }
@@ -87,9 +99,9 @@ impl Asking {
     /// Before a playlist on a server is gone for good.
     pub(crate) fn delete_there(list: &Collection) -> Self {
         Self {
-            title: format!("Delete “{}”?", list.title),
-            words: "It is deleted on the server. This cannot be undone.",
-            yes: "Delete",
+            title: tr!("Delete “{title}”?", title = list.title),
+            words: tr!("It is deleted on the server. This cannot be undone."),
+            yes: tr!("Delete"),
             then: Command::Edit(Edit::DeletePlaylist(list.id.clone())),
         }
     }
@@ -97,9 +109,11 @@ impl Asking {
     /// Before the songs on the disk are deleted.
     pub(crate) fn songs() -> Self {
         Self {
-            title: "Clear the kept songs?".to_owned(),
-            words: "They are fetched again when they are played. Your own files are not touched.",
-            yes: "Clear",
+            title: tr!("Clear the kept songs?").to_owned(),
+            words: tr!(
+                "They are fetched again when they are played. Your own files are not touched."
+            ),
+            yes: tr!("Clear"),
             then: Command::Clear(Clearing::Songs),
         }
     }
@@ -107,9 +121,9 @@ impl Asking {
     /// Before the pictures on the disk are deleted.
     pub(crate) fn pictures() -> Self {
         Self {
-            title: "Clear the pictures?".to_owned(),
-            words: "They are fetched again when they are shown.",
-            yes: "Clear",
+            title: tr!("Clear the pictures?").to_owned(),
+            words: tr!("They are fetched again when they are shown."),
+            yes: tr!("Clear"),
             then: Command::Clear(Clearing::Pictures),
         }
     }
@@ -117,9 +131,9 @@ impl Asking {
     /// Before the songs played lately are forgotten.
     pub(crate) fn history() -> Self {
         Self {
-            title: "Forget what was played?".to_owned(),
-            words: "The list of songs played lately is emptied. This cannot be undone.",
-            yes: "Forget",
+            title: tr!("Forget what was played?").to_owned(),
+            words: tr!("The list of songs played lately is emptied. This cannot be undone."),
+            yes: tr!("Forget"),
             then: Command::Clear(Clearing::History),
         }
     }
@@ -127,11 +141,13 @@ impl Asking {
     /// Before every option goes back to the usual.
     pub(crate) fn usual_settings() -> Self {
         Self {
-            title: "Set everything back?".to_owned(),
-            words: "Every option and every key goes back to the usual. Your library, playlists, \
+            title: tr!("Set everything back?").to_owned(),
+            words: tr!(
+                "Every option and every key goes back to the usual. Your library, playlists, \
                     likes, history, own curves, kept songs, folders, accounts, tokens and proxy \
-                    stay as they are.",
-            yes: "Set back",
+                    stay as they are."
+            ),
+            yes: tr!("Set back"),
             then: Command::UsualSettings,
         }
     }
@@ -139,9 +155,11 @@ impl Asking {
     /// Before everything that was counted is forgotten.
     pub(crate) fn statistics() -> Self {
         Self {
-            title: "Clear the statistics?".to_owned(),
-            words: "What you listened to is counted from the beginning again. This cannot be undone.",
-            yes: "Clear",
+            title: tr!("Clear the statistics?").to_owned(),
+            words: tr!(
+                "What you listened to is counted from the beginning again. This cannot be undone."
+            ),
+            yes: tr!("Clear"),
             then: Command::Clear(Clearing::Statistics),
         }
     }
@@ -151,7 +169,7 @@ impl Asking {
 pub(crate) fn ask(app: &App, asking: &Asking) -> El {
     let t = &app.theme();
     let words = paragraph(asking.words, type_scale::BODY_MEDIUM, t.on_surface_variant);
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .autofocus()
         .on_press(App::leave_question);
@@ -169,7 +187,7 @@ pub(crate) fn ask(app: &App, asking: &Asking) -> El {
 pub(crate) fn told(app: &App, title: &str, words: &str) -> El {
     let t = &app.theme();
     let words = paragraph(words, type_scale::BODY_MEDIUM, t.on_surface_variant);
-    let close = Button::new(t, "close told", "Close", Look::Text)
+    let close = Button::new(t, "close told", tr!("Close"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);

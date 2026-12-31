@@ -1,6 +1,7 @@
 //! When the music is to stop, for whoever wants another time than those in the menu.
 
 use rune::{El, TextEdit, Tx};
+use sung_language::{tr, trn};
 use sung_model::{Command, SleepAfter};
 use sung_ui::{Button, Look, TextField, dialog};
 
@@ -46,7 +47,7 @@ fn time(typed: &str) -> Option<SleepAfter> {
 pub(crate) fn draw(app: &App, edit: &TextEdit) -> El {
     let t = &app.theme();
     let when = time(&edit.text);
-    let field = TextField::new(t, "sleep at", "Minutes, or a time of day", edit).first();
+    let field = TextField::new(t, "sleep at", tr!("Minutes, or a time of day"), edit).first();
     let field = field.wired(|input| {
         input
             .max_len(12)
@@ -57,12 +58,18 @@ pub(crate) fn draw(app: &App, edit: &TextEdit) -> El {
             .on_submit(|app: &mut App, _: &mut Tx| app.rest_then())
     });
     let help = match when {
-        Some(SleepAfter::Clock(at)) => format!("The music stops at {}:{:02}", at / 60, at % 60),
-        Some(SleepAfter::Minutes(1)) => "The music stops in 1 minute".to_owned(),
-        Some(SleepAfter::Minutes(left)) => format!("The music stops in {left} minutes"),
-        _ => "As in 45 or 23:30".to_owned(),
+        Some(SleepAfter::Clock(at)) => {
+            let time = format!("{}:{:02}", at / 60, at % 60);
+            tr!("The music stops at {time}", time)
+        }
+        Some(SleepAfter::Minutes(left)) => trn!(
+            left,
+            "The music stops in 1 minute",
+            "The music stops in {count} minutes"
+        ),
+        _ => tr!("As in 45 or 23:30").to_owned(),
     };
-    let set = Button::new(t, "set sleep", "Set", Look::Filled)
+    let set = Button::new(t, "set sleep", tr!("Set"), Look::Filled)
         .enabled(when.is_some())
         .build();
     let set = if when.is_some() {
@@ -70,13 +77,13 @@ pub(crate) fn draw(app: &App, edit: &TextEdit) -> El {
     } else {
         set
     };
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.overlay = None);
     dialog(
         t,
         "dialog",
-        "Sleep timer",
+        tr!("Sleep timer"),
         field.help(&help).build(),
         vec![cancel, set],
     )

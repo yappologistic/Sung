@@ -3,6 +3,7 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use sung_language::tr;
 use sung_model::OwnColours;
 use sung_store::read_colours;
 
@@ -46,7 +47,7 @@ impl Written {
     pub(crate) fn look(&mut self) -> Option<String> {
         let read = match reading::read(&self.file, LARGEST) {
             Ok(Some(bytes)) => read_colours(&String::from_utf8_lossy(&bytes)),
-            Ok(None) => Err("it is too large".to_owned()),
+            Ok(None) => Err(tr!("it is too large").to_owned()),
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 (self.colours, self.wrong) = (None, None);
                 return None;
@@ -63,7 +64,7 @@ impl Written {
                 self.colours.get_or_insert_default();
                 let is_new = self.wrong.as_ref() != Some(&why);
                 self.wrong = Some(why.clone());
-                is_new.then(|| format!("{NAME} is not used as it is now, {why}"))
+                is_new.then(|| tr!("{file} is not used as it is now, {why}", file = NAME, why))
             }
         }
     }

@@ -9,6 +9,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::Duration;
 
+use sung_language::tr;
 use sung_net::{Cancel, Client, Error, Limits, Method, Question};
 
 /// The most pictures a second. A film of sixty is shown with every second one.
@@ -57,7 +58,7 @@ pub(crate) enum Trouble {
     #[error(transparent)]
     Net(#[from] Error),
     /// It is not made as those of the site are.
-    #[error("the video cannot be read")]
+    #[error("{}", tr!("the video cannot be read"))]
     Shape,
 }
 

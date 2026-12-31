@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rune::El;
 use sung_assets::{CHECK, PERSON, PLUS};
+use sung_language::{mark, tr};
 use sung_model::{Collection, Command};
 use sung_ui::{Button, Item, Look, blank};
 
@@ -13,7 +14,7 @@ use crate::overlays::Act;
 use crate::parts::{grid, page};
 
 /// What the page and the line that leads to it are called.
-pub(crate) const NAME: &str = "Following";
+pub(crate) const NAME: &str = mark!("Following");
 
 /// The button that follows a group, or does so no more. Nothing for a group that has no news.
 ///
@@ -25,17 +26,20 @@ pub(crate) fn button(app: &App, group: &Collection, large: bool) -> Option<El> {
         return None;
     }
     let on = app.now.follows.has(&group.id);
-    let (words, glyph, look) = if on {
-        ("Following", &CHECK, Look::Text)
+    let title = &group.title;
+    let (words, whom, glyph, look) = if on {
+        let whom = tr!("Following {title}", title);
+        (tr!("Following"), whom, &CHECK, Look::Text)
     } else {
-        ("Follow", &PLUS, Look::Tonal)
+        let whom = tr!("Follow {title}", title);
+        (tr!("Follow"), whom, &PLUS, Look::Tonal)
     };
     let group = group.clone();
     let button = Button::new(&app.theme(), "follow", words, look)
         .glyph(glyph)
         .large(large)
         .build()
-        .label(format!("{words} {}", group.title))
+        .label(whom)
         .checked(on)
         .on_press(move |app: &mut App| app.send(Command::Follow(group.clone(), !on)));
     Some(button)
@@ -48,9 +52,9 @@ pub(crate) fn line(app: &App, group: &Collection) -> Option<(Item, Act)> {
     }
     let on = app.now.follows.has(&group.id);
     let (words, glyph) = if on {
-        ("Stop following", &CHECK)
+        (tr!("Stop following"), &CHECK)
     } else {
-        ("Follow", &PLUS)
+        (tr!("Follow"), &PLUS)
     };
     let item = Item::new("follow", glyph, words);
     Some((item, Act::Send(Command::Follow(group.clone(), !on))))
@@ -58,7 +62,7 @@ pub(crate) fn line(app: &App, group: &Collection) -> Option<(Item, Act)> {
 
 /// The line that leads to the page.
 pub(crate) fn lead() -> (Item, Act) {
-    let item = Item::new("following", &PERSON, NAME).apart();
+    let item = Item::new("following", &PERSON, tr(NAME)).apart();
     (item, Act::Open(Page::Following))
 }
 
@@ -69,8 +73,10 @@ pub(crate) fn following(app: &App, width: f32) -> El {
         let none = blank(
             &app.theme(),
             &PERSON,
-            "You follow nobody yet",
-            Some("Press Follow on the page of an artist or a podcast, and Home shows what is new"),
+            tr!("You follow nobody yet"),
+            Some(tr!(
+                "Press Follow on the page of an artist or a podcast, and Home shows what is new"
+            )),
             None,
         );
         return page(app, none);

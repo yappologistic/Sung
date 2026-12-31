@@ -4,6 +4,7 @@
 //! every program has there: About, Quit, Edit and Window.
 
 use rune::{MenuItem, Tx};
+use sung_language::{mark, tr};
 use sung_model::{Keys, Shortcut};
 
 use crate::{App, keys};
@@ -15,44 +16,47 @@ type Line = Option<(&'static str, Shortcut)>;
 /// What stands in the menus, from the left and from the top.
 const MENUS: [(&str, &[Line]); 3] = [
     (
-        "Controls",
+        mark!("Controls"),
         &[
-            Some(("Play or Pause", Shortcut::PlayPause)),
-            Some(("Next Song", Shortcut::Next)),
-            Some(("Previous Song", Shortcut::Previous)),
+            Some((mark!("Play or Pause"), Shortcut::PlayPause)),
+            Some((mark!("Next Song"), Shortcut::Next)),
+            Some((mark!("Previous Song"), Shortcut::Previous)),
             None,
-            Some(("Increase Volume", Shortcut::Louder)),
-            Some(("Decrease Volume", Shortcut::Quieter)),
-            Some(("Mute", Shortcut::Mute)),
+            Some((mark!("Increase Volume"), Shortcut::Louder)),
+            Some((mark!("Decrease Volume"), Shortcut::Quieter)),
+            Some((mark!("Mute"), Shortcut::Mute)),
             None,
-            Some(("Shuffle", Shortcut::Shuffle)),
-            Some(("Repeat", Shortcut::Repeat)),
-            Some(("Like Song", Shortcut::Like)),
+            Some((mark!("Shuffle"), Shortcut::Shuffle)),
+            Some((mark!("Repeat"), Shortcut::Repeat)),
+            Some((mark!("Like Song"), Shortcut::Like)),
         ],
     ),
     (
-        "View",
+        mark!("View"),
         &[
-            Some(("Home", Shortcut::Home)),
-            Some(("Search", Shortcut::Search)),
-            Some(("Library", Shortcut::Library)),
-            Some(("Discover", Shortcut::Discover)),
-            Some(("Back", Shortcut::Back)),
+            Some((mark!("Home"), Shortcut::Home)),
+            Some((mark!("Search"), Shortcut::Search)),
+            Some((mark!("Library"), Shortcut::Library)),
+            Some((mark!("Discover"), Shortcut::Discover)),
+            Some((mark!("Back"), Shortcut::Back)),
             None,
-            Some(("Now Playing", Shortcut::NowPlaying)),
-            Some(("Queue", Shortcut::Queue)),
-            Some(("Lyrics", Shortcut::Lyrics)),
-            Some(("Mini Player", Shortcut::MiniPlayer)),
+            Some((mark!("Now Playing"), Shortcut::NowPlaying)),
+            Some((mark!("Queue"), Shortcut::Queue)),
+            Some((mark!("Lyrics"), Shortcut::Lyrics)),
+            Some((mark!("Mini Player"), Shortcut::MiniPlayer)),
             None,
-            Some(("Quick Actions…", Shortcut::QuickActions)),
+            Some((mark!("Quick Actions…"), Shortcut::QuickActions)),
         ],
     ),
-    ("Help", &[Some(("Keyboard Shortcuts", Shortcut::Keys))]),
+    (
+        mark!("Help"),
+        &[Some((mark!("Keyboard Shortcuts"), Shortcut::Keys))],
+    ),
 ];
 
 /// Everything in both menus.
 pub(crate) fn items(keys: &Keys) -> Vec<Item> {
-    let settings = item("Settings…", Shortcut::Settings, keys);
+    let settings = item(mark!("Settings…"), Shortcut::Settings, keys);
     let bar = MENUS.iter().flat_map(|(menu, items)| {
         items.iter().map(move |line| {
             let made = line.map_or_else(MenuItem::separator, |(name, does)| item(name, does, keys));
@@ -63,7 +67,7 @@ pub(crate) fn items(keys: &Keys) -> Vec<Item> {
     let dock = MENUS[0].1.iter().take_while(|line| line.is_some());
     let dock = dock.flatten().map(|(name, does)| {
         let does = *does;
-        let made = MenuItem::with_action(*name, move |app: &mut App, tx: &mut Tx| {
+        let made = MenuItem::with_action(tr(name), move |app: &mut App, tx: &mut Tx| {
             keys::perform(app, does, tx);
         });
         made.id(format!("dock {name}")).dock()
@@ -72,9 +76,11 @@ pub(crate) fn items(keys: &Keys) -> Vec<Item> {
 }
 
 fn item(name: &str, does: Shortcut, keys: &Keys) -> Item {
-    let made = MenuItem::with_action(name, move |app: &mut App, tx: &mut Tx| {
+    // By its English name it stays the same item in every language.
+    let made = MenuItem::with_action(tr(name), move |app: &mut App, tx: &mut Tx| {
         chosen(app, does, tx);
-    });
+    })
+    .id(name);
     // A key by itself is for the window alone: the bar has it before whoever writes.
     let mut chords = keys.of(does).iter().filter(|chord| chord.ctrl);
     let chord = chords.next().and_then(|it| it.to_string().parse().ok());

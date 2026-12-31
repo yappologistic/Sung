@@ -116,6 +116,7 @@ mod tests {
             song: None,
             plays: false,
             playable: true,
+            language: sung_language::now(),
         };
         assert_eq!(tip(&said), "Sung");
         said.song = Some("One · Two".into());

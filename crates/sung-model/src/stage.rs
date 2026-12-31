@@ -7,11 +7,12 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Deserializer, Serialize};
+use sung_language::mark;
 
 /// Defines a set of choices with their names in the file and on the screen. The first is the one
 /// that holds by itself, also in place of a name that nobody knows.
 macro_rules! choices {
-    ($(#[$doc:meta])* $name:ident { $($(#[$note:meta])* $choice:ident = $word:literal, $said:literal;)+ }) => {
+    ($(#[$doc:meta])* $name:ident { $($(#[$note:meta])* $choice:ident = $word:literal, $said:expr;)+ }) => {
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
         pub enum $name {
@@ -22,7 +23,7 @@ macro_rules! choices {
             /// All of them, in the order they are shown in.
             pub const ALL: &'static [Self] = &[$(Self::$choice),+];
 
-            /// What it is called on the screen.
+            /// What it is called on the screen, in English.
             pub const fn name(self) -> &'static str {
                 match self {
                     $(Self::$choice => $said),+
@@ -59,17 +60,17 @@ choices! {
     /// How the page of what plays is set up.
     Scene {
         /// The cover with the controls on it, and the words or the queue beside it.
-        Cover = "cover", "Cover";
+        Cover = "cover", mark!("Cover");
         /// The queue as records in their sleeves.
-        Records = "records", "Records";
+        Records = "records", mark!("Records");
         /// The line that is sung, as large as fits.
-        Words = "words", "Words";
+        Words = "words", mark!("Words");
         /// The sound as a landscape.
-        Horizon = "horizon", "Horizon";
+        Horizon = "horizon", mark!("Horizon");
         /// The cover from edge to edge.
-        Wide = "wide", "Wide";
+        Wide = "wide", mark!("Wide");
         /// The video of the song, for one that has it, and else the cover with the controls.
-        Film = "film", "Video";
+        Film = "film", mark!("Video");
     }
 }
 
@@ -81,15 +82,15 @@ choices! {
     /// What lies behind the page of what plays.
     Backdrop {
         /// The colours of the cover, at rest.
-        Quiet = "quiet", "Quiet";
+        Quiet = "quiet", mark!("Quiet");
         /// Large soft fields of them that wander.
-        Drift = "drift", "Drift";
+        Drift = "drift", mark!("Drift");
         /// The cover, very large and very soft.
-        Cover = "cover", "Cover";
+        Cover = "cover", mark!("Cover");
         /// A picture of the person's own.
-        Picture = "picture", "Picture";
+        Picture = "picture", mark!("Picture");
         /// Nothing.
-        Black = "black", "Black";
+        Black = "black", mark!("Black");
     }
 }
 
@@ -106,17 +107,17 @@ choices! {
     /// A little weather in the window.
     Season {
         /// None.
-        Off = "off", "Off";
+        Off = "off", mark!("Off");
         /// Whatever belongs to the time of the year.
-        Calendar = "calendar", "By season";
+        Calendar = "calendar", mark!("By season");
         /// Snow.
-        Snow = "snow", "Snow";
+        Snow = "snow", mark!("Snow");
         /// Petals of blossom.
-        Petals = "petals", "Petals";
+        Petals = "petals", mark!("Petals");
         /// Fireflies.
-        Fireflies = "fireflies", "Fireflies";
+        Fireflies = "fireflies", mark!("Fireflies");
         /// Leaves.
-        Leaves = "leaves", "Leaves";
+        Leaves = "leaves", mark!("Leaves");
     }
 }
 
@@ -142,13 +143,13 @@ choices! {
     /// What the mini player looks like.
     MiniShape {
         /// The cover, the words beside it and the controls.
-        Card = "card", "Card";
+        Card = "card", mark!("Card");
         /// The cover alone, with the controls on it for the pointer.
-        Square = "square", "Square";
+        Square = "square", mark!("Square");
         /// One low line.
-        Strip = "strip", "Strip";
+        Strip = "strip", mark!("Strip");
         /// The line that is sung.
-        Words = "words", "Words";
+        Words = "words", mark!("Words");
     }
 }
 

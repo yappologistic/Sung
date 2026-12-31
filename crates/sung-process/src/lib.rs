@@ -28,6 +28,7 @@ use parking_lot::Mutex;
 pub use again::begin_again;
 use group::Group;
 pub use place::python;
+use sung_language::tr;
 pub use whole::{Finished, Stop, StopOnDrop};
 
 /// macOS opens a pipe, and only then can it be said that no program inherits it. One that is started
@@ -47,10 +48,10 @@ const LINGER: Duration = Duration::from_millis(200);
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It is not installed. Its name.
-    #[error("{0} is not installed")]
+    #[error("{}", tr!("{program} is not installed", program = .0))]
     Missing(String),
     /// The system refused.
-    #[error("could not start {name}: {error}")]
+    #[error("{}", tr!("could not start {name}: {error}", name, error))]
     Refused {
         /// Its name.
         name: String,

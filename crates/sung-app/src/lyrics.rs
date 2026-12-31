@@ -3,6 +3,7 @@
 use rune::{
     Align, Color, El, PointerPress, ScrollPos, ScrollSource, Span, TextStyle, Tx, col, row, text,
 };
+use sung_language::tr;
 use sung_model::{LineSpace, Loadable, Lyrics, LyricsSource};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 use sung_ui::{line, loading, ring};
@@ -33,7 +34,7 @@ pub(crate) fn pane(app: &App) -> El {
     col()
         .w_full()
         .h_full()
-        .child(crate::queue::bar(t, "Lyrics", verses::more(app, t)))
+        .child(crate::queue::bar(t, tr!("Lyrics"), verses::more(app, t)))
         .child(content(app, t, false, Room::default()))
 }
 
@@ -51,7 +52,7 @@ pub(crate) fn content(app: &App, t: &Theme, large: bool, room: Room) -> El {
     };
     match &*app.now.lyrics {
         Loadable::Loading => middle(loading(t)),
-        Loadable::Ready(None) => middle(verses::none(app, t, "No lyrics for this song")),
+        Loadable::Ready(None) => middle(verses::none(app, t, tr!("No lyrics for this song"))),
         Loadable::Failed(problem) => {
             middle(verses::none(app, t, &crate::words::page_problem(problem).0))
         }
@@ -388,7 +389,7 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
             .radius(shape::MEDIUM)
             .role("listitem")
             .label(if quiet {
-                "Pause in the singing"
+                tr!("Pause in the singing")
             } else {
                 &*words.text
             })
@@ -453,11 +454,11 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         [Some(app.in_place(i, large, hidden(place))), pause]
     });
     let from = match lyrics.source {
-        LyricsSource::File => "From a file",
-        LyricsSource::Server => "From your server",
-        LyricsSource::YouTube => "From YouTube Music",
+        LyricsSource::File => tr!("From a file"),
+        LyricsSource::Server => tr!("From your server"),
+        LyricsSource::YouTube => tr!("From YouTube Music"),
         LyricsSource::Nobody => "",
-        LyricsSource::Lrclib | LyricsSource::Chosen => "From lrclib.net",
+        LyricsSource::Lrclib | LyricsSource::Chosen => tr!("From lrclib.net"),
     };
     // Half a page above and below lets the first and the last line stand in the middle.
     let height = app.layout.get().height;
@@ -477,7 +478,7 @@ fn words(app: &App, t: &Theme, lyrics: &Lyrics, large: bool, room: Room) -> El {
         .px(space::S)
         .pb(own)
         .role("list")
-        .label("Lyrics")
+        .label(tr!("Lyrics"))
         .focus_group()
         .gap(match looks.space {
             LineSpace::Normal => 0.0,

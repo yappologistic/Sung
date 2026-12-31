@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::{Anim, Color, Drag, El, HasPopup, Key, KeyEvent, Phase, Tx, col, row};
+use sung_language::{mark, tr};
 use sung_model::{Command, Setting, Source, StartPage};
 use sung_theme::{Theme, metrics, motion, shape, space};
 use sung_ui::{Button, Look, dialog, scrolls, switch};
@@ -14,6 +15,7 @@ use crate::parts::grip;
 use crate::settings::{Entry, Group, choice, choice_over, entry};
 use crate::sources::views;
 use crate::welcome::starts;
+use crate::words;
 
 /// A shelf that is held by its grip.
 #[derive(Clone, Debug, PartialEq)]
@@ -94,13 +96,13 @@ pub(crate) fn dialog_of(app: &App, shelving: &Shelving) -> El {
             col()
                 .w_full()
                 .role("list")
-                .label("Shelves")
+                .label(tr!("Shelves"))
                 .focus_group()
                 .children(rows),
         );
     let settings = &app.now.settings;
     let is_own = !settings.home_order.is_empty() || !settings.home_hidden.is_empty();
-    let reset = Button::new(t, "reset", "Reset", Look::Text)
+    let reset = Button::new(t, "reset", tr!("Reset"), Look::Text)
         .enabled(is_own)
         .build();
     let reset = if is_own {
@@ -112,14 +114,14 @@ pub(crate) fn dialog_of(app: &App, shelving: &Shelving) -> El {
     } else {
         reset
     };
-    let done = Button::new(t, "done", "Done", Look::Text)
+    let done = Button::new(t, "done", tr!("Done"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
     dialog(
         t,
         "dialog",
-        "Arrange Home",
+        tr!("Arrange Home"),
         scrolls(list),
         vec![reset, done],
     )
@@ -137,7 +139,7 @@ fn line_of(
     let held = shelving.held.as_ref().filter(|held| held.title == *title);
     let grip = {
         let title = Arc::clone(title);
-        grip(t, &format!("shelf {title}"), &title).on_drag(
+        grip(t, &format!("shelf {title}"), words::shelf(&title)).on_drag(
             move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
                 app.carry_shelf(&title, drag);
                 // Rune applies what a drag changes at once, and here the others are to step aside.
@@ -152,14 +154,20 @@ fn line_of(
         motion::DEFAULT_SPATIAL.into()
     };
     let (shown, moved) = (Arc::clone(title), Arc::clone(title));
-    let shown = switch(t, &format!("shelf {title}"), title, None, !hidden)
-        .on_press(move |app: &mut App| {
-            let set = Setting::HomeHidden(Arc::clone(&shown), !hidden);
-            app.send(Command::Set(set));
-        })
-        .on_key(move |app: &mut App, key: &KeyEvent, tx: &mut Tx| {
-            app.shelf_key(&moved, (at, count), key, tx)
-        });
+    let shown = switch(
+        t,
+        &format!("shelf {title}"),
+        words::shelf(title),
+        None,
+        !hidden,
+    )
+    .on_press(move |app: &mut App| {
+        let set = Setting::HomeHidden(Arc::clone(&shown), !hidden);
+        app.send(Command::Set(set));
+    })
+    .on_key(move |app: &mut App, key: &KeyEvent, tx: &mut Tx| {
+        app.shelf_key(&moved, (at, count), key, tx)
+    });
     // Held, it is lifted off the list like a song in the queue (`Row::lifted`).
     let (ground, corner, shade) = if held.is_some() {
         (t.surface_container_highest, shape::LARGE, 0.24)
@@ -202,16 +210,16 @@ fn line_of(
 /// The settings for it.
 pub(crate) fn settings(app: &App) -> Group {
     let t = &app.theme();
-    let arrange = Button::new(t, "arrange home", "Arrange", Look::Tonal)
+    let arrange = Button::new(t, "arrange home", tr!("Arrange"), Look::Tonal)
         .build()
-        .label("Arrange Home")
+        .label(tr!("Arrange Home"))
         .has_popup(HasPopup::Dialog)
         .on_press(|app: &mut App| app.overlay = Some(Overlay::Shelving(Shelving::default())));
-    let shelves = entry(t, "Shelves", None, arrange);
+    let shelves = entry(t, mark!("Shelves"), None, arrange);
     // There is nothing to choose while Home is all there is.
     let start = has_start(app).then(|| start(app));
     Group {
-        title: "Home",
+        title: mark!("Home"),
         rows: start.into_iter().chain([shelves]).collect(),
     }
 }
@@ -225,15 +233,15 @@ pub(crate) fn has_start(app: &App) -> bool {
 pub(crate) fn start(app: &App) -> Entry {
     let all = starts(app);
     let now = app.now.settings.start;
-    let names: Vec<&str> = all.iter().map(|(_, name)| *name).collect();
+    let names: Vec<&str> = all.iter().map(|(_, name)| tr(name)).collect();
     let chosen = all.iter().position(|(page, _)| *page == now).unwrap_or(0);
     let pages: Vec<StartPage> = all.iter().map(|(page, _)| *page).collect();
     let to = move |i| Setting::Start(pages.get(i).copied().unwrap_or_default());
     if names.len() > 3 {
         // Beside the title four names of this length would be cut.
-        choice_over(app, "Start page", &names, chosen, to)
+        choice_over(app, mark!("Start page"), &names, chosen, to)
     } else {
-        choice(app, "Start page", &names, chosen, to)
+        choice(app, mark!("Start page"), &names, chosen, to)
     }
 }
 

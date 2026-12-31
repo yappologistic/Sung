@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use rune::{El, TextEdit, Tx, col};
+use sung_language::{mark, tr, trn};
 use sung_model::{Cider, Command, Link, Listens, Secret, ServerQuality, Setting, Source};
 use sung_theme::{Theme, space, type_scale};
 use sung_ui::{Button, Look, TextField, dialog, loading, paragraph, segmented, switch};
@@ -38,9 +39,9 @@ impl Kind {
     /// What it is called.
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Server => "Music server",
-            Self::Cider => "Apple Music",
-            Self::Listens => "ListenBrainz",
+            Self::Server => mark!("Music server"),
+            Self::Cider => mark!("Apple Music"),
+            Self::Listens => mark!("ListenBrainz"),
         }
     }
 }
@@ -99,24 +100,24 @@ pub(crate) fn trouble(app: &App, kind: Kind, link: &Link) -> Option<(String, Opt
     let name = match kind {
         Kind::Server => app.source_name(sources.server.source),
         Kind::Cider => "Cider".to_owned(),
-        Kind::Listens => kind.title().to_owned(),
+        Kind::Listens => tr(kind.title()).to_owned(),
     };
     match link {
         Link::Off | Link::Connecting | Link::Ready => None,
         Link::Absent => Some((
-            format!("{name} does not answer"),
-            (kind == Kind::Cider).then(|| "Open Cider, and it goes on by itself.".to_owned()),
+            tr!("{name} does not answer", name),
+            (kind == Kind::Cider).then(|| tr!("Open Cider, and it goes on by itself.").to_owned()),
         )),
         Link::Refused => Some((
             match kind {
-                Kind::Server => "Wrong name or password".to_owned(),
-                Kind::Cider if !sources.cider.has_token => "Cider asks for a token".to_owned(),
-                Kind::Cider | Kind::Listens => format!("{name} refused the token"),
+                Kind::Server => tr!("Wrong name or password").to_owned(),
+                Kind::Cider if !sources.cider.has_token => tr!("Cider asks for a token").to_owned(),
+                Kind::Cider | Kind::Listens => tr!("{name} refused the token", name),
             },
             None,
         )),
         Link::Failed(problem) => Some((
-            format!("{name} cannot be used"),
+            tr!("{name} cannot be used", name),
             Some(words::song_problem(problem)),
         )),
     }
@@ -130,21 +131,36 @@ pub(crate) fn state(app: &App, kind: Kind) -> String {
         return title;
     }
     match (link, kind) {
-        (Link::Off, Kind::Server) => "Navidrome or Jellyfin".to_owned(),
-        (Link::Off, Kind::Cider) => "Through Cider".to_owned(),
-        (Link::Off, Kind::Listens) => "Reports what you listen to".to_owned(),
-        (Link::Connecting, _) => "Connecting".to_owned(),
+        (Link::Off, Kind::Server) => tr!("Navidrome or Jellyfin").to_owned(),
+        (Link::Off, Kind::Cider) => tr!("Through Cider").to_owned(),
+        (Link::Off, Kind::Listens) => tr!("Reports what you listen to").to_owned(),
+        (Link::Connecting, _) => tr!("Connecting").to_owned(),
         (_, Kind::Server) => format!(
             "{}, {}",
             app.source_name(sources.server.source),
             sources.server.user
         ),
-        (_, Kind::Cider) => "Connected through Cider".to_owned(),
+        (_, Kind::Cider) => tr!("Connected through Cider").to_owned(),
         (_, Kind::Listens) => match sources.listens.waiting {
-            0 => format!("Connected as {}", sources.listens.user),
-            waiting => format!("{} wait to be sent", words::songs(waiting)),
+            0 => tr!("Connected as {user}", user = sources.listens.user),
+            waiting => waits(waiting),
         },
     }
+}
+
+/// How many songs are still to be reported.
+fn waits(count: usize) -> String {
+    trn!(
+        count,
+        "1 song waits to be sent",
+        "{count} songs wait to be sent",
+        count = words::grouped(count)
+    )
+}
+
+/// Where somebody is known, and as whom.
+fn at_as(address: &str, user: &str) -> String {
+    tr!("{address}, as {user}", address, user)
 }
 
 /// The dialog.
@@ -165,7 +181,7 @@ pub(crate) fn dialog_of(app: &App, form: &Form) -> El {
             Kind::Cider => Command::DisconnectCider,
             Kind::Listens => Command::DisconnectListens,
         };
-        let off = Button::new(t, "disconnect", "Disconnect", Look::Text)
+        let off = Button::new(t, "disconnect", tr!("Disconnect"), Look::Text)
             .build()
             .on_press(move |app: &mut App| {
                 app.overlay = None;
@@ -174,13 +190,13 @@ pub(crate) fn dialog_of(app: &App, form: &Form) -> El {
         buttons.push(off);
     }
     let body = if *link == Link::Ready {
-        buttons.push(close("done", "Done").autofocus());
+        buttons.push(close("done", tr!("Done")).autofocus());
         connected(app, t, kind)
     } else {
-        buttons.push(close("cancel", "Cancel"));
+        buttons.push(close("cancel", tr!("Cancel")));
         let asking = *link == Link::Connecting;
         let ready = form.is_ready() && !asking;
-        let go = Button::new(t, "connect", "Connect", Look::Filled)
+        let go = Button::new(t, "connect", tr!("Connect"), Look::Filled)
             .enabled(ready)
             .build();
         buttons.push(if ready { go.on_press(App::connect) } else { go });
@@ -226,19 +242,24 @@ fn field<'a>(
 
 fn fields(app: &App, t: &Theme, form: &Form, link: &Link) -> El {
     let kind = form.kind;
-    let place = field(t, "address", "Address", &form.address, Part::Address);
+    let place = field(t, "address", tr!("Address"), &form.address, Part::Address);
     let trouble = trouble(app, kind, link).map(|(title, detail)| match detail {
         Some(detail) => format!("{title}. {detail}"),
         None => title,
     });
     let refused = *link == Link::Refused;
     let (label, help) = match kind {
-        Kind::Server => ("Password", None),
+        Kind::Server => (tr!("Password"), None),
         Kind::Cider => (
-            "Token",
-            Some("In Cider: Settings, Connectivity, Manage External Application Access"),
+            tr!("Token"),
+            Some(tr!(
+                "In Cider: Settings, Connectivity, Manage External Application Access"
+            )),
         ),
-        Kind::Listens => ("User token", Some("On listenbrainz.org, in your settings")),
+        Kind::Listens => (
+            tr!("User token"),
+            Some(tr!("On listenbrainz.org, in your settings")),
+        ),
     };
     let secret = field(t, "secret", label, &form.secret, Part::Secret).secret();
     let secret = match (&trouble, help) {
@@ -266,7 +287,7 @@ fn fields(app: &App, t: &Theme, form: &Form, link: &Link) -> El {
             let which = segmented(
                 t,
                 "server kind",
-                "Kind",
+                tr!("Kind"),
                 &["Navidrome", "Jellyfin"],
                 chosen.unwrap_or(0),
                 |el, i| {
@@ -280,7 +301,7 @@ fn fields(app: &App, t: &Theme, form: &Form, link: &Link) -> El {
             );
             body.child(which)
                 .child(place.build())
-                .child(field(t, "user", "Name", &form.user, Part::User).build())
+                .child(field(t, "user", tr!("Name"), &form.user, Part::User).build())
                 .child(secret.build())
         }
         Kind::Cider | Kind::Listens => body.child(place.build()).child(secret.build()),
@@ -310,8 +331,8 @@ fn connected(app: &App, t: &Theme, kind: Kind) -> El {
             let quality = segmented(
                 t,
                 "server quality",
-                "Quality in kbit/s",
-                &["Original", "320", "192", "128"],
+                tr!("Quality in kbit/s"),
+                &[tr!("Original"), "320", "192", "128"],
                 chosen.unwrap_or(0),
                 |el, i| {
                     let quality = QUALITIES.get(i).copied().unwrap_or_default();
@@ -321,13 +342,13 @@ fn connected(app: &App, t: &Theme, kind: Kind) -> El {
                 },
             );
             let reports = settings.server_reports;
-            body.child(said(&format!("{}, as {}", server.address, server.user)))
+            body.child(said(&at_as(&server.address, &server.user)))
                 .child(
                     col()
                         .w_full()
                         .gap(space::XS)
                         .child(paragraph(
-                            "Quality in kbit/s",
+                            tr!("Quality in kbit/s"),
                             type_scale::BODY_LARGE,
                             t.on_surface,
                         ))
@@ -335,16 +356,21 @@ fn connected(app: &App, t: &Theme, kind: Kind) -> El {
                 )
                 .child(crate::tuning::in_dialog(
                     app,
-                    switch(t, "server reports", "Tell it what is played", None, reports).on_press(
-                        move |app: &mut App| {
-                            app.send(Command::Set(Setting::ServerReports(!reports)));
-                        },
-                    ),
+                    switch(
+                        t,
+                        "server reports",
+                        tr!("Tell it what is played"),
+                        None,
+                        reports,
+                    )
+                    .on_press(move |app: &mut App| {
+                        app.send(Command::Set(Setting::ServerReports(!reports)));
+                    }),
                 ))
         }
-        Kind::Cider => body.child(said(&format!(
-            "Cider plays it, at {}",
-            sources.cider.address
+        Kind::Cider => body.child(said(&tr!(
+            "Cider plays it, at {address}",
+            address = sources.cider.address
         ))),
         Kind::Listens => {
             let listens = &sources.listens;
@@ -353,21 +379,14 @@ fn connected(app: &App, t: &Theme, kind: Kind) -> El {
                     .w_full()
                     .gap(space::S)
                     .center_y()
+                    .child(said(&waits(listens.waiting)).grow(1.0).min_w(0.0))
                     .child(
-                        said(&format!(
-                            "{} wait to be sent",
-                            words::songs(listens.waiting)
-                        ))
-                        .grow(1.0)
-                        .min_w(0.0),
-                    )
-                    .child(
-                        Button::new(t, "send listens", "Send now", Look::Tonal)
+                        Button::new(t, "send listens", tr!("Send now"), Look::Tonal)
                             .build()
                             .on_press(|app: &mut App| app.send(Command::SendListens)),
                     )
             });
-            body.child(said(&format!("{}, as {}", listens.address, listens.user)))
+            body.child(said(&at_as(&listens.address, &listens.user)))
                 .children(waits)
         }
     }

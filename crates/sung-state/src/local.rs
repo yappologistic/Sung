@@ -10,6 +10,7 @@ use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant, SystemTime};
 
 use sung_files::{Found, Known, KnownFile, Looked, Step, Watch, look, read, read_all};
+use sung_language::{tr, trn};
 use sung_model::{Files, Scan, TrackId};
 use sung_process::{Stop, StopOnDrop};
 use sung_store::{Marks, OwnFile, Store};
@@ -337,31 +338,37 @@ impl Local {
         if let Some(name) = &outcome.looked.missing {
             // Even if nobody asked, but once: otherwise the songs just do not come.
             let is_said = std::mem::replace(&mut self.is_missing, true);
-            let text = format!("Music files cannot be read: {name} is not installed");
+            let text = tr!("Music files cannot be read: {name} is not installed", name);
             return (!is_said || *work != Work::Look { loud: false }).then_some((text, true));
         }
         let (new, changed) = (outcome.new, outcome.changed);
         let unread = match outcome.looked.unread {
             0 => None,
-            1 => Some("1 file could not be read".to_owned()),
-            files => Some(format!("{files} files could not be read")),
+            files => Some(trn!(
+                files,
+                "1 file could not be read",
+                "{count} files could not be read"
+            )),
         };
-        let songs = |songs| crate::core::counted(songs);
         match work {
             Work::Look { loud: false } => None,
-            Work::Locate(..) => (new + changed > 0).then(|| ("Found it again".to_owned(), false)),
+            Work::Locate(..) => {
+                (new + changed > 0).then(|| (tr!("Found it again").to_owned(), false))
+            }
             // The look that follows says what is in them.
             Work::Add(_) if new + changed == 0 && unread.is_none() => None,
             _ => {
                 let mut text = match (new, changed) {
                     (0, 0) if unread.is_some() => String::new(),
-                    (0, 0) => "Nothing new in the music folders".to_owned(),
-                    (0, changed) => format!("Read {} again", songs(changed)),
-                    (new, _) => format!("Added {}", songs(new)),
+                    (0, 0) => tr!("Nothing new in the music folders").to_owned(),
+                    (0, changed) => {
+                        trn!(changed, "Read 1 song again", "Read {count} songs again")
+                    }
+                    (new, _) => trn!(new, "Added 1 song", "Added {count} songs"),
                 };
                 let is_problem = text.is_empty();
                 let cut = outcome.looked.is_cut;
-                let cut = cut.then(|| "There are more files than Sung looks at".to_owned());
+                let cut = cut.then(|| tr!("There are more files than Sung looks at").to_owned());
                 for more in unread.into_iter().chain(cut) {
                     if !text.is_empty() {
                         text.push_str(". ");
@@ -436,7 +443,7 @@ fn do_it(
                     Ok(path) => there.push(path),
                     Err(error) => {
                         let name = folder.display();
-                        return failed(format!("“{name}” cannot be read: {error}"));
+                        return failed(tr!("“{name}” cannot be read: {error}", name, error));
                     }
                 }
             }
@@ -463,8 +470,8 @@ fn do_it(
                     ..Outcome::default()
                 }
             }
-            Ok(None) => failed("That is not a music file".to_owned()),
-            Err(error) => failed(format!("That file could not be read: {error}")),
+            Ok(None) => failed(tr!("That is not a music file").to_owned()),
+            Err(error) => failed(tr!("That file could not be read: {error}", error)),
         },
     }
 }

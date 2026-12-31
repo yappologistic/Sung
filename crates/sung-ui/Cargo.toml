@@ -11,6 +11,7 @@ publish.workspace = true
 parking_lot.workspace = true
 rune.workspace = true
 sung-assets.workspace = true
+sung-language.workspace = true
 sung-theme.workspace = true
 
 [dev-dependencies]

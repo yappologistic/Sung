@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use rune::El;
+use sung_language::tr;
 use sung_model::{
     CollectionId, Command, Edit, Fact, Fault, Loadable, Question, TrackId, Untidy, Version,
 };
@@ -64,8 +65,8 @@ pub(crate) fn tidy(app: &App, tidying: &Tidying) -> El {
     let rows = rows.map(|row| {
         let on = tidying.goes(row);
         let why = match row.fault {
-            Fault::Twice => "In the playlist already",
-            Fault::Gone => "The file is missing",
+            Fault::Twice => tr!("In the playlist already"),
+            Fault::Gone => tr!("The file is missing"),
         };
         let mark = (row.index, row.track.id.clone());
         let key = format!("untidy {}", row.index);
@@ -84,17 +85,19 @@ pub(crate) fn tidy(app: &App, tidying: &Tidying) -> El {
             })
     });
     let body = match &found {
-        Some(all) if all.is_empty() => said(app, "No song is there twice, and no file is missing."),
-        Some(_) => listed(app, "Songs to remove", rows.collect()),
+        Some(all) if all.is_empty() => {
+            said(app, tr!("No song is there twice, and no file is missing."))
+        }
+        Some(_) => listed(app, tr!("Songs to remove"), rows.collect()),
         None => unknown(app, &question),
     };
-    let mut buttons = vec![close(app, "cancel", "Cancel")];
+    let mut buttons = vec![close(app, "cancel", tr!("Cancel"))];
     if found.is_some_and(|all| all.is_empty()) {
-        buttons = vec![close(app, "done", "Done")];
+        buttons = vec![close(app, "done", tr!("Done"))];
     } else {
         let label = match going.len() {
-            0 => "Remove".to_owned(),
-            count => format!("Remove {}", words::songs(count)),
+            0 => tr!("Remove").to_owned(),
+            count => tr!("Remove {songs}", songs = words::songs(count)),
         };
         let ready = !going.is_empty();
         let go = Button::new(t, "tidy", label, Look::Filled)
@@ -114,7 +117,8 @@ pub(crate) fn tidy(app: &App, tidying: &Tidying) -> El {
             go
         });
     }
-    dialog(t, "dialog", "Clean up", body, buttons).modal(true, |app: &mut App| app.overlay = None)
+    dialog(t, "dialog", tr!("Clean up"), body, buttons)
+        .modal(true, |app: &mut App| app.overlay = None)
 }
 
 /// The dialog with what a playlist was before.
@@ -127,7 +131,11 @@ pub(crate) fn versions(app: &App, id: &CollectionId) -> El {
         // The name only where it was another one.
         let mut detail = words::songs(version.songs);
         if version.title != title {
-            detail = format!("{detail}, called “{}”", version.title);
+            detail = tr!(
+                "{songs}, called “{title}”",
+                songs = detail,
+                title = version.title
+            );
         }
         let (id, version) = (id.clone(), version.clone());
         Row::new(
@@ -148,13 +156,15 @@ pub(crate) fn versions(app: &App, id: &CollectionId) -> El {
     };
     let body = match app.fact(&question) {
         Some(Fact::Versions(all)) if all.is_empty() => {
-            said(app, "One is kept each time this playlist changes.")
+            said(app, tr!("One is kept each time this playlist changes."))
         }
-        Some(Fact::Versions(all)) => listed(app, "Earlier versions", all.iter().map(row).collect()),
+        Some(Fact::Versions(all)) => {
+            listed(app, tr!("Earlier versions"), all.iter().map(row).collect())
+        }
         _ => unknown(app, &question),
     };
-    let buttons = vec![close(app, "cancel", "Close")];
-    dialog(t, "dialog", "Earlier versions", body, buttons)
+    let buttons = vec![close(app, "cancel", tr!("Close"))];
+    dialog(t, "dialog", tr!("Earlier versions"), body, buttons)
         .modal(true, |app: &mut App| app.overlay = None)
 }
 

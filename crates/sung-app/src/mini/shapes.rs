@@ -7,6 +7,7 @@
 use rune::{El, KeyEvent, Tx, col, el, icon, row};
 use rusty_glass::{Glass, Group};
 use sung_assets::{EXPAND, Glyph, MINI};
+use sung_language::{mark, tr};
 use sung_model::{Command, MiniShape, Setting, Staged, Status, Track};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 use sung_ui::{Button, IconButton, Look, line, segmented};
@@ -62,7 +63,7 @@ impl App {
 
 /// The choice of shapes, over all of it: this window has no room for a menu beside anything.
 pub(super) fn choice(app: &App, t: &Theme, (wide, high): (f32, f32)) -> El {
-    let names: Vec<&str> = MiniShape::ALL.iter().map(|one| one.name()).collect();
+    let names: Vec<&str> = MiniShape::ALL.iter().map(|one| tr(one.name())).collect();
     let now = app.mini_shape();
     let chosen = MiniShape::ALL.iter().position(|one| *one == now);
     let pick = |i: usize| {
@@ -92,11 +93,11 @@ pub(super) fn choice(app: &App, t: &Theme, (wide, high): (f32, f32)) -> El {
         });
         col()
             .role("radiogroup")
-            .label("Shape")
+            .label(tr!("Shape"))
             .focus_group()
             .children(all)
     } else {
-        segmented(t, "mini shape", "Shape", &names, chosen, |el, i| {
+        segmented(t, "mini shape", tr!("Shape"), &names, chosen, |el, i| {
             el.on_press(pick(i))
         })
         .w(room.min(metrics::FACES * 4.0))
@@ -108,7 +109,7 @@ pub(super) fn choice(app: &App, t: &Theme, (wide, high): (f32, f32)) -> El {
         .center()
         .transition(motion::fade())
         .role("dialog")
-        .label("Shape")
+        .label(tr!("Shape"))
         .on_press(|app: &mut App, tx: &mut Tx| app.turn_shapes(false, tx))
         .child(buttons)
 }
@@ -125,7 +126,7 @@ fn round(
         .piece(key, glass)
         .size(metrics::TARGET, metrics::TARGET)
         .pill()
-        .label(label)
+        .label(tr(label))
         .on_press(press)
         .inked(icon(glyph.at(metrics::GLYPH), metrics::GLYPH))
         .shown(shown)
@@ -134,8 +135,8 @@ fn round(
 
 /// The two buttons that change the window: its shape, and the whole one.
 const WINDOWS: [(&str, &Glyph, &str); 2] = [
-    ("mini shape button", &MINI, "Shape"),
-    ("mini large", &EXPAND, "Show the whole window"),
+    ("mini shape button", &MINI, mark!("Shape")),
+    ("mini large", &EXPAND, mark!("Show the whole window")),
 ];
 
 /// The buttons for the music on a pill of glass.
@@ -151,7 +152,7 @@ fn controls(app: &App, group: &mut Group, glass: Glass, on_glass: &Theme, shown:
         .justify_between()
         .px(space::S)
         .role("toolbar")
-        .label("Player")
+        .label(tr!("Player"))
         .child(buttons.previous())
         .child(buttons.play())
         .child(buttons.next());

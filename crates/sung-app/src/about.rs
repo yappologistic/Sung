@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::{El, SurfaceFit, Tx, col, el, text};
+use sung_language::{mark, tr};
 use sung_model::{
     Album, Artist, Collection, CollectionId, CollectionKind, Command, Extra, Find, Loadable,
     PageBody, PageRequest, Setting, Shelf, Track,
@@ -21,7 +22,7 @@ use crate::sinking::sinks;
 use crate::songs::List;
 
 /// The name of the shelf with other versions of an album.
-pub(crate) const VERSIONS: &str = "Other versions";
+pub(crate) const VERSIONS: &str = mark!("Other versions");
 
 /// What stands under the songs of an album.
 pub(crate) fn under_album(app: &App, album: &Album, from: &PageRequest) -> Option<El> {
@@ -51,8 +52,13 @@ pub(crate) fn videos(app: &App, person: &Artist, from: &PageRequest) -> Option<E
         col()
             .w_full()
             .pt(space::M)
-            .child(over(app, "Videos", None))
-            .child(reel(app, "Videos", videos, &List::Videos(from.clone())))
+            .child(over(app, mark!("Videos"), None))
+            .child(reel(
+                app,
+                mark!("Videos"),
+                videos,
+                &List::Videos(from.clone()),
+            ))
     })
 }
 
@@ -110,11 +116,12 @@ pub(crate) fn about(app: &App, who: &Collection, extra: &Arc<Extra>) -> Option<E
         card
     };
     let margin = app.layout.get().class.margin();
-    Some(col().w_full().child(over(app, "About", None)).child(sinks(
-        app,
-        KEY,
-        el().w_full().px(margin).child(card),
-    )))
+    Some(
+        col()
+            .w_full()
+            .child(over(app, mark!("About"), None))
+            .child(sinks(app, KEY, el().w_full().px(margin).child(card))),
+    )
 }
 
 /// All of it, under the picture.
@@ -150,7 +157,7 @@ pub(crate) fn dialog_of(app: &App, who: &Collection, extra: &Extra) -> El {
         .children(picture)
         .children(audience)
         .child(words);
-    let close = Button::new(t, "close about", "Close", Look::Text)
+    let close = Button::new(t, "close about", tr!("Close"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
@@ -182,7 +189,8 @@ pub(crate) fn line(app: &App, id: &CollectionId) -> Option<(Item, Act)> {
     let said = extra(app, &list).filter(|extra| !extra.plays.is_empty());
     said.map(|_| {
         let on = app.now.settings.finds.plays;
-        let mut item = Item::new("menu plays", &sung_assets::CHART, "Show play counts").apart();
+        let mut item =
+            Item::new("menu plays", &sung_assets::CHART, tr!("Show play counts")).apart();
         item.checked = on;
         (
             item,

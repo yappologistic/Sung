@@ -2192,6 +2192,7 @@ dependencies = [
  "signal-hook",
  "sung-assets",
  "sung-desktop",
+ "sung-language",
  "sung-model",
  "sung-native",
  "sung-state",
@@ -2219,6 +2220,7 @@ dependencies = [
  "pipewire",
  "rtrb",
  "serde_json",
+ "sung-language",
  "sung-native",
  "sung-process",
  "sung-testkit",
@@ -2233,6 +2235,7 @@ dependencies = [
  "parking_lot",
  "serde",
  "serde_json",
+ "sung-language",
  "sung-model",
  "sung-net",
  "sung-process",
@@ -2248,6 +2251,7 @@ dependencies = [
  "parking_lot",
  "serde",
  "serde_json",
+ "sung-language",
  "sung-model",
  "sung-net",
  "sung-testkit",
@@ -2260,6 +2264,7 @@ version = "1.1.0"
 dependencies = [
  "parking_lot",
  "serde_json",
+ "sung-language",
  "sung-model",
  "sung-net",
  "sung-process",
@@ -2281,6 +2286,7 @@ dependencies = [
  "serde",
  "serde_json",
  "socket2",
+ "sung-language",
  "sung-model",
  "sung-native",
  "sung-testkit",
@@ -2306,6 +2312,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sung-language"
+version = "1.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sung-lyrics"
 version = "1.1.0"
 dependencies = [
@@ -2322,6 +2336,7 @@ version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sung-language",
 ]
 
 [[package]]
@@ -2351,6 +2366,7 @@ version = "1.1.0"
 dependencies = [
  "allocation-counter",
  "parking_lot",
+ "sung-language",
  "tempfile",
  "thiserror 2.0.24",
  "ureq",
@@ -2362,6 +2378,7 @@ version = "1.1.0"
 dependencies = [
  "parking_lot",
  "rustix",
+ "sung-language",
  "sung-native",
  "sung-testkit",
  "tempfile",
@@ -2376,6 +2393,7 @@ dependencies = [
  "parking_lot",
  "serde_json",
  "sha2",
+ "sung-language",
  "sung-model",
  "sung-net",
  "sung-testkit",
@@ -2396,6 +2414,7 @@ dependencies = [
  "sung-cider",
  "sung-covers",
  "sung-files",
+ "sung-language",
  "sung-lyrics",
  "sung-model",
  "sung-net",
@@ -2416,6 +2435,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sung-language",
  "sung-model",
  "sung-testkit",
  "tempfile",
@@ -2437,6 +2457,7 @@ name = "sung-theme"
 version = "1.1.0"
 dependencies = [
  "rune",
+ "sung-language",
 ]
 
 [[package]]
@@ -2446,6 +2467,7 @@ dependencies = [
  "parking_lot",
  "rune",
  "sung-assets",
+ "sung-language",
  "sung-theme",
 ]
 
@@ -3031,6 +3053,7 @@ version = "1.1.0"
 dependencies = [
  "anyhow",
  "serde_json",
+ "sung-language",
  "tempfile",
  "toml",
 ]

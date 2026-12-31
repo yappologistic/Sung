@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
+use sung_language::tr;
 use sung_process::{Program, Stop};
 
 /// The largest file that is read.
@@ -24,19 +25,19 @@ const WORDS: usize = 64 << 10;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unusable {
     /// It is not there, or may not be read.
-    #[error("the file is not there")]
+    #[error("{}", tr!("the file is not there"))]
     Gone,
     /// It has another format, or is damaged.
-    #[error("only GIF, WebP, MP4 and WebM files can move a cover")]
+    #[error("{}", tr!("only GIF, WebP, MP4 and WebM files can move a cover"))]
     Kind,
     /// It is a picture that stands still.
-    #[error("the file is a picture that does not move")]
+    #[error("{}", tr!("the file is a picture that does not move"))]
     Still,
     /// The `FFmpeg` that is installed is older than the reader for this format.
-    #[error("moving WebP files need FFmpeg 9.0 or newer")]
+    #[error("{}", tr!("moving WebP files need FFmpeg 9.0 or newer"))]
     Reader,
     /// It is above a limit.
-    #[error("a cover may have 128 MB and 4096 pixels a side at most")]
+    #[error("{}", tr!("a cover may have 128 MB and 4096 pixels a side at most"))]
     Large,
 }
 

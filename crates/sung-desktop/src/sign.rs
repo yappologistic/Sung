@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use parking_lot::RwLock;
+use sung_language::{Language, tr};
 use sung_model::Command;
 
 use crate::order::{Order, Wish};
@@ -51,6 +52,8 @@ pub struct Said {
     pub plays: bool,
     /// Whether there is anything to play.
     pub playable: bool,
+    /// The language it says it in.
+    pub language: Language,
 }
 
 impl Said {
@@ -62,14 +65,17 @@ impl Said {
         Some(match entry {
             Entry::Song => {
                 let song = self.song.clone();
-                (song.unwrap_or_else(|| words("Nothing is playing")), there)
+                (
+                    song.unwrap_or_else(|| words(tr!("Nothing is playing"))),
+                    there,
+                )
             }
-            Entry::Play if self.plays => (words("Pause"), there),
-            Entry::Play => (words("Play"), self.playable),
-            Entry::Next => (words("Next song"), there),
-            Entry::Previous => (words("Previous song"), there),
-            Entry::Open => (format!("Open {name}"), true),
-            Entry::Quit => (words("Quit"), true),
+            Entry::Play if self.plays => (words(tr!("Pause")), there),
+            Entry::Play => (words(tr!("Play")), self.playable),
+            Entry::Next => (words(tr!("Next song")), there),
+            Entry::Previous => (words(tr!("Previous song")), there),
+            Entry::Open => (tr!("Open {name}", name), true),
+            Entry::Quit => (words(tr!("Quit")), true),
             Entry::Between => return None,
         })
     }
@@ -131,6 +137,7 @@ impl Hands {
             song,
             plays: view.status() == "Playing",
             playable: view.snapshot.playable,
+            language: sung_language::now(),
         }
     }
 }

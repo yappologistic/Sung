@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use parking_lot::Mutex;
+use sung_language::tr;
 use sung_model::{
     Art, Collection, CollectionId, Link, PageBody, PageRequest, Problem, Secret, ServerFolder,
     ServerQuality, Source, Track, TrackId,
@@ -30,46 +31,46 @@ pub enum Trouble {
     #[error("cancelled")]
     Cancelled,
     /// Nobody answers there.
-    #[error("the music server does not answer")]
+    #[error("{}", tr!("the music server does not answer"))]
     Absent,
     /// The name or the password is wrong, or the key has run out.
-    #[error("the music server does not accept the name and password")]
+    #[error("{}", tr!("the music server does not accept the name and password"))]
     Refused,
     /// The account signs in through another program, which this way of asking cannot do.
-    #[error("this account cannot be used with a password by other apps")]
+    #[error("{}", tr!("this account cannot be used with a password by other apps"))]
     NoPassword,
     /// The account may not do this.
-    #[error("your account on the music server does not allow this")]
+    #[error("{}", tr!("your account on the music server does not allow this"))]
     Forbidden,
     /// Subsonic itself wants to be paid.
-    #[error("the music server needs a Premium licence for this")]
+    #[error("{}", tr!("the music server needs a Premium licence for this"))]
     Licence,
     /// It speaks a version that is too old or too new.
-    #[error("the version of the music server does not fit")]
+    #[error("{}", tr!("the version of the music server does not fit"))]
     Version,
     /// It sends us to another address.
-    #[error("the music server is at another address now. Enter that one")]
+    #[error("{}", tr!("the music server is at another address now. Enter that one"))]
     Moved,
     /// It is something else that answers.
-    #[error("this address does not answer as a music server does")]
+    #[error("{}", tr!("this address does not answer as a music server does"))]
     Stranger,
     /// It is not there any more.
-    #[error("the music server does not have it any more")]
+    #[error("{}", tr!("the music server does not have it any more"))]
     Gone,
     /// It is from a server that is not the connected one.
-    #[error("it is on a music server that is not connected")]
+    #[error("{}", tr!("it is on a music server that is not connected"))]
     Elsewhere,
     /// Somebody changed the playlist since it was read.
-    #[error("the playlist was changed elsewhere, so nothing was done")]
+    #[error("{}", tr!("the playlist was changed elsewhere, so nothing was done"))]
     Changed,
     /// Too much at once.
-    #[error("it is too much for the music server at once")]
+    #[error("{}", tr!("it is too much for the music server at once"))]
     TooLarge,
     /// This kind of server has nothing like it.
-    #[error("this kind of music server cannot do that")]
+    #[error("{}", tr!("this kind of music server cannot do that"))]
     Unable,
     /// Anything else.
-    #[error("the music server could not do it")]
+    #[error("{}", tr!("the music server could not do it"))]
     Broken,
 }
 

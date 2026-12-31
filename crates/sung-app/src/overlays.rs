@@ -7,6 +7,7 @@ use sung_assets::{
     CHECK, DISC, EDIT, EXPAND, FOLDER, Glyph, HEART, HEART_OUTLINE, HISTORY, PIN, PIN_OUTLINE,
     PLAY, PLAY_NEXT, PLUS, QUEUE, RADIO, REMOVE, SETTINGS, SHUFFLE, SPEAKER, TRASH, TUNE, VOLUME,
 };
+use sung_language::tr;
 use sung_model::{
     Art, Collection, CollectionId, CollectionKind, Command, Edit, FolderEdit, Loadable, PageBody,
     PageRequest, Setting, Shape, Source, Track,
@@ -141,7 +142,11 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         Some(Overlay::Group { id, at, key }) => {
             let found = group(app, id);
             let lines = Lines {
-                title: Title::about(found.art.as_ref(), &found.title, found.detail.to_string()),
+                title: Title::about(
+                    found.art.as_ref(),
+                    words::title(&found),
+                    words::detail(&found).into_owned(),
+                ),
                 lines: group_lines(app, &found, key.as_deref()),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
@@ -156,16 +161,16 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         }
         Some(Overlay::Size(at)) => {
             let lines = Lines {
-                title: Title::named("Interface size"),
+                title: Title::named(tr!("Interface size")),
                 lines: sizing::lines(app),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
         Some(Overlay::Outputs(at)) => {
             let mut lines = output_lines(app);
-            lines.push(sounds::way("Tone for this output"));
+            lines.push(sounds::way(tr!("Tone for this output")));
             let lines = Lines {
-                title: Title::named("Output"),
+                title: Title::named(tr!("Output")),
                 lines,
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
@@ -173,7 +178,7 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         Some(Overlay::Sleep(at)) => {
             let lines = tuning::sleep_lines(app).into_iter();
             let lines = Lines {
-                title: Title::named("Sleep timer"),
+                title: Title::named(tr!("Sleep timer")),
                 lines: lines
                     .map(|(item, command)| (item, Act::Send(command)))
                     .chain([tuning::other_time()])
@@ -183,8 +188,8 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         }
         Some(Overlay::Part { part, track, at }) => {
             let (title, lines) = match part {
-                Part::Sound => ("Sound", sound_lines(app, track)),
-                Part::View => ("View", view_lines(app, track)),
+                Part::Sound => (tr!("Sound"), sound_lines(app, track)),
+                Part::View => (tr!("View"), view_lines(app, track)),
             };
             let lines = Lines {
                 title: Title::named(title),
@@ -194,14 +199,14 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         }
         Some(Overlay::Film { track, at }) => {
             let lines = Lines {
-                title: Title::named("Moving cover"),
+                title: Title::named(tr!("Moving cover")),
                 lines: animated::lines(app, track),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
         Some(Overlay::Verses { track, at }) => {
             let lines = Lines {
-                title: Title::named("Lyrics"),
+                title: Title::named(tr!("Lyrics")),
                 lines: verses::lines(app, track),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
@@ -210,7 +215,7 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
             let lines = Destination::ALL.map(|to| {
                 let here = to == app.nav.at();
                 let key = format!("place {}", to.name());
-                let mut item = Item::new(key, glyph(to, here), to.name());
+                let mut item = Item::new(key, glyph(to, here), tr(to.name()));
                 item.checked = here;
                 (item, Act::Go(to))
             });
@@ -223,28 +228,28 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         Some(Overlay::Finds(asks)) => return crate::finds::asks(app, cx, asks),
         Some(Overlay::Queue(at)) => {
             let lines = Lines {
-                title: Title::named("Queue"),
+                title: Title::named(tr!("Queue")),
                 lines: queue_menu(app),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
         Some(Overlay::Sort(list, at)) => {
             let lines = Lines {
-                title: Title::named("Sort"),
+                title: Title::named(tr!("Sort")),
                 lines: arranging::lines(app, list),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
         Some(Overlay::Columns(list, at)) => {
             let lines = Lines {
-                title: Title::named("Columns"),
+                title: Title::named(tr!("Columns")),
                 lines: crate::columns::choice(app, list),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
         }
         Some(Overlay::Library(at)) => {
             let lines = Lines {
-                title: Title::named("Library"),
+                title: Title::named(tr!("Library")),
                 lines: library_lines(app),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
@@ -266,7 +271,7 @@ pub(crate) fn overlay(app: &App, cx: &Cx<App>) -> Vec<El> {
         }
         Some(Overlay::Rate { track, at }) => {
             let lines = Lines {
-                title: Title::named("Rating"),
+                title: Title::named(tr!("Rating")),
                 lines: sources::stars(app, track),
             };
             return menus::draw(app, cx, Some((at, lines))).unwrap_or_default();
@@ -327,19 +332,19 @@ fn song_lines(
         item(
             "play next",
             &PLAY_NEXT,
-            "Play next",
+            tr!("Play next"),
             Act::Send(Command::PlayNext(one())),
         ),
         item(
             "queue",
             &QUEUE,
-            "Add to queue",
+            tr!("Add to queue"),
             Act::Send(Command::Enqueue(one())),
         ),
         item(
             "radio",
             &RADIO,
-            "Play similar",
+            tr!("Play similar"),
             Act::Send(Command::PlayRadio(Arc::clone(track))),
         ),
     ];
@@ -347,7 +352,7 @@ fn song_lines(
     // itself a press is the same. The song that is on is playing now.
     if queue_row.is_none() && !on && !app.now.queue.items.is_empty() {
         let act = Act::Send(Command::PlayNow(Arc::clone(track)));
-        lines.insert(0, item("play now", &PLAY, "Play now", act));
+        lines.insert(0, item("play now", &PLAY, tr!("Play now"), act));
     }
     for (item, _) in &mut lines {
         item.enabled = playable;
@@ -355,16 +360,16 @@ fn song_lines(
     let liked = app.now.likes(&track.id);
     let like = Act::Send(Command::Edit(Edit::Like(Arc::clone(track), !liked)));
     let (heart, label) = if liked {
-        (&HEART, "Remove from liked")
+        (&HEART, tr!("Remove from liked"))
     } else {
-        (&HEART_OUTLINE, "Like")
+        (&HEART_OUTLINE, tr!("Like"))
     };
     let (first, act) = item("like", heart, label, like);
     lines.push((first.apart(), act));
-    lines.push(item("add", &PLUS, "Add to playlist", Act::Pick(one())));
+    lines.push(item("add", &PLUS, tr!("Add to playlist"), Act::Pick(one())));
     if let Some(key) = queue_row {
         let act = Act::Send(Command::RemoveItem(key));
-        lines.push(item("remove", &REMOVE, "Remove from queue", act));
+        lines.push(item("remove", &REMOVE, tr!("Remove from queue"), act));
     }
     if let Some((list, index)) = from
         && let Some(id) = app.editable(list)
@@ -374,7 +379,7 @@ fn song_lines(
             index,
             track: track.id.clone(),
         }));
-        lines.push(item("remove", &REMOVE, "Remove from playlist", act));
+        lines.push(item("remove", &REMOVE, tr!("Remove from playlist"), act));
     }
     let album = track.album.as_ref().and_then(|album| album.id.as_ref());
     let artist = track.artists.first().and_then(|artist| artist.id.as_ref());
@@ -383,13 +388,13 @@ fn song_lines(
             item(
                 "album",
                 &DISC,
-                "Go to album",
+                tr!("Go to album"),
                 page_of(CollectionKind::Album, id),
             )
         }),
         artist.map(|id| {
             (
-                Item::new("menu artist", &sung_assets::PERSON, "Go to artist"),
+                Item::new("menu artist", &sung_assets::PERSON, tr!("Go to artist")),
                 page_of(CollectionKind::Artist, id),
             )
         }),
@@ -399,7 +404,7 @@ fn song_lines(
     }
     lines.extend(track.link().map(copy_line));
     lines.push((
-        Item::new("menu details", &sung_assets::INFO, "Details"),
+        Item::new("menu details", &sung_assets::INFO, tr!("Details")),
         Act::Details(Arc::clone(track)),
     ));
     if !on {
@@ -413,13 +418,13 @@ fn song_lines(
             (line.leads(), act)
         };
         let tuning::Lines { speed, sleep, .. } = tuning::lines(app, track);
-        let (mut sound, act) = part("sound", &VOLUME, "Sound", Part::Sound);
+        let (mut sound, act) = part("sound", &VOLUME, tr!("Sound"), Part::Sound);
         sound.enabled = speed.enabled;
         // What makes everything sound odd is told without another press.
         sound.now = speed.now.filter(|_| app.now.settings.speed != 100);
         lines.push((sound.apart(), act));
         lines.push(verses::line(track));
-        lines.push(part("view", &EXPAND, "View", Part::View));
+        lines.push(part("view", &EXPAND, tr!("View"), Part::View));
         lines.push((sleep.leads(), Act::Sleep));
     }
     lines
@@ -431,7 +436,7 @@ fn sound_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
     vec![
         (speed, Act::Tune(Tune::Speed)),
         (trim, Act::Tune(Tune::Trim(Arc::clone(track)))),
-        sounds::way("Tone and more"),
+        sounds::way(tr!("Tone and more")),
     ]
 }
 
@@ -439,15 +444,19 @@ fn sound_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
 fn view_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
     let mut lines = Vec::new();
     if app.full.is_some() {
-        let ring = Item::new("menu visualiser", &sung_assets::BARS, "Visualiser");
-        let ring = ring.now(if app.is_ringed() { "On" } else { "Off" });
+        let ring = Item::new("menu visualiser", &sung_assets::BARS, tr!("Visualiser"));
+        let ring = ring.now(if app.is_ringed() {
+            tr!("On")
+        } else {
+            tr!("Off")
+        });
         lines.push((ring, Act::Ring));
         lines.extend(crate::stage::line(app));
     }
     lines.extend(animated::line(app, track));
     lines.extend(cover_line(track.art.as_ref(), &track.title));
     lines.push((
-        Item::new("menu mini", &sung_assets::MINI, "Mini player"),
+        Item::new("menu mini", &sung_assets::MINI, tr!("Mini player")),
         Act::Mini,
     ));
     lines
@@ -457,7 +466,7 @@ fn view_lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
 fn cover_line(art: Option<&Art>, title: &str) -> Option<(Item, Act)> {
     let act = Act::Cover(art?.clone(), title.to_owned());
     Some((
-        Item::new("menu cover", &sung_assets::PICTURE, "Show cover"),
+        Item::new("menu cover", &sung_assets::PICTURE, tr!("Show cover")),
         act,
     ))
 }
@@ -511,9 +520,9 @@ pub(crate) fn group(app: &App, id: &CollectionId) -> Collection {
     from_page.unwrap_or_else(|| Collection {
         id: id.clone(),
         title: if id.kind == CollectionKind::Liked {
-            "Liked songs".into()
+            tr!("Liked songs").into()
         } else {
-            words::kind(id.kind).into()
+            words::kind_name(id.kind).into()
         },
         detail: "".into(),
         art: None,
@@ -523,7 +532,7 @@ pub(crate) fn group(app: &App, id: &CollectionId) -> Collection {
 /// Puts an address for somebody else on the clipboard.
 fn copy_line(link: String) -> (Item, Act) {
     (
-        Item::new("menu link", &sung_assets::LINK, "Copy link"),
+        Item::new("menu link", &sung_assets::LINK, tr!("Copy link")),
         Act::Copy(link),
     )
 }
@@ -537,8 +546,8 @@ fn group_lines(app: &App, found: &Collection, key: Option<&str>) -> Vec<(Item, A
         })
     };
     let mut lines = vec![
-        item("play", &PLAY, "Play", play(false)),
-        item("shuffle", &SHUFFLE, "Shuffle", play(true)),
+        item("play", &PLAY, tr!("Play"), play(false)),
+        item("shuffle", &SHUFFLE, tr!("Shuffle"), play(true)),
     ];
     lines.extend(key.and_then(|key| crate::inside::line_of(found, key)));
     lines.extend(crate::following::line(app, found));
@@ -552,16 +561,16 @@ fn group_lines(app: &App, found: &Collection, key: Option<&str>) -> Vec<(Item, A
     if !tracks.is_empty() && id.kind != CollectionKind::Artist {
         let all = tracks.to_vec();
         let queue = Act::Send(Command::Enqueue(all.clone()));
-        lines.push(item("queue", &QUEUE, "Add to queue", queue));
-        lines.push(item("add", &PLUS, "Add to playlist", Act::Pick(all)));
+        lines.push(item("queue", &QUEUE, tr!("Add to queue"), queue));
+        lines.push(item("add", &PLUS, tr!("Add to playlist"), Act::Pick(all)));
     }
     let pinned = app.now.library.pinned(id);
     if id.kind != CollectionKind::Liked {
         let act = Act::Send(Command::Edit(Edit::Pin(found.clone(), !pinned)));
         let (line, act) = if pinned {
-            item("pin", &PIN, "Unpin from Home", act)
+            item("pin", &PIN, tr!("Unpin from Home"), act)
         } else {
-            item("pin", &PIN_OUTLINE, "Pin to Home", act)
+            item("pin", &PIN_OUTLINE, tr!("Pin to Home"), act)
         };
         lines.push((line.apart(), act));
         lines.extend(filing::lines(app, found));
@@ -573,28 +582,38 @@ fn group_lines(app: &App, found: &Collection, key: Option<&str>) -> Vec<(Item, A
     lines.extend(crate::about::line(app, id));
     lines.extend(id.link().map(copy_line));
     if sources::is_theirs(app, id) {
-        let (rename, act) = item("rename", &SETTINGS, "Rename", Act::Rename(id.clone()));
+        let (rename, act) = item("rename", &SETTINGS, tr!("Rename"), Act::Rename(id.clone()));
         lines.push((rename.apart(), act));
         let delete = Act::Ask(Asking::delete_there(found));
-        lines.push(item("delete", &TRASH, &format!("Delete {title}"), delete));
+        lines.push(item(
+            "delete",
+            &TRASH,
+            &tr!("Delete {title}", title),
+            delete,
+        ));
     }
     if id.kind == CollectionKind::Playlist && !id.is_mix() {
-        let (rename, act) = item("rename", &EDIT, "Rename", Act::Rename(id.clone()));
+        let (rename, act) = item("rename", &EDIT, tr!("Rename"), Act::Rename(id.clone()));
         lines.push((rename.apart(), act));
         if id.is_smart() {
             lines.push(item(
                 "rules",
                 &TUNE,
-                "Edit rules",
+                tr!("Edit rules"),
                 Act::Rules(Some(id.clone())),
             ));
         } else {
             lines.extend(own_lines(found, &tracks));
         }
         let file = Purpose::ExportPlaylist(id.clone(), title.to_string());
-        lines.push(item("export", &FOLDER, "Export", Act::File(file)));
+        lines.push(item("export", &FOLDER, tr!("Export"), Act::File(file)));
         let delete = Act::Send(Command::Edit(Edit::DeletePlaylist(id.clone())));
-        lines.push(item("delete", &TRASH, &format!("Delete {title}"), delete));
+        lines.push(item(
+            "delete",
+            &TRASH,
+            &tr!("Delete {title}", title),
+            delete,
+        ));
     }
     lines
 }
@@ -607,7 +626,7 @@ fn own_lines(found: &Collection, tracks: &[Arc<Track>]) -> Vec<(Item, Act)> {
     let mut lines = vec![item(
         "picture",
         &sung_assets::PICTURE,
-        "Change cover",
+        tr!("Change cover"),
         Act::Picture(id.clone()),
     )];
     let covers = tracks.iter().take(FIRST);
@@ -618,20 +637,20 @@ fn own_lines(found: &Collection, tracks: &[Arc<Track>]) -> Vec<(Item, Act)> {
         lines.push(item(
             "no picture",
             &sung_assets::NO_PICTURE,
-            "Remove cover",
+            tr!("Remove cover"),
             act,
         ));
     }
     lines.push(item(
         "tidy",
         &sung_assets::BRUSH,
-        "Clean up",
+        tr!("Clean up"),
         Act::Tidy(id.clone()),
     ));
     lines.push(item(
         "versions",
         &HISTORY,
-        "Earlier versions",
+        tr!("Earlier versions"),
         Act::Versions(id.clone()),
     ));
     lines
@@ -644,21 +663,21 @@ fn queue_menu(app: &App) -> Vec<(Item, Act)> {
     let (clear, act) = item(
         "clear",
         &TRASH,
-        "Clear what is next",
+        tr!("Clear what is next"),
         Act::Send(Command::ClearUpcoming),
     );
     let songs = queue.items.iter().map(|item| Arc::clone(&item.track));
     let (list, name) = item(
         "queue playlist",
         &PLUS,
-        "Save as playlist",
+        tr!("Save as playlist"),
         Act::Name(Naming::New(songs.collect())),
     );
     let upcoming = queue.items.len() - queue.current.map_or(0, |at| at + 1).min(queue.items.len());
     let (spread, apart) = item(
         "spread",
         &SHUFFLE,
-        "Spread artists",
+        tr!("Spread artists"),
         Act::Send(Command::Spread),
     );
     let mut lines = sessions::queue_lines(app);
@@ -674,22 +693,22 @@ pub(crate) fn library_lines(app: &App) -> Vec<(Item, Act)> {
         item(
             "new",
             &PLUS,
-            "New playlist",
+            tr!("New playlist"),
             Act::Name(Naming::New(Vec::new())),
         ),
-        item("smart", &TUNE, "New smart playlist", Act::Rules(None)),
+        item("smart", &TUNE, tr!("New smart playlist"), Act::Rules(None)),
         filing::new_line(),
         item(
             "statistics",
             &sung_assets::CHART,
-            "Statistics",
+            tr!("Statistics"),
             Act::Open(Page::Statistics),
         ),
         sessions::saved_line(),
         item(
             "import playlist",
             &FOLDER,
-            "Import playlist",
+            tr!("Import playlist"),
             Act::File(Purpose::ImportPlaylist),
         ),
     ];
@@ -723,12 +742,16 @@ pub(crate) fn output_lines(app: &App) -> Vec<(Item, Act)> {
         item.checked = on;
         (item, Act::Send(Command::Set(Setting::Output(to))))
     };
-    std::iter::once(line("output system".to_owned(), "System default", None))
-        .chain(app.now.player.devices.iter().map(|device| {
-            let id = Some(Arc::clone(&device.id));
-            line(format!("output {}", device.id), &device.name, id)
-        }))
-        .collect()
+    std::iter::once(line(
+        "output system".to_owned(),
+        tr!("System default"),
+        None,
+    ))
+    .chain(app.now.player.devices.iter().map(|device| {
+        let id = Some(Arc::clone(&device.id));
+        line(format!("output {}", device.id), &device.name, id)
+    }))
+    .collect()
 }
 
 /// Which playlist to add to: a new one, or one of the library's.
@@ -746,13 +769,18 @@ fn pick(app: &App, tracks: &[Arc<Track>]) -> El {
             .build()
             .on_press(move |app: &mut App| app.ask_name(what.clone()))
     };
-    let first = new("pick new", "New playlist", Naming::New(tracks.to_vec())).autofocus();
+    let first = new(
+        "pick new",
+        tr!("New playlist"),
+        Naming::New(tracks.to_vec()),
+    )
+    .autofocus();
     // Both lines that make one are at the top. Under a long list nobody would find the second.
     let server = &app.now.sources.server;
     let there = sources::takes(app, tracks).then(|| app.source_name(server.source));
     let first_there = there.as_deref().map(|name| {
         let what = Naming::NewThere(tracks.to_vec());
-        new("pick new there", &format!("New on {name}"), what)
+        new("pick new there", &tr!("New on {name}", name), what)
     });
     let one = |playlist: &Collection, on: Option<&str>| {
         let id = playlist.id.clone();
@@ -768,7 +796,7 @@ fn pick(app: &App, tracks: &[Arc<Track>]) -> El {
             Some(name) => {
                 let words = line(name, type_scale::BODY_SMALL, t.on_surface_variant);
                 let row = row.ending(words).build();
-                row.label(format!("{}, on {name}", playlist.title))
+                row.label(tr!("{title}, on {name}", title = playlist.title, name))
             }
             None => row.build(),
         };
@@ -795,34 +823,40 @@ fn pick(app: &App, tracks: &[Arc<Track>]) -> El {
             col()
                 .w_full()
                 .role("list")
-                .label("Playlists")
+                .label(tr!("Playlists"))
                 .focus_group()
                 .child(first)
                 .children(first_there)
                 .children(here)
                 .children(theirs.into_iter().flatten()),
         );
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", "Add to playlist", scrolls(list), vec![cancel])
-        .modal(true, |app: &mut App| app.overlay = None)
+    dialog(
+        t,
+        "dialog",
+        tr!("Add to playlist"),
+        scrolls(list),
+        vec![cancel],
+    )
+    .modal(true, |app: &mut App| app.overlay = None)
 }
 
 /// A field for a playlist's name.
 fn name(app: &App, what: &Naming, edit: &TextEdit) -> El {
     let t = &app.theme();
     let (title, done) = match what {
-        Naming::New(_) | Naming::NewThere(_) => ("New playlist", "Create"),
-        Naming::Rename(_) => ("Rename playlist", "Rename"),
-        Naming::Session => ("Save queue", "Save"),
-        Naming::RenameSession(_) => ("Rename saved queue", "Rename"),
-        Naming::Tone(_) => ("Save curve", "Save"),
-        Naming::RenameTone(_) => ("Rename curve", "Rename"),
-        Naming::Folder(_) => ("New folder", "Create"),
-        Naming::RenameFolder(_) => ("Rename folder", "Rename"),
+        Naming::New(_) | Naming::NewThere(_) => (tr!("New playlist"), tr!("Create")),
+        Naming::Rename(_) => (tr!("Rename playlist"), tr!("Rename")),
+        Naming::Session => (tr!("Save queue"), tr!("Save")),
+        Naming::RenameSession(_) => (tr!("Rename saved queue"), tr!("Rename")),
+        Naming::Tone(_) => (tr!("Save curve"), tr!("Save")),
+        Naming::RenameTone(_) => (tr!("Rename curve"), tr!("Rename")),
+        Naming::Folder(_) => (tr!("New folder"), tr!("Create")),
+        Naming::RenameFolder(_) => (tr!("Rename folder"), tr!("Rename")),
     };
-    let field = Field::new(t, "name", edit, "Name").build(|input| {
+    let field = Field::new(t, "name", edit, tr!("Name")).build(|input| {
         input
             .autofocus()
             .max_len(rules::TITLE)
@@ -833,7 +867,7 @@ fn name(app: &App, what: &Naming, edit: &TextEdit) -> El {
             .on_submit(|app: &mut App, _: &mut Tx| app.name_given())
     });
     let ready = !edit.text.trim().is_empty() && sounds::may_be_named(app, what, &edit.text);
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.overlay = None);
     let save = Button::new(t, "save", done, Look::Filled)
@@ -906,7 +940,7 @@ impl App {
             Act::Keys => {
                 self.overlay = Some(Overlay::Keys(crate::rebinding::Rebinding::default()));
             }
-            Act::Setting(title) => self.seek_setting(title, tx),
+            Act::Setting(title) => self.seek_setting(tr(title), tx),
             Act::Resize(up) => self.resize(up),
             Act::Mini => self.turn_mini(tx),
             Act::Ring => self.toggle_ring(),

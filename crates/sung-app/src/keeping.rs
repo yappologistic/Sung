@@ -6,6 +6,7 @@
 //! as it was.
 
 use rune::{CloseResponse, El, Transition, Tx, el};
+use sung_language::{mark, tr};
 use sung_model::{DeskChoice, Setting, Status};
 use sung_theme::type_scale;
 use sung_ui::{Button, Look, dialog, paragraph};
@@ -15,22 +16,31 @@ use crate::app::Overlay;
 use crate::settings::{Group, toggle};
 use crate::{proxy, rebinding};
 
-const BACKGROUND: &str = "Keep playing when the window is closed";
+const BACKGROUND: &str = mark!("Keep playing when the window is closed");
 const BACK: &str = if cfg!(target_os = "macos") {
-    "The menu bar brings the window back, or the Dock"
+    mark!("The menu bar brings the window back, or the Dock")
 } else {
-    "The tray brings the window back, or starting Sung again"
+    mark!("The tray brings the window back, or starting Sung again")
 };
-const ASK: &str = "Ask before closing while music plays";
-const AWAKE: &str = "Keep the computer awake while playing";
-const SAVE_POWER: &str = "Save power on battery";
+const ASK: &str = mark!("Ask before closing while music plays");
+const AWAKE: &str = mark!("Keep the computer awake while playing");
+const SAVE_POWER: &str = mark!("Save power on battery");
 /// Shown only when a Discord application was given at the start.
-pub(crate) const DISCORD: &str = "Show the song on Discord";
-const DISCORD_DETAIL: &str = "Your Discord profile shows the song and artist while music plays, unless private listening is on";
+pub(crate) const DISCORD: &str = mark!("Show the song on Discord");
+const DISCORD_DETAIL: &str = mark!(
+    "Your Discord profile shows the song and artist while music plays, unless private listening is on"
+);
 
 /// The names of the settings here, for quick actions. `DISCORD` is beside these only when the
 /// program was started with a Discord application.
-pub(crate) const TITLES: [&str; 6] = [BACKGROUND, ASK, AWAKE, SAVE_POWER, "Keys", proxy::TITLE];
+pub(crate) const TITLES: [&str; 6] = [
+    BACKGROUND,
+    ASK,
+    AWAKE,
+    SAVE_POWER,
+    mark!("Keys"),
+    proxy::TITLE,
+];
 
 /// How many elements [`App::returned`] has. A window that rests closes the gaps in its list of
 /// elements where that is more than twice as long as it has to be (`needs_compact_at_rest` in
@@ -53,7 +63,7 @@ pub(crate) enum Hidden {
 pub(crate) fn settings(app: &App) -> Group {
     let desk = &app.now.settings.desk;
     let mut rows = vec![
-        toggle(app, BACKGROUND, Some(BACK), desk.background, |on| {
+        toggle(app, BACKGROUND, Some(tr(BACK)), desk.background, |on| {
             Setting::Desk(DeskChoice::Background(on))
         }),
         toggle(app, ASK, None, desk.ask_closing, |on| {
@@ -62,14 +72,16 @@ pub(crate) fn settings(app: &App) -> Group {
         toggle(
             app,
             AWAKE,
-            Some("The screen may still turn off"),
+            Some(tr!("The screen may still turn off")),
             desk.awake,
             |on| Setting::Desk(DeskChoice::Awake(on)),
         ),
         toggle(
             app,
             SAVE_POWER,
-            Some("Covers, stages, the weather and the bar do not move for show"),
+            Some(tr!(
+                "Covers, stages, the weather and the bar do not move for show"
+            )),
             desk.save_power,
             |on| Setting::Desk(DeskChoice::SavePower(on)),
         ),
@@ -78,7 +90,7 @@ pub(crate) fn settings(app: &App) -> Group {
         rows.push(toggle(
             app,
             DISCORD,
-            Some(DISCORD_DETAIL),
+            Some(tr(DISCORD_DETAIL)),
             desk.discord,
             |on| Setting::Desk(DeskChoice::Discord(on)),
         ));
@@ -86,7 +98,7 @@ pub(crate) fn settings(app: &App) -> Group {
     rows.push(rebinding::setting(app));
     rows.push(proxy::setting(app));
     Group {
-        title: "Desktop",
+        title: mark!("Desktop"),
         rows,
     }
 }
@@ -214,17 +226,17 @@ pub(crate) fn closed(app: &mut App, tx: &mut Tx) {
 pub(crate) fn ask(app: &App) -> El {
     let t = &app.theme();
     let words = paragraph(
-        "The music stops then.",
+        tr!("The music stops then."),
         type_scale::BODY_MEDIUM,
         t.on_surface_variant,
     );
     let leave = |app: &mut App| app.overlay = None;
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .autofocus()
         .on_press(leave);
-    let yes = Button::new(t, "yes", "Close", Look::Filled)
+    let yes = Button::new(t, "yes", tr!("Close"), Look::Filled)
         .build()
         .on_press(|_: &mut App, tx: &mut Tx| tx.quit());
-    dialog(t, "dialog", "Close Sung?", words, vec![cancel, yes]).modal(true, leave)
+    dialog(t, "dialog", tr!("Close Sung?"), words, vec![cancel, yes]).modal(true, leave)
 }

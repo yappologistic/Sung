@@ -12,6 +12,7 @@ use std::sync::LazyLock;
 
 use rune::{Color, Drag, El, Phase, TextEdit, Tx, col, el, icon, row};
 use sung_assets::{PALETTE, PLAY};
+use sung_language::tr;
 use sung_model::{Colour, Command, Setting, Staged};
 use sung_theme::hct::{Rgb, measure, solve};
 use sung_theme::{ACCENTS, Theme, metrics, shape, space};
@@ -115,7 +116,7 @@ fn name(hue: f64) -> &'static str {
     let nearest = ACCENTS
         .iter()
         .min_by(|(_, one), (_, other)| far(*one).total_cmp(&far(*other)));
-    nearest.map_or("", |(name, _)| name)
+    nearest.map_or("", |(name, _)| tr(name))
 }
 
 impl Picking {
@@ -281,7 +282,7 @@ pub(crate) fn button(t: &Theme) -> El {
                 ),
         );
     let quiet = (t.surface_container_highest, t.on_surface);
-    swatch(t, "colour any", "Any colour", quiet, Some(sign), false)
+    swatch(t, "colour any", tr!("Any colour"), quiet, Some(sign), false)
         .role("button")
         .on_press(|app: &mut App| app.pick_colour())
 }
@@ -333,8 +334,12 @@ fn wheel(t: &Theme, picking: &Picking) -> El {
         .shrink_by(0.0)
         .key("hue")
         .role("slider")
-        .label("Hue")
-        .a11y_value(format!("{}, {:.0} degrees", name(picking.hue), picking.hue))
+        .label(tr!("Hue"))
+        .a11y_value(tr!(
+            "{colour}, {degrees} degrees",
+            colour = name(picking.hue),
+            degrees = format!("{:.0}", picking.hue)
+        ))
         .range_value(picking.hue, 0.0, 360.0)
         .range_step(STEPS[0])
         .focusable(true)
@@ -385,8 +390,11 @@ fn strip(t: &Theme, picking: &Picking, width: f32) -> El {
         .size(width, metrics::TARGET)
         .key("tone")
         .role("slider")
-        .label("Brightness")
-        .a11y_value(format!("{:.0} percent", picking.tone))
+        .label(tr!("Brightness"))
+        .a11y_value(tr!(
+            "{percent} percent",
+            percent = format!("{:.0}", picking.tone)
+        ))
         .range_value(picking.tone, TONES[0], TONES[1])
         .range_step(STEPS[1])
         .focusable(true)
@@ -425,13 +433,13 @@ fn strip(t: &Theme, picking: &Picking, width: f32) -> El {
 pub(crate) fn dialog_of(app: &App, picking: &Picking) -> El {
     let t = &app.theme();
     let width = crate::tuning::room(app);
-    let field = TextField::new(t, "hex", "Six digits", &picking.hex).wired(|input| {
+    let field = TextField::new(t, "hex", tr!("Six digits"), &picking.hex).wired(|input| {
         input
             .on_edit_opt(|app: &mut App| app.picking().map(|picking| &mut picking.hex))
             .on_submit(|app: &mut App, _: &mut Tx| app.close_picker())
     });
     let field = if is_wrong(&picking.hex.text) {
-        field.wrong("0 to 9 and A to F")
+        field.wrong(tr!("0 to 9 and A to F"))
     } else {
         field
     };
@@ -463,7 +471,7 @@ pub(crate) fn dialog_of(app: &App, picking: &Picking) -> El {
         .flex_wrap()
         .mx((metrics::BUTTON - metrics::TARGET) * 0.5)
         .role("radiogroup")
-        .label("Last chosen")
+        .label(tr!("Last chosen"))
         .focus_group()
         .children(last);
     let digits = col()
@@ -500,10 +508,10 @@ pub(crate) fn dialog_of(app: &App, picking: &Picking) -> El {
     } else {
         body
     };
-    let done = Button::new(t, "done", "Done", Look::Text)
+    let done = Button::new(t, "done", tr!("Done"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.close_picker());
-    dialog(t, "dialog", "Any colour", body, vec![done])
+    dialog(t, "dialog", tr!("Any colour"), body, vec![done])
         .modal(true, |app: &mut App| app.close_picker())
 }
 

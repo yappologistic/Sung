@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
+use sung_language::tr;
 use sung_model::Crop;
 use sung_process::{Program, Stop};
 
@@ -36,30 +37,30 @@ pub(crate) fn cut(
     folder: &Path,
     stop: &Stop,
 ) -> Result<PathBuf, String> {
-    let said = |error: std::io::Error| format!("The picture could not be read: {error}");
+    let said = |error: std::io::Error| tr!("The picture could not be read: {error}", error);
     let about = fs::metadata(picture).map_err(said)?;
     if !about.is_file() {
-        return Err("That is not a picture.".into());
+        return Err(tr!("That is not a picture.").into());
     }
     if about.len() > LARGEST {
-        return Err("The picture is larger than 32 MB.".into());
+        return Err(tr!("The picture is larger than 32 MB.").into());
     }
     let mut start = Vec::new();
     let file = reading::open(picture).map_err(said)?;
     file.take(12).read_to_end(&mut start).map_err(said)?;
     let Some(kind) = kind(&start) else {
-        return Err("Only PNG, JPEG and WebP pictures can be used.".into());
+        return Err(tr!("Only PNG, JPEG and WebP pictures can be used.").into());
     };
     let done = input(ffmpeg(), picture, kind)
         .args(["-frames:v", "1", "-vf"])
         .arg(filter(crop))
         .args(["-c:v", "mjpeg", "-q:v", "2", "-f", "image2pipe", "pipe:1"])
         .finish(RESULT, stop)
-        .map_err(|error| format!("The picture could not be read: {error}"))?;
+        .map_err(|error| tr!("The picture could not be read: {error}", error))?;
     if !done.well || done.output.is_empty() {
-        return Err("The picture is damaged, or has more than 32 megapixels.".into());
+        return Err(tr!("The picture is damaged, or has more than 32 megapixels.").into());
     }
-    keep(&done.output, folder).map_err(|error| format!("The picture could not be kept: {error}"))
+    keep(&done.output, folder).map_err(|error| tr!("The picture could not be kept: {error}", error))
 }
 
 /// Puts four pictures into a square of so many pixels a side: a JPEG. `None` if one of them is

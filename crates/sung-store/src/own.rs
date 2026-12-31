@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use rusqlite::{Connection, OptionalExtension};
+use sung_language::mark;
 use sung_model::{
     Art, Collection, CollectionId, CollectionKind, Known, More, NotForMe, Playlist, Rules, Smart,
     SmartOrder, Table, Track, TrackId, Unheard, fold, has_words,
@@ -29,9 +30,9 @@ const FORGOTTEN: Duration = Duration::from_hours(30 * 24);
 
 /// The mixes in the order they are shown: how the id goes on after `mix:`, and the title.
 const MIXES: [(&str, &str); 3] = [
-    ("liked", "Recently liked"),
-    ("rediscover", "Rediscover"),
-    ("unplayed", "Not played yet"),
+    ("liked", mark!("Recently liked")),
+    ("rediscover", mark!("Rediscover")),
+    ("unplayed", mark!("Not played yet")),
 ];
 
 /// The library's songs with what rules ask about, kept in memory from one change to the next.

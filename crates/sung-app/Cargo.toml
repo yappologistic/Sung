@@ -20,6 +20,7 @@ rune = { workspace = true, features = ["native-file-dialog"] }
 rusty-glass.workspace = true
 sung-assets.workspace = true
 sung-desktop.workspace = true
+sung-language.workspace = true
 sung-model.workspace = true
 sung-state.workspace = true
 sung-theme.workspace = true

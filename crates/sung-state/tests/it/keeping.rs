@@ -338,6 +338,7 @@ fn all_chosen() -> Settings {
         reduce_motion: true,
         high_contrast: true,
         interface_size: Some(125),
+        language: sung_language::Language::Spanish,
         colour: Colour::Cover,
         compact: true,
         layouts: Arc::new([("albums".into(), list)].into()),

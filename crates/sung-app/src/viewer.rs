@@ -5,6 +5,7 @@ use rune::{
     text,
 };
 use sung_assets::{CLOSE, MINUS, PLUS};
+use sung_language::tr;
 use sung_model::Art;
 use sung_theme::{metrics, motion, shape, space, state, type_scale};
 use sung_ui::weighed;
@@ -333,7 +334,7 @@ fn draw(app: &App, art: &Art, title: &str, from: Option<Rect>, open: bool) -> El
         .radius(round)
         .clip_rounded(round)
         .role("img")
-        .label(format!("Cover of {title}"))
+        .label(tr!("Cover of {title}", title))
         .scale(scale)
         .offset(aside[0], aside[1])
         .motion(motion::DEFAULT_SPATIAL)
@@ -353,7 +354,7 @@ fn draw(app: &App, art: &Art, title: &str, from: Option<Rect>, open: bool) -> El
         .size(high, high)
         .pill()
         .arrives()
-        .label("Close")
+        .label(tr!("Close"))
         .on_press(|app: &mut App| app.overlay = None)
         .inked(icon(CLOSE.at(metrics::GLYPH), metrics::GLYPH))
         .el()
@@ -386,17 +387,17 @@ fn draw(app: &App, art: &Art, title: &str, from: Option<Rect>, open: bool) -> El
         icon(glyph.at(metrics::GLYPH), metrics::GLYPH).color(t.on_surface)
     };
     let percent = format!("{:.0}%", zoom * 100.0);
-    let all = format!("{percent}, show all");
+    let all = tr!("{percent}, show all", percent);
     let percent = text(percent)
         .font(weighed(type_scale::tabular(type_scale::LABEL_LARGE)))
         .color(t.on_surface);
     let (out, reset, closer) = (zoom > 1.0, app.viewing != Viewing::default(), zoom < MOST);
     let buttons = [
-        button("view out", "Zoom out", glyph(&MINUS), high, out)
+        button("view out", tr!("Zoom out"), glyph(&MINUS), high, out)
             .on_press(|app: &mut App| app.zoom_by(STEP.recip())),
         button("view reset", &all, percent, metrics::VIEW_PERCENT, reset)
             .on_press(|app: &mut App| app.viewing = Viewing::default()),
-        button("view in", "Zoom in", glyph(&PLUS), high, closer)
+        button("view in", tr!("Zoom in"), glyph(&PLUS), high, closer)
             .on_press(|app: &mut App| app.zoom_by(STEP)),
     ];
     let wide = 2.0 * high + metrics::VIEW_PERCENT;
@@ -405,7 +406,12 @@ fn draw(app: &App, art: &Art, title: &str, from: Option<Rect>, open: bool) -> El
         .size(wide, high)
         .pill()
         .arrives()
-        .child(rune::row().role("toolbar").label("Zoom").children(buttons))
+        .child(
+            rune::row()
+                .role("toolbar")
+                .label(tr!("Zoom"))
+                .children(buttons),
+        )
         .el()
         .absolute(
             ((window[0] - wide) * 0.5).round(),
@@ -433,7 +439,7 @@ fn draw(app: &App, art: &Art, title: &str, from: Option<Rect>, open: bool) -> El
         .absolute(0.0, 0.0)
         .size(window[0], window[1])
         .role("dialog")
-        .label(format!("Cover of {title}"))
+        .label(tr!("Cover of {title}", title))
         .transition(way)
         .children(open.then_some(ground))
         .child(

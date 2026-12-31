@@ -95,6 +95,7 @@ mod sliders;
 mod songs;
 mod sounds;
 mod sources;
+mod speaking;
 mod stage;
 mod statistics;
 mod storage;

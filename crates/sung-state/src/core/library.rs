@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use sung_language::{tr, trn};
 use sung_model::{
     Clearing, CollectionId, Command, Edit, Fact, Library, Loadable, NotForMe, NoticeKind, Offer,
     Origin, OwnTone, Problem, Question, Setting, Shape, Tags, Track, TrackId, Unwanted,
@@ -57,7 +58,7 @@ impl Core {
                 self.notices.say(NoticeKind::Done, copied(&report));
             }
             Event::Exported(file) => {
-                let text = format!("Library saved as “{}”", file_name(&file));
+                let text = tr!("Library saved as “{file}”", file = file_name(&file));
                 self.notices.say(NoticeKind::Done, text);
             }
             Event::Brought(brought) => self.brought(brought),
@@ -120,7 +121,7 @@ impl Core {
                 let Some(playlist) = playlists.find(|playlist| playlist.id == id) else {
                     return;
                 };
-                let text = format!("Deleted “{}”", playlist.title);
+                let text = tr!("Deleted “{title}”", title = playlist.title);
                 let notice = self.notices.say(NoticeKind::Undoable, text);
                 self.undo.push(Change::Playlist(id.clone()), Some(notice));
                 self.store.edit(Edit::DeletePlaylist(id));
@@ -150,7 +151,7 @@ impl Core {
         if !avoided || !has_room {
             return;
         }
-        let text = format!("“{name}” will not play by itself any more");
+        let text = tr!("“{name}” will not play by itself any more", name);
         let notice = self.notices.say(NoticeKind::Undoable, text);
         let goes = NotForMe::new(vec![what.clone()]);
         self.undo.push(Change::Avoided(what), Some(notice));
@@ -185,21 +186,20 @@ impl Core {
             What::Added { songs: 0, there } => {
                 let there = there.len();
                 let text = if there == 1 {
-                    format!("It is in “{title}” already")
+                    tr!("It is in “{title}” already", title)
                 } else {
-                    format!("They are in “{title}” already")
+                    tr!("They are in “{title}” already", title)
                 };
                 (there > 0).then_some(text)
             }
-            What::Added { songs: 1, .. } => Some(format!("Added to “{title}”")),
-            What::Added { songs, .. } => Some(format!("Added {} to “{title}”", counted(*songs))),
+            What::Added { songs: 1, .. } => Some(tr!("Added to “{title}”", title)),
+            What::Added { songs, .. } => Some(added_to(*songs, &title)),
             // Nothing, or seen where it was done.
             What::Removed(0) | What::Moved | What::Renamed | What::Covered | What::Smart(_) => None,
-            What::Removed(songs) => Some(format!("Removed {} from “{title}”", counted(*songs))),
-            What::Restored => Some(format!("“{title}” is as it was before")),
-            What::Liked(songs) => (*songs > 0).then(|| format!("Liked {}", counted(*songs))),
-            What::Unliked(songs) => (!songs.is_empty())
-                .then(|| format!("Removed {} from Liked songs", counted(songs.len()))),
+            What::Removed(songs) => Some(removed_from(*songs, &title)),
+            What::Restored => Some(tr!("“{title}” is as it was before", title)),
+            What::Liked(songs) => (*songs > 0).then(|| liked(*songs)),
+            What::Unliked(songs) => (!songs.is_empty()).then(|| unliked(songs.len())),
         };
         let change = match (&what, version) {
             (What::Smart(before), _) => Some(Change::Smart(before.clone())),
@@ -209,11 +209,7 @@ impl Core {
         };
         let offer = match what {
             What::Added { there, .. } if !there.is_empty() => Some(Offer {
-                label: if there.len() == 1 {
-                    "Add again".into()
-                } else {
-                    format!("Add {} again", there.len()).into()
-                },
+                label: again(there.len()),
                 command: Box::new(Command::Edit(Edit::AddAgain { id, tracks: there })),
             }),
             _ => None,
@@ -261,16 +257,12 @@ impl Core {
             self.keep_follows();
         }
         let text = match (brought.liked, brought.playlists) {
-            (0, 0) if is_more => "Added whom you follow".to_owned(),
-            (0, 0) => "Everything in it was here already".to_owned(),
-            (liked, playlists) => format!(
-                "Added {} and {playlists} playlist{}",
-                if liked == 1 {
-                    "1 liked song".to_owned()
-                } else {
-                    format!("{liked} liked songs")
-                },
-                if playlists == 1 { "" } else { "s" }
+            (0, 0) if is_more => tr!("Added whom you follow").to_owned(),
+            (0, 0) => tr!("Everything in it was here already").to_owned(),
+            (liked, playlists) => tr!(
+                "Added {songs} and {playlists}",
+                songs = trn!(liked, "1 liked song", "{count} liked songs"),
+                playlists = trn!(playlists, "1 playlist", "{count} playlists")
             ),
         };
         self.notices.say(NoticeKind::Done, text);
@@ -513,7 +505,11 @@ impl Core {
         if ids.is_empty() {
             return;
         }
-        let text = format!("Removed {} from your files", counted(ids.len()));
+        let text = trn!(
+            ids.len(),
+            "Removed 1 song from your files",
+            "Removed {count} songs from your files"
+        );
         let notice = self.notices.say(NoticeKind::Undoable, text);
         self.undo.push(Change::Files(ids.clone()), Some(notice));
         self.store.hide_files(ids, true);
@@ -553,23 +549,36 @@ impl Core {
             }
             Done::Trimmed => self.facts_changed(|question| *question == Question::Storage),
             Done::Written { file, left_out } => {
-                let mut text = format!("Playlist saved as “{}”", file_name(&file));
+                let mut text = tr!("Playlist saved as “{file}”", file = file_name(&file));
                 if left_out > 0 {
                     text.push_str(". ");
-                    text.push_str(&left(left_out, "is not a file on this computer"));
+                    text.push_str(&trn!(
+                        left_out,
+                        "1 song is not a file on this computer",
+                        "{count} songs are not files on this computer"
+                    ));
                 }
                 self.notices.say(NoticeKind::Done, text);
             }
             Done::Read(list) => {
                 if list.songs.is_empty() {
-                    let text = "There are no music files of this computer in it";
+                    let text = tr!("There are no music files of this computer in it");
                     self.notices.say(NoticeKind::Problem, text);
                     return;
                 }
-                let mut text = format!("Added “{}” with {}", list.title, counted(list.songs.len()));
+                let mut text = trn!(
+                    list.songs.len(),
+                    "Added “{title}” with 1 song",
+                    "Added “{title}” with {count} songs",
+                    title = list.title
+                );
                 if list.left_out > 0 {
                     text.push_str(". ");
-                    text.push_str(&left(list.left_out, "could not be found"));
+                    text.push_str(&trn!(
+                        list.left_out,
+                        "1 song could not be found",
+                        "{count} songs could not be found"
+                    ));
                 }
                 self.keep_tags(list.tags);
                 self.store.edit(Edit::CreatePlaylist {
@@ -585,15 +594,15 @@ impl Core {
     pub(super) fn renewed(&mut self, done: Result<renew::Renewed, String>) {
         let (fetched, kind, text) = match done {
             Ok(renew::Renewed::Newest(version)) => {
-                let text = format!("yt-dlp {version} is the newest there is");
+                let text = tr!("yt-dlp {version} is the newest there is", version);
                 (None, NoticeKind::Done, text)
             }
             Ok(renew::Renewed::Fetched { folder, version }) => {
-                let text = format!("yt-dlp {version} is ready");
+                let text = tr!("yt-dlp {version} is ready", version);
                 (Some(folder), NoticeKind::Done, text)
             }
             Err(why) => {
-                let text = format!("The newest yt-dlp could not be fetched: {why}");
+                let text = tr!("The newest yt-dlp could not be fetched: {why}", why);
                 (None, NoticeKind::Problem, text)
             }
         };
@@ -669,23 +678,46 @@ impl Core {
     }
 }
 
-/// So many songs, in words.
-pub(crate) fn counted(songs: usize) -> String {
-    match songs {
-        1 => "1 song".to_owned(),
-        songs => format!("{songs} songs"),
-    }
+/// Says that so many songs were added to a playlist.
+pub(super) fn added_to(songs: usize, title: &str) -> String {
+    trn!(
+        songs,
+        "Added 1 song to “{title}”",
+        "Added {count} songs to “{title}”",
+        title
+    )
 }
 
-/// Says how many were left out, and why.
-pub(super) fn left(songs: usize, why: &str) -> String {
-    let why = if songs == 1 {
-        why.to_owned()
-    } else {
-        why.replacen("is not a file", "are not files", 1)
-            .replacen("is not from", "are not from", 1)
-    };
-    format!("{} {why}", counted(songs))
+/// Says that so many songs were taken out of one.
+pub(super) fn removed_from(songs: usize, title: &str) -> String {
+    trn!(
+        songs,
+        "Removed 1 song from “{title}”",
+        "Removed {count} songs from “{title}”",
+        title
+    )
+}
+
+/// Says that so many songs were liked.
+pub(super) fn liked(songs: usize) -> String {
+    trn!(songs, "Liked 1 song", "Liked {count} songs")
+}
+
+/// Says that so many songs are not liked any more.
+pub(super) fn unliked(songs: usize) -> String {
+    trn!(
+        songs,
+        "Removed 1 song from Liked songs",
+        "Removed {count} songs from Liked songs"
+    )
+}
+
+/// The button that adds songs a playlist has already.
+pub(super) fn again(songs: usize) -> Arc<str> {
+    match songs {
+        1 => tr!("Add again").into(),
+        songs => tr!("Add {count} again", count = songs).into(),
+    }
 }
 
 fn file_name(file: &Path) -> String {

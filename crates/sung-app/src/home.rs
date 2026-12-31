@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use rune::{El, Tx, col, el, row};
+use sung_language::{mark, tr};
 use sung_model::{
     Collection, Loadable, PageBody, PageRequest, SearchFilter, Shelf, Snapshot, Source,
 };
@@ -18,20 +19,23 @@ use crate::search::put;
 use crate::sinking::sinks;
 
 /// The shelf of what the person pinned.
-const PINNED: &str = "Pinned";
+const PINNED: &str = mark!("Pinned");
 /// The shelf of the mixes out of their own library.
-const MIXES: &str = "Your mixes";
+const MIXES: &str = mark!("Your mixes");
 /// The shelves of what is new from podcasts and artists that are followed.
-const EPISODES: &str = "New episodes";
-const RELEASES: &str = "New from your artists";
+const EPISODES: &str = mark!("New episodes");
+const RELEASES: &str = mark!("New from your artists");
 
 /// Feelings, and the words that find songs for them.
 const MOODS: [(&str, &str); 4] = [
-    ("Feel good", "feel good songs"),
-    ("Focus", "instrumental focus"),
-    ("Unwind", "chill evening"),
-    ("Energize", "workout energy"),
+    (mark!("Feel good"), "feel good songs"),
+    (mark!("Focus"), "instrumental focus"),
+    (mark!("Unwind"), "chill evening"),
+    (mark!("Energize"), "workout energy"),
 ];
+
+/// The shelves of Home that have their names from here.
+pub(crate) const SHELVES: [&str; 4] = [PINNED, MIXES, EPISODES, RELEASES];
 
 impl App {
     /// The order of these shelves and whether each is shown, as the person arranged them.
@@ -185,7 +189,7 @@ pub(crate) fn home(app: &App, width: f32) -> El {
             .px(margin)
             .gap(space::S)
             .role("list")
-            .label("Jump back in")
+            .label(tr!("Jump back in"))
             .focus_group()
             .mount_whole()
             .children(shown.iter().map(|group| tile(app, group).min_w(least)))
@@ -243,11 +247,11 @@ pub(crate) fn moods(app: &App, margin: f32) -> El {
         .pt(space::S)
         .gap(space::S)
         .role("list")
-        .label("Moods")
+        .label(tr!("Moods"))
         .focus_group()
         .children(MOODS.map(|(mood, words)| {
             el().role("listitem").child(
-                chip(t, &format!("mood {mood}"), mood, false)
+                chip(t, &format!("mood {mood}"), tr(mood), false)
                     .on_press(move |app: &mut App, tx: &mut Tx| app.find_mood(words, tx)),
             )
         }));

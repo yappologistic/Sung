@@ -11,6 +11,7 @@
 //! ```
 
 use serde::Deserialize;
+use sung_language::tr;
 use sung_model::{OwnColours, Shades};
 
 #[derive(Default, Deserialize)]
@@ -39,10 +40,13 @@ impl TryFrom<String> for Shade {
         let digits = text.strip_prefix('#').unwrap_or(&text);
         let whole = digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit());
         let value = whole.then(|| u32::from_str_radix(digits, 16).ok());
-        value
-            .flatten()
-            .map(Self)
-            .ok_or_else(|| format!("\"{text}\" is not a colour such as \"#7a2f3b\""))
+        value.flatten().map(Self).ok_or_else(|| {
+            tr!(
+                "\"{text}\" is not a colour such as \"{example}\"",
+                text,
+                example = "#7a2f3b"
+            )
+        })
     }
 }
 
@@ -72,7 +76,7 @@ pub fn read_colours(text: &str) -> Result<OwnColours, String> {
         // Only the first line of it: the rest draws the place in the file.
         let why = error.message().lines().next().unwrap_or_default();
         match line {
-            Some(line) => format!("line {line}: {why}"),
+            Some(line) => tr!("line {number}: {why}", number = line, why),
             None => why.to_owned(),
         }
     })

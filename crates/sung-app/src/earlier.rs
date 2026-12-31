@@ -2,6 +2,7 @@
 //! the library takes along of them.
 
 use rune::{El, HasPopup, LocalTime};
+use sung_language::{mark, tr};
 use sung_model::{Command, DeskChoice, Setting};
 use sung_theme::{metrics, space, type_scale};
 use sung_ui::{Button, Look, Row, dialog, paragraph, scrolls};
@@ -12,9 +13,9 @@ use crate::asking::Asking;
 use crate::settings::{Entry, entry, toggle};
 use crate::{tuning, words};
 
-const EARLIER: &str = "Earlier settings";
-const USUAL: &str = "All settings back to the usual";
-const WITH_LIBRARY: &str = "Export settings with the library";
+const EARLIER: &str = mark!("Earlier settings");
+const USUAL: &str = mark!("All settings back to the usual");
+const WITH_LIBRARY: &str = mark!("Export settings with the library");
 
 /// The names of the settings here, for quick actions.
 pub(crate) const TITLES: [&str; 3] = [WITH_LIBRARY, EARLIER, USUAL];
@@ -22,7 +23,7 @@ pub(crate) const TITLES: [&str; 3] = [WITH_LIBRARY, EARLIER, USUAL];
 /// The rows in Settings.
 pub(crate) fn rows(app: &App) -> [Entry; 3] {
     let there = !app.now.kept_settings.is_empty();
-    let show = Button::new(&app.theme(), "show earlier", "Show", Look::Tonal)
+    let show = Button::new(&app.theme(), "show earlier", tr!("Show"), Look::Tonal)
         .enabled(there)
         .build()
         .has_popup(HasPopup::Dialog);
@@ -32,7 +33,7 @@ pub(crate) fn rows(app: &App) -> [Entry; 3] {
         show
     };
     let differs = app.now.settings.usual() != *app.now.settings;
-    let back = Button::new(&app.theme(), "usual settings", "Set back", Look::Tonal)
+    let back = Button::new(&app.theme(), "usual settings", tr!("Set back"), Look::Tonal)
         .enabled(differs)
         .build()
         .has_popup(HasPopup::Dialog);
@@ -53,7 +54,9 @@ pub(crate) fn rows(app: &App) -> [Entry; 3] {
         entry(
             &app.theme(),
             EARLIER,
-            Some("Kept at a start of Sung whenever they had changed, the last seven"),
+            Some(tr!(
+                "Kept at a start of Sung whenever they had changed, the last seven"
+            )),
             show,
         ),
         entry(&app.theme(), USUAL, None, back),
@@ -86,14 +89,15 @@ pub(crate) fn draw(app: &App) -> El {
             .children(lines),
     );
     let help = paragraph(
-        "Goes back to how they were. Those of now are kept as well.",
+        tr!("Goes back to how they were. Those of now are kept as well."),
         type_scale::BODY_MEDIUM,
         t.on_surface_variant,
     );
     let body = rune::col().gap(space::L).child(help).child(list);
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", EARLIER, body, vec![cancel]).modal(true, |app: &mut App| app.overlay = None)
+    dialog(t, "dialog", tr(EARLIER), body, vec![cancel])
+        .modal(true, |app: &mut App| app.overlay = None)
 }

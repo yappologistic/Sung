@@ -45,6 +45,7 @@ use std::time::{Duration, Instant};
 
 use control::{Control, Message, Post, Work};
 use spectrum::Scope;
+use sung_language::tr;
 use sung_process::Program;
 
 pub use about::About;
@@ -73,16 +74,16 @@ pub type Key = u64;
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// The decoder is not installed. Its name.
-    #[error("{0} is not installed")]
+    #[error("{}", tr!("{program} is not installed", program = .0))]
     Missing(String),
     /// The file cannot be read as sound. What the decoder said.
-    #[error("cannot be decoded: {0}")]
+    #[error("{}", tr!("cannot be decoded: {error}", error = .0))]
     Decode(String),
     /// The file never arrived whole.
-    #[error("the download stopped")]
+    #[error("{}", tr!("the download stopped"))]
     Cut,
     /// No output could be opened.
-    #[error("no sound output: {0}")]
+    #[error("{}", tr!("no sound output: {error}", error = .0))]
     Output(String),
 }
 

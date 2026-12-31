@@ -4,13 +4,15 @@ use std::fs::{self, File};
 use std::io::{Error, Read as _, Result};
 use std::path::Path;
 
+use sung_language::tr;
+
 /// Opens a file for reading. A pipe or a device is refused: opening one waits for whoever is at
 /// the other end, and there may never be anybody.
 pub(crate) fn open(path: &Path) -> Result<File> {
     if fs::metadata(path)?.is_file() {
         File::open(path)
     } else {
-        Err(Error::other("it is not a file"))
+        Err(Error::other(tr!("it is not a file")))
     }
 }
 

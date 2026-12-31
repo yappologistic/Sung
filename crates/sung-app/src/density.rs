@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::El;
+use sung_language::tr;
 use sung_model::{Collection, Command, Layout, Setting};
 use sung_theme::metrics;
 use sung_ui::{Item, Row, Rows, rows};
@@ -11,6 +12,7 @@ use crate::App;
 use crate::overlays::Act;
 use crate::pages::group_row;
 use crate::parts::{COVER_OF, cover, grid, id_key, mark};
+use crate::words;
 
 /// The height of a row, and the side of the cover in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,9 +67,9 @@ impl App {
         };
         let act = Act::Send(Command::Set(Setting::Layout(name.into(), to)));
         let (glyph, words) = if covers {
-            (&sung_assets::ROWS, "Show as list")
+            (&sung_assets::ROWS, tr!("Show as list"))
         } else {
-            (&sung_assets::GRID, "Show as covers")
+            (&sung_assets::GRID, tr!("Show as covers"))
         };
         (Item::new("menu layout", glyph, words), act)
     }
@@ -110,8 +112,8 @@ pub(crate) fn groups(
                 let size = app.tall_row();
                 let t = &app.theme();
                 let key = format!("{scope} {}", id_key(&group.id));
-                let row = Row::new(t, &*key, &*group.title)
-                    .detail(&*group.detail)
+                let row = Row::new(t, &*key, words::title(group))
+                    .detail(words::detail(group))
                     .height(size.high)
                     .leading(cover(app, group.art.as_ref(), size.cover).key(COVER_OF))
                     .margin(margin);
@@ -120,7 +122,7 @@ pub(crate) fn groups(
             label: move |_: &App, i: usize| {
                 names
                     .get(i)
-                    .map_or_else(String::new, |group| group.title.to_string())
+                    .map_or_else(String::new, |group| words::title(group).to_owned())
             },
         },
     )

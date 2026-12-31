@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::{El, row};
+use sung_language::tr;
 use sung_theme::space;
 use sung_ui::suggestion_chip;
 
@@ -30,7 +31,7 @@ pub(crate) fn offers(app: &App) -> Option<El> {
             .px(margin)
             .gap(space::S)
             .role("group")
-            .label("Suggestions")
+            .label(tr!("Suggestions"))
             .focus_group()
             .children(chips),
     );

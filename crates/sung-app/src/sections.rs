@@ -7,6 +7,7 @@ use rune::{El, Tx, col, el, icon, row};
 use sung_assets::{
     DESKTOP, Glyph, HARD_DRIVE, HOME_OUTLINE, LIBRARY_OUTLINE, LYRICS, PALETTE, SOURCES, VOLUME,
 };
+use sung_language::{mark, tr};
 use sung_theme::{metrics, motion, shape, space, state, type_scale};
 use sung_ui::{line, ring, side_marker};
 
@@ -16,14 +17,14 @@ use crate::tops;
 
 /// The sections in the order of the page.
 pub(crate) const ALL: [(&str, &Glyph); 8] = [
-    ("Appearance", &PALETTE),
-    ("Home", &HOME_OUTLINE),
-    ("Playback", &VOLUME),
-    ("Lyrics", &LYRICS),
-    ("Sources", &SOURCES),
-    ("Library", &LIBRARY_OUTLINE),
-    ("Desktop", &DESKTOP),
-    ("Storage", &HARD_DRIVE),
+    (mark!("Appearance"), &PALETTE),
+    (mark!("Home"), &HOME_OUTLINE),
+    (mark!("Playback"), &VOLUME),
+    (mark!("Lyrics"), &LYRICS),
+    (mark!("Sources"), &SOURCES),
+    (mark!("Library"), &LIBRARY_OUTLINE),
+    (mark!("Desktop"), &DESKTOP),
+    (mark!("Storage"), &HARD_DRIVE),
 ];
 
 /// Where the sections are on screen, and which one is being read.
@@ -79,7 +80,7 @@ pub(crate) fn list(app: &App) -> Option<El> {
             .center_y()
             .radius(shape::full(metrics::TARGET))
             .role("tab")
-            .label(name)
+            .label(tr(name))
             .a11y_selected(on)
             .focus_selected(on)
             .focusable(true)
@@ -87,7 +88,7 @@ pub(crate) fn list(app: &App) -> Option<El> {
             .press_fill(state::press(ink))
             .child(icon(glyph.at(metrics::GLYPH_SMALL), metrics::GLYPH_SMALL).color(ink))
             .child(
-                line(name, type_scale::LABEL_LARGE, ink)
+                line(tr(name), type_scale::LABEL_LARGE, ink)
                     .key(format!("section {name}/beside"))
                     .grow(1.0)
                     .min_w(0.0),
@@ -98,7 +99,7 @@ pub(crate) fn list(app: &App) -> Option<El> {
     let list = col()
         .w_full()
         .role("navigation")
-        .label("Sections")
+        .label(tr!("Sections"))
         .focus_group()
         .child(side_marker(t, marked, [metrics::SECTIONS, metrics::TARGET]))
         .children(lines);

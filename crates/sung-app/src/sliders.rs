@@ -3,6 +3,7 @@
 //! every step. The engine is told once, when the handle is let go.
 
 use rune::{Drag, Phase, Tx, row};
+use sung_language::{mark, tr};
 use sung_model::{Command, Setting, Settings, Staged};
 use sung_theme::{metrics, space, state};
 use sung_ui::Slider;
@@ -39,11 +40,11 @@ impl Slid {
     /// The name of the setting.
     fn name(self) -> &'static str {
         match self {
-            Self::Crossfade => "Crossfade",
-            Self::LyricsSize => "Text size",
-            Self::Shade => "Backdrop darkness",
-            Self::Softness => "Backdrop softness",
-            Self::Strength => "Backdrop colours",
+            Self::Crossfade => mark!("Crossfade"),
+            Self::LyricsSize => mark!("Text size"),
+            Self::Shade => mark!("Backdrop darkness"),
+            Self::Softness => mark!("Backdrop softness"),
+            Self::Strength => mark!("Backdrop colours"),
         }
     }
 
@@ -90,7 +91,7 @@ impl Default for Sliders {
         Self {
             crossfade: Dial::new([0.0, 12.0], 1.0, |seconds| {
                 if seconds < 0.5 {
-                    "Off".to_owned()
+                    tr!("Off").to_owned()
                 } else {
                     format!("{seconds:.0} s")
                 }
@@ -101,14 +102,14 @@ impl Default for Sliders {
             shade: Dial::new([0.0, 100.0], 5.0, |percent| format!("{percent:.0}%")),
             softness: Dial::new([0.0, 100.0], 5.0, |percent| {
                 if percent < 0.5 {
-                    "Off".to_owned()
+                    tr!("Off").to_owned()
                 } else {
                     format!("{percent:.0}%")
                 }
             }),
             strength: Dial::new([0.0, 100.0], 5.0, |percent| match percent {
-                ..2.5 => "Soft".to_owned(),
-                97.5.. => "Vivid".to_owned(),
+                ..2.5 => tr!("Soft").to_owned(),
+                97.5.. => tr!("Vivid").to_owned(),
                 _ => format!("{percent:.0}%"),
             }),
         }
@@ -188,8 +189,8 @@ pub(crate) fn row_of(app: &App, slid: Slid, room: f32) -> Entry {
     let said = dial.say(dial.value(slid.set(&app.now.settings)));
     // Songs that are joined by ear overlap for as long as they ask for.
     let by_ear = slid == Slid::Crossfade && app.now.settings.sound.by_ear;
-    let detail = by_ear.then_some("Songs are blended by ear");
-    let handle = Slider::new(t, format!("set {name}"), name, width)
+    let detail = by_ear.then_some(tr!("Songs are blended by ear"));
+    let handle = Slider::new(t, format!("set {name}"), tr(name), width)
         .spoken(said.clone())
         .build(&dial.place)
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {

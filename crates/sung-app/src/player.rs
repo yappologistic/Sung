@@ -13,6 +13,7 @@ use sung_assets::{
     LIBRARY_OUTLINE, LYRICS, MUTE, NEXT, PREVIOUS, QUEUE, REPEAT, REPEAT_ONE, SEARCH, SHUFFLE,
     SPEAKER, VOLUME,
 };
+use sung_language::tr;
 use sung_model::{Command, Edit, Repeat, Source, Status, Track};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
 use sung_ui::{
@@ -133,7 +134,7 @@ fn bar(app: &App, group: &mut Group, track: &Track, span: Span) -> El {
         .px(space::S)
         .center_y()
         .role("region")
-        .label("Player")
+        .label(tr!("Player"))
         .child(stands(app, song(app, t, track, fold.title, !has(Part::Seek))))
         .child(el().w(space::M))
         .children(has(Part::Like).then(|| part(app, buttons.like(track))))
@@ -194,7 +195,7 @@ fn song(app: &App, t: &Theme, track: &Track, width: f32, progress: bool) -> El {
     };
     let mut spoken = format!("{}, {second}", track.title);
     if app.now.player.private {
-        spoken.push_str(", private listening");
+        spoken = tr!("{song}, private listening", song = spoken);
     }
     let words = col()
         .key(format!("bar words {}", track.id.0))
@@ -234,7 +235,7 @@ fn song(app: &App, t: &Theme, track: &Track, width: f32, progress: bool) -> El {
         .radius(shape::full(metrics::PLAYER_COVER))
         .role("button")
         .label(spoken)
-        .description_static("Opens the now playing page")
+        .description_static(tr!("Opens the now playing page"))
         .focusable(true)
         .motion(motion::FAST_EFFECTS)
         .hover_fill(env.fill(&glass, state::HOVER))
@@ -266,7 +267,7 @@ pub(crate) fn unseen(app: &App, t: &Theme, words: El) -> El {
         .key("private")
         .color(t.on_surface_variant)
         .role("img")
-        .label("Private listening");
+        .label(tr!("Private listening"));
     row()
         .w_full()
         .min_w(0.0)
@@ -303,9 +304,9 @@ impl Buttons<'_> {
     pub(crate) fn like(&self, track: &Track) -> El {
         let liked = self.app.now.likes(&track.id);
         let (glyph, label) = if liked {
-            (&HEART, "Liked")
+            (&HEART, tr!("Liked"))
         } else {
-            (&HEART_OUTLINE, "Like")
+            (&HEART_OUTLINE, tr!("Like"))
         };
         // The heart itself fills, so it needs no square behind it.
         self.icon("like", glyph, label)
@@ -316,14 +317,18 @@ impl Buttons<'_> {
 
     /// Opens the choice of stars.
     pub(crate) fn star(&self, track: &Arc<Track>) -> El {
-        let button = self.icon("stars", crate::taste::star_glyph(self.app, track), "Rate");
+        let button = self.icon(
+            "stars",
+            crate::taste::star_glyph(self.app, track),
+            tr!("Rate"),
+        );
         crate::taste::star(self.app, button, &self.key("stars"), track)
     }
 
     /// Shuffle.
     pub(crate) fn shuffle(&self) -> El {
         let on = self.app.now.player.shuffle;
-        self.icon("shuffle", &SHUFFLE, "Shuffle")
+        self.icon("shuffle", &SHUFFLE, tr!("Shuffle"))
             .on(on)
             .build()
             .on_press(move |app: &mut App| app.send(Command::Shuffle(!on)))
@@ -333,9 +338,9 @@ impl Buttons<'_> {
     pub(crate) fn repeat(&self) -> El {
         let repeat = self.app.now.player.repeat;
         let (glyph, label) = match repeat {
-            Repeat::Off => (&REPEAT, "Repeat"),
-            Repeat::All => (&REPEAT, "Repeat all"),
-            Repeat::One => (&REPEAT_ONE, "Repeat one song"),
+            Repeat::Off => (&REPEAT, tr!("Repeat")),
+            Repeat::All => (&REPEAT, tr!("Repeat all")),
+            Repeat::One => (&REPEAT_ONE, tr!("Repeat one song")),
         };
         self.icon("repeat", glyph, label)
             .on(repeat != Repeat::Off)
@@ -345,14 +350,14 @@ impl Buttons<'_> {
 
     /// The song before.
     pub(crate) fn previous(&self) -> El {
-        self.icon("previous", &PREVIOUS, "Previous")
+        self.icon("previous", &PREVIOUS, tr!("Previous"))
             .build()
             .on_press(|app: &mut App| app.send(Command::Previous))
     }
 
     /// The next song.
     pub(crate) fn next(&self) -> El {
-        self.icon("next", &NEXT, "Next")
+        self.icon("next", &NEXT, tr!("Next"))
             .build()
             .on_press(|app: &mut App| app.send(Command::Next))
     }
@@ -371,7 +376,7 @@ impl Buttons<'_> {
 
     /// Opens the lyrics beside the page, or on the now playing page where there is no room.
     pub(crate) fn lyrics(&self) -> El {
-        self.icon("lyrics", &LYRICS, "Lyrics")
+        self.icon("lyrics", &LYRICS, tr!("Lyrics"))
             .on(self.app.side_shown() == Some(Side::Lyrics))
             .build()
             .on_press(|app: &mut App, tx: &mut Tx| app.toggle_side(Side::Lyrics, tx))
@@ -380,7 +385,7 @@ impl Buttons<'_> {
     /// Opens the queue in the same places.
     pub(crate) fn queue(&self) -> El {
         let button = self
-            .icon("queue", &QUEUE, "Queue")
+            .icon("queue", &QUEUE, tr!("Queue"))
             .on(self.app.side_shown() == Some(Side::Queue))
             .build()
             .radius(shape::full(metrics::TARGET))
@@ -393,7 +398,7 @@ impl Buttons<'_> {
     pub(crate) fn volume(&self) -> El {
         let silent = self.app.now.player.muted;
         let glyph = if silent { &MUTE } else { &VOLUME };
-        self.icon("volume", glyph, "Volume")
+        self.icon("volume", glyph, tr!("Volume"))
             .on(self.app.volume_open)
             .build()
             .expanded(self.app.volume_open)
@@ -410,9 +415,9 @@ impl Buttons<'_> {
     pub(crate) fn mute(&self) -> El {
         let muted = self.app.now.player.muted;
         let (glyph, label) = if muted {
-            (&MUTE, "Unmute")
+            (&MUTE, tr!("Unmute"))
         } else {
-            (&VOLUME, "Mute")
+            (&VOLUME, tr!("Mute"))
         };
         self.icon("mute", glyph, label)
             .on(muted)
@@ -428,8 +433,11 @@ impl Buttons<'_> {
         } else {
             &transport.volume
         };
-        Slider::new(self.t, self.key("volume level"), "Volume", width)
-            .spoken(format!("{:.0} percent", place.value() * 100.0))
+        Slider::new(self.t, self.key(tr!("volume level")), tr!("Volume"), width)
+            .spoken(tr!(
+                "{percent} percent",
+                percent = format!("{:.0}", place.value() * 100.0)
+            ))
             .build(place)
             .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
                 app.hold(drag, tx);
@@ -446,7 +454,7 @@ impl Buttons<'_> {
     /// Where the sound comes out.
     pub(crate) fn outputs(&self) -> El {
         let key = self.key("outputs");
-        self.icon("outputs", &SPEAKER, "Output")
+        self.icon("outputs", &SPEAKER, tr!("Output"))
             .build()
             .has_popup(HasPopup::Menu)
             .on_press(move |app: &mut App| {
@@ -474,7 +482,11 @@ pub(crate) fn seek(app: &App, t: &Theme, track: &Track, width: f32, page: bool) 
     let room = time_room(track.duration.unwrap_or(at));
     let width = width - 2.0 * room;
     let spoken = match track.duration {
-        Some(all) => format!("{} of {}", words::spoken(at), words::spoken(all)),
+        Some(all) => tr!(
+            "{at} of {all}",
+            at = words::spoken(at),
+            all = words::spoken(all)
+        ),
         None => words::spoken(at),
     };
     let place = if page {
@@ -485,7 +497,7 @@ pub(crate) fn seek(app: &App, t: &Theme, track: &Track, width: f32, page: bool) 
     let slider = Slider::new(
         t,
         if page { "page seek" } else { "bar seek" },
-        "Seek",
+        tr!("Seek"),
         width,
     )
     .wave(playing && !app.rests())
@@ -606,7 +618,7 @@ fn navigation(app: &App, group: &mut Group, span: Span) -> El {
             .center()
             .radius(shape::full(metrics::NAV_BAR))
             .role("button")
-            .label(format!("Navigation, {}", at.name()))
+            .label(tr!("Navigation, {place}", place = tr(at.name())))
             .focusable(true)
             .hover_fill(env.fill(&glass, state::HOVER))
             .press_fill(env.fill(&glass, state::PRESS))
@@ -619,12 +631,12 @@ fn navigation(app: &App, group: &mut Group, span: Span) -> El {
             .px(space::XS)
             .center_y()
             .role("tablist")
-            .label("Navigation")
+            .label(tr!("Navigation"))
             .focus_group()
             .child(marker)
             .children(Destination::ALL.map(|to| {
                 let key = format!("nav {}", to.name());
-                let item = bar_item(t, &key, glyph(to, to == at), to.name(), to == at)
+                let item = bar_item(t, &key, glyph(to, to == at), tr(to.name()), to == at)
                     .on_press(move |app: &mut App, tx: &mut Tx| app.go(to, tx));
                 arrives(app, to, item)
             }));

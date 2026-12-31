@@ -1,6 +1,7 @@
 //! Light, dark or what the desktop says, each as a small picture of the window.
 
 use rune::{Color, El, col, el, row, text};
+use sung_language::{mark, tr};
 use sung_model::{Appearance, Command, Setting};
 use sung_theme::{Theme, metrics, metrics::sketch, motion, shape, space, state, type_scale};
 use sung_ui::{ring_on, weighed};
@@ -9,9 +10,9 @@ use crate::App;
 use crate::settings::{Entry, entry_over};
 
 const THEMES: [(Appearance, &str); 3] = [
-    (Appearance::System, "System"),
-    (Appearance::Light, "Light"),
-    (Appearance::Dark, "Dark"),
+    (Appearance::System, mark!("System")),
+    (Appearance::Light, mark!("Light")),
+    (Appearance::Dark, mark!("Dark")),
 ];
 
 /// The row in Settings and in the first steps, `room` wide.
@@ -75,7 +76,7 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
             .gap(space::S)
             .items_center()
             .role("radio")
-            .label(name)
+            .label(tr(name))
             .checked(on)
             .focusable(true)
             .focus_selected(on)
@@ -87,7 +88,11 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
                     .child(face)
                     .child(ring_on(t, &key, shape::MEDIUM)),
             )
-            .child(text(name).font(weighed(type_scale::LABEL_LARGE)).color(ink))
+            .child(
+                text(tr(name))
+                    .font(weighed(type_scale::LABEL_LARGE))
+                    .color(ink),
+            )
             .on_press(move |app: &mut App| {
                 app.send(Command::Set(Setting::Appearance(theme)));
             })
@@ -98,10 +103,10 @@ pub(crate) fn row_of(app: &App, room: f32) -> Entry {
         .pt(space::XS)
         .gap(space::M)
         .role("radiogroup")
-        .label("Theme")
+        .label(tr!("Theme"))
         .focus_group()
         .children(cards);
-    entry_over(t, "Theme", None, cards).with(&THEMES.map(|(_, name)| name))
+    entry_over(t, mark!("Theme"), None, cards).with(&THEMES.map(|(_, name)| tr(name)))
 }
 
 /// The window in small: the rail, a page of covers and the player over it.

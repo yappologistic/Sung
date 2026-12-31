@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use rune::{El, Pixels, SurfaceFit, Tx, WakeKey, el};
+use sung_language::tr;
 use sung_model::{Command, Frame, Moving, MovingChoice, Status, Track, TrackId};
 use sung_theme::motion;
 use sung_ui::Item;
@@ -150,13 +151,13 @@ pub(crate) fn line(app: &App, track: &Arc<Track>) -> Option<(Item, Act)> {
         return None;
     }
     let now = match app.now.player.moving {
-        Moving::None => "None",
-        Moving::Looking => "Looking",
-        Moving::Beside | Moving::Online | Moving::Chosen => "On",
-        Moving::Declined => "Off",
-        Moving::Broken => "File missing",
+        Moving::None => tr!("None"),
+        Moving::Looking => tr!("Looking"),
+        Moving::Beside | Moving::Online | Moving::Chosen => tr!("On"),
+        Moving::Declined => tr!("Off"),
+        Moving::Broken => tr!("File missing"),
     };
-    let line = Item::new("menu film", &sung_assets::FILM, "Moving cover")
+    let line = Item::new("menu film", &sung_assets::FILM, tr!("Moving cover"))
         .now(now)
         .leads();
     Some((line, Act::Film(Arc::clone(track))))
@@ -175,26 +176,26 @@ pub(crate) fn lines(app: &App, track: &Arc<Track>) -> Vec<(Item, Act)> {
         item
     };
     let found = match now {
-        Moving::None => Some("None found"),
-        Moving::Looking => Some("Looking"),
-        Moving::Beside => Some("Beside the music"),
+        Moving::None => Some(tr!("None found")),
+        Moving::Looking => Some(tr!("Looking")),
+        Moving::Beside => Some(tr!("Beside the music")),
         Moving::Online => Some("Apple Music"),
         Moving::Chosen | Moving::Declined | Moving::Broken => None,
     };
     let own = matches!(now, Moving::Chosen | Moving::Broken);
-    let missing = (now == Moving::Broken).then_some("Missing");
+    let missing = (now == Moving::Broken).then_some(tr!("Missing"));
     let send = |choice| Act::Send(Command::MoveCover(Arc::clone(track), choice));
     vec![
         (
-            choice("found", "Automatic", found.is_some(), found),
+            choice("found", tr!("Automatic"), found.is_some(), found),
             send(MovingChoice::Found),
         ),
         (
-            choice("file", "Choose a file", own, missing),
+            choice("file", tr!("Choose a file"), own, missing),
             Act::File(Purpose::Film(Arc::clone(track))),
         ),
         (
-            choice("still", "Off", now == Moving::Declined, None),
+            choice("still", tr!("Off"), now == Moving::Declined, None),
             send(MovingChoice::Still),
         ),
     ]

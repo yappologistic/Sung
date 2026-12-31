@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::{El, TextEdit, Tx, col, row};
+use sung_language::{mark, tr};
 use sung_model::{CollectionId, Command, Edit, Rules, SmartOrder, Source, Unheard};
 use sung_theme::{Theme, metrics, space, type_scale};
 use sung_ui::{Button, Look, TextField, chip, dialog, paragraph, scrolls, switch};
@@ -50,18 +51,18 @@ enum Text {
 impl Text {
     fn name(self) -> &'static str {
         match self {
-            Self::Name => "Name",
-            Self::Title => "Words in the title",
-            Self::Artist => "Words in the artist",
-            Self::Album => "Words in the album",
-            Self::FromYear => "From year",
-            Self::ToYear => "To year",
-            Self::Shortest => "From minutes",
-            Self::Longest => "To minutes",
-            Self::Genre => "Words in the genre",
-            Self::PlaysLeast => "Played at least",
-            Self::PlaysMost => "Played at most",
-            Self::Most => "At most so many songs",
+            Self::Name => mark!("Name"),
+            Self::Title => mark!("Words in the title"),
+            Self::Artist => mark!("Words in the artist"),
+            Self::Album => mark!("Words in the album"),
+            Self::FromYear => mark!("From year"),
+            Self::ToYear => mark!("To year"),
+            Self::Shortest => mark!("From minutes"),
+            Self::Longest => mark!("To minutes"),
+            Self::Genre => mark!("Words in the genre"),
+            Self::PlaysLeast => mark!("Played at least"),
+            Self::PlaysMost => mark!("Played at most"),
+            Self::Most => mark!("At most so many songs"),
         }
     }
 }
@@ -127,21 +128,21 @@ impl Ruling {
             "" => Ok(None),
             typed => match typed.parse::<u16>() {
                 Ok(year) if (1000..=9999).contains(&year) => Ok(Some(year)),
-                _ => Err((text, "Four digits, as in 1994")),
+                _ => Err((text, tr!("Four digits, as in 1994"))),
             },
         };
         let long = |text| match self.typed(text).text.trim() {
             "" => Ok(None),
             typed => match seconds(typed) {
                 Some(seconds) => Ok(Some(seconds)),
-                None => Err((text, "Minutes, as in 4 or 3:30")),
+                None => Err((text, tr!("Minutes, as in 4 or 3:30"))),
             },
         };
         let count = |text| match self.typed(text).text.trim() {
             "" => Ok(None),
             typed => match typed.parse::<u16>() {
                 Ok(count) => Ok(Some(count)),
-                Err(_) => Err((text, "A number up to 65,535")),
+                Err(_) => Err((text, tr!("A number up to 65,535"))),
             },
         };
         let rules = Rules {
@@ -165,18 +166,18 @@ impl Ruling {
             order: self.order,
         };
         if rules.most == Some(0) {
-            return Err((Text::Most, "One at least"));
+            return Err((Text::Most, tr!("One at least")));
         }
         // Such a rule would be left out without a word.
         if matches!((rules.from_year, rules.to_year), (Some(from), Some(to)) if to < from) {
-            return Err((Text::ToYear, "Before the first year"));
+            return Err((Text::ToYear, tr!("Before the first year")));
         }
         if matches!((rules.shortest, rules.longest), (Some(least), Some(most)) if most < least) {
-            return Err((Text::Longest, "Less than the shortest"));
+            return Err((Text::Longest, tr!("Less than the shortest")));
         }
         if matches!((rules.plays_least, rules.plays_most), (Some(least), Some(most)) if most < least)
         {
-            return Err((Text::PlaysMost, "Less than the least"));
+            return Err((Text::PlaysMost, tr!("Less than the least")));
         }
         Ok(rules)
     }
@@ -206,7 +207,12 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
     let t = &app.theme();
     let wrong = form.rules().err();
     let field = |text: Text, most: usize| {
-        let field = TextField::new(t, format!("rule {text:?}"), text.name(), form.typed(text));
+        let field = TextField::new(
+            t,
+            format!("rule {text:?}"),
+            tr(text.name()),
+            form.typed(text),
+        );
         let field = field.wired(move |input| {
             input
                 .max_len(most)
@@ -244,10 +250,13 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         }
     }
     let sources = sources.into_iter().map(|source| {
-        let name = source.map_or_else(|| "Any".to_owned(), |source| app.source_name(source));
+        let (title, name) = match source {
+            Some(source) => (app.source_title(source), app.source_name(source)),
+            None => (mark!("Any").to_owned(), tr!("Any").to_owned()),
+        };
         chip(
             t,
-            &format!("rule source {name}"),
+            &format!("rule source {title}"),
             &name,
             form.source == source,
         )
@@ -257,19 +266,24 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
             }
         })
     });
-    let all = [(false, "All of these"), (true, "Any of these")];
-    let all = of(t, "Songs have", form.any, &all, |form, any| form.any = any);
+    let all = [
+        (false, mark!("All of these")),
+        (true, mark!("Any of these")),
+    ];
+    let all = of(t, mark!("Songs have"), form.any, &all, |form, any| {
+        form.any = any
+    });
     let unheard = [
-        (Unheard::Any, "Any"),
-        (Unheard::Days(7), "7 days"),
-        (Unheard::Days(30), "30 days"),
-        (Unheard::Days(90), "90 days"),
-        (Unheard::Days(365), "A year"),
-        (Unheard::Never, "Never heard"),
+        (Unheard::Any, mark!("Any")),
+        (Unheard::Days(7), mark!("7 days")),
+        (Unheard::Days(30), mark!("30 days")),
+        (Unheard::Days(90), mark!("90 days")),
+        (Unheard::Days(365), mark!("A year")),
+        (Unheard::Never, mark!("Never heard")),
     ];
     let unheard = of(
         t,
-        "Not heard for",
+        mark!("Not heard for"),
         form.unheard,
         &unheard,
         |form, unheard| {
@@ -277,55 +291,69 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         },
     );
     let added = [
-        (None, "Any time"),
-        (Some(7), "7 days"),
-        (Some(30), "30 days"),
-        (Some(90), "90 days"),
-        (Some(365), "A year"),
+        (None, mark!("Any time")),
+        (Some(7), mark!("7 days")),
+        (Some(30), mark!("30 days")),
+        (Some(90), mark!("90 days")),
+        (Some(365), mark!("A year")),
     ];
-    let added = of(t, "Added in the last", form.added, &added, |form, added| {
-        form.added = added;
-    });
+    let added = of(
+        t,
+        mark!("Added in the last"),
+        form.added,
+        &added,
+        |form, added| {
+            form.added = added;
+        },
+    );
     let stars = [
-        (None, "Any"),
-        (Some(1), "1 star"),
-        (Some(2), "2 stars"),
-        (Some(3), "3 stars"),
-        (Some(4), "4 stars"),
-        (Some(5), "5 stars"),
+        (None, mark!("Any")),
+        (Some(1), mark!("1 star")),
+        (Some(2), mark!("2 stars")),
+        (Some(3), mark!("3 stars")),
+        (Some(4), mark!("4 stars")),
+        (Some(5), mark!("5 stars")),
     ];
     // Where nobody gives any there is nothing to ask for.
     let gives = app.now.settings.desk.stars || app.gives_stars() || form.stars.is_some();
     let stars = gives.then(|| {
-        of(t, "At least", form.stars, &stars, |form, stars| {
+        of(t, mark!("At least"), form.stars, &stars, |form, stars| {
             form.stars = stars;
         })
     });
     let order = [
-        (SmartOrder::Title, "Title"),
-        (SmartOrder::Added, "Added last"),
-        (SmartOrder::MostPlayed, "Played most"),
-        (SmartOrder::LastHeard, "Heard last"),
-        (SmartOrder::LongestUnheard, "Not heard for longest"),
-        (SmartOrder::Newest, "Newest"),
-        (SmartOrder::Stars, "Most stars"),
-        (SmartOrder::Chance, "By chance, new each day"),
+        (SmartOrder::Title, mark!("Title")),
+        (SmartOrder::Added, mark!("Added last")),
+        (SmartOrder::MostPlayed, mark!("Played most")),
+        (SmartOrder::LastHeard, mark!("Heard last")),
+        (SmartOrder::LongestUnheard, mark!("Not heard for longest")),
+        (SmartOrder::Newest, mark!("Newest")),
+        (SmartOrder::Stars, mark!("Most stars")),
+        (SmartOrder::Chance, mark!("By chance, new each day")),
     ];
     let order: Vec<_> = order
         .into_iter()
         .filter(|(order, _)| *order != SmartOrder::Stars || gives || form.order == *order)
         .collect();
-    let order = of(t, "In this order", form.order, &order, |form, order| {
-        form.order = order;
-    });
+    let order = of(
+        t,
+        mark!("In this order"),
+        form.order,
+        &order,
+        |form, order| {
+            form.order = order;
+        },
+    );
     let liked = form.liked;
     let liked = tuning::in_dialog(
         app,
-        switch(t, "rule liked", "Only liked songs", None, liked).on_press(move |app: &mut App| {
-            if let Some(form) = app.ruling() {
-                form.liked = !liked;
-            }
-        }),
+        switch(t, "rule liked", tr!("Only liked songs"), None, liked).on_press(
+            move |app: &mut App| {
+                if let Some(form) = app.ruling() {
+                    form.liked = !liked;
+                }
+            },
+        ),
     );
     let most = (app.layout.get().height - metrics::DIALOG_REST).max(metrics::DIALOG_REST);
     let fields = col()
@@ -338,7 +366,7 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         .child(field(Text::Artist, TITLE).build())
         .child(field(Text::Album, TITLE).build())
         .child(field(Text::Genre, TITLE).build())
-        .child(choices(t, "Source", sources.collect()))
+        .child(choices(t, tr!("Source"), sources.collect()))
         .child(pair(Text::FromYear, Text::ToYear, 4))
         .child(pair(Text::Shortest, Text::Longest, 6))
         .child(added)
@@ -355,9 +383,9 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         .shrink()
         .child(fields);
     let (title, done) = if form.id.is_some() {
-        ("Edit rules", "Save")
+        (tr!("Edit rules"), tr!("Save"))
     } else {
-        ("New smart playlist", "Create")
+        (tr!("New smart playlist"), tr!("Create"))
     };
     let ready = wrong.is_none() && !form.words(Text::Name).is_empty();
     let save = Button::new(t, "save rules", done, Look::Filled)
@@ -368,14 +396,14 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
     } else {
         save
     };
-    let cancel = Button::new(t, "cancel", "Cancel", Look::Text)
+    let cancel = Button::new(t, "cancel", tr!("Cancel"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.overlay = None);
     dialog(t, "dialog", title, scrolls(body), vec![cancel, save])
         .modal(true, |app: &mut App| app.overlay = None)
 }
 
-/// One of a few choices for a part of the form.
+/// One of a few choices for a part of the form. All names are the English ones, for the keys.
 fn of<T: Copy + PartialEq + 'static>(
     t: &Theme,
     title: &str,
@@ -385,7 +413,7 @@ fn of<T: Copy + PartialEq + 'static>(
 ) -> El {
     let chips = all.iter().map(|(value, name)| {
         let value = *value;
-        chip(t, &format!("rule {title} {name}"), name, now == value).on_press(
+        chip(t, &format!("rule {title} {name}"), tr(name), now == value).on_press(
             move |app: &mut App| {
                 if let Some(form) = app.ruling() {
                     set(form, value);
@@ -393,7 +421,7 @@ fn of<T: Copy + PartialEq + 'static>(
             },
         )
     });
-    choices(t, title, chips.collect())
+    choices(t, tr(title), chips.collect())
 }
 
 /// A few choices as chips under their name, on as many lines as they need.

@@ -9,6 +9,7 @@ use rune::{
     col, el, row,
 };
 use sung_assets::{CLOSE, MORE, REMOVE};
+use sung_language::{mark, tr, trn};
 use sung_model::{Command, Origin, Queue, QueueItem, Status};
 use sung_theme::{Theme, metrics, motion, space, type_scale};
 use sung_ui::{Aside, IconButton, Row, Rows, heading, line, playing_bars, rows};
@@ -37,7 +38,7 @@ pub(crate) fn pane(app: &App) -> El {
     let pane = col()
         .w_full()
         .h_full()
-        .child(bar(t, "Queue", Some(more(t, "queue more"))))
+        .child(bar(t, tr!("Queue"), Some(more(t, "queue more"))))
         .child(content(app, t, false, Room::default()));
     receives(pane, |_| Over::Queue)
 }
@@ -57,7 +58,7 @@ pub(crate) fn bar(t: &Theme, title: &str, action: Option<El>) -> El {
         )
         .children(action)
         .child(
-            IconButton::new(t, "close side", &CLOSE, "Close")
+            IconButton::new(t, "close side", &CLOSE, tr!("Close"))
                 .build()
                 .on_press(App::close_side),
         )
@@ -74,7 +75,7 @@ pub(crate) fn scroll_key(full: bool) -> &'static str {
 
 /// The button for what can be done with the whole queue.
 fn more(t: &Theme, key: &'static str) -> El {
-    IconButton::new(t, key, &MORE, "More for the queue")
+    IconButton::new(t, key, &MORE, tr!("More for the queue"))
         .build()
         .has_popup(HasPopup::Menu)
         .on_press(move |app: &mut App| {
@@ -89,8 +90,12 @@ pub(crate) fn content(app: &App, t: &Theme, full: bool, room: Room) -> El {
     let (items, current) = app.queued();
     let next = items.get(current.map_or(0, |at| at + 1)..);
     let next = next.unwrap_or_default();
-    let mut facts = words::songs(next.len());
-    facts.push_str(" left");
+    let mut facts = trn!(
+        next.len(),
+        "1 song left",
+        "{count} songs left",
+        count = words::grouped(next.len())
+    );
     let length = words::total(next.iter().map(|item| &*item.track));
     if let Some(length) = length.filter(|_| !next.is_empty()) {
         facts = format!("{facts}, {length}");
@@ -99,7 +104,7 @@ pub(crate) fn content(app: &App, t: &Theme, full: bool, room: Room) -> El {
     if app.now.player.status == Status::Playing
         && let Some(left) = app.now.ends_in(Instant::now())
     {
-        facts = format!("{facts}, until {}", words::clock_in(left));
+        facts = tr!("{facts}, until {time}", facts, time = words::clock_in(left));
     }
     let plan = Rc::new(Plan::of(&items, current, app.tall_row().high));
     let version = mark([(mark(items.iter().map(|item| item.key)), &plan.heads)]);
@@ -107,7 +112,7 @@ pub(crate) fn content(app: &App, t: &Theme, full: bool, room: Room) -> El {
     let page = if full { "page " } else { "" };
     let list = rows(
         &format!("{page}queue"),
-        "Queue",
+        tr!("Queue"),
         Rows {
             count: plan.len(),
             height: app.tall_row().high,
@@ -124,7 +129,7 @@ pub(crate) fn content(app: &App, t: &Theme, full: bool, room: Room) -> El {
             build: {
                 let (items, plan) = (Arc::clone(&items), Rc::clone(&plan));
                 move |app: &App, i: usize| match plan.entry(i) {
-                    Entry::Head(words) => head(&theme, words, space::L)
+                    Entry::Head(words) => head(&theme, tr(words), space::L)
                         .offset(0.0, plan.aside(i, app.dragged))
                         .offset_motion(motion::DEFAULT_SPATIAL),
                     Entry::Row(at) => items.get(at).map_or_else(el, |item| {
@@ -213,13 +218,13 @@ impl Plan {
         let rest = next.len() - added.count();
         let mut heads = Vec::new();
         if (1..next.len()).contains(&by_hand) {
-            heads.push((start, "Added by you"));
+            heads.push((start, mark!("Added by you")));
             if by_hand < rest {
-                heads.push((start + by_hand, "Continuing"));
+                heads.push((start + by_hand, mark!("Continuing")));
             }
         }
         if rest < next.len() {
-            heads.push((start + rest, "Added for you"));
+            heads.push((start + rest, mark!("Added for you")));
         }
         Self {
             heads,

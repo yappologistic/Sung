@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rune::{El, Pixels, SurfaceFit, Tx, WakeKey, el};
+use sung_language::tr;
 use sung_model::{Scene, Showing, Status, Track, TrackId, Video};
 use sung_theme::{metrics, motion, shape, space};
 
@@ -156,7 +157,7 @@ pub(super) fn view(app: &App, track: &Track, beside: f32) -> El {
     let picture = el()
         .key("video")
         .role("img")
-        .label(format!("Video of {}", track.title))
+        .label(tr!("Video of {title}", title = track.title))
         .pixels_fit(&app.screening.pixels, SurfaceFit::Fill);
     if app.is_video_wide() {
         return picture.absolute(0.0, 0.0).w_full().h_full();

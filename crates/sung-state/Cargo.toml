@@ -17,6 +17,7 @@ sung-catalog.workspace = true
 sung-cider.workspace = true
 sung-covers.workspace = true
 sung-files.workspace = true
+sung-language.workspace = true
 sung-lyrics.workspace = true
 sung-model.workspace = true
 sung-net.workspace = true

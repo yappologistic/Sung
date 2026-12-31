@@ -9,6 +9,7 @@ use std::sync::{Arc, Weak};
 
 use rune::{El, HasPopup, Key, KeyEvent, TextEdit, Tx, el, row};
 use sung_assets::{CHECK, CLOSE, SEARCH, SORT};
+use sung_language::{tr, trn};
 use sung_model::{
     CollectionKind, Command, Layout, Loadable, More, PageBody, PageRequest, Setting, Sort, Source,
     Table, Track, View, fold, has_words,
@@ -71,7 +72,7 @@ impl Orders {
 /// The name a list has among the layouts that are remembered.
 pub(crate) fn name(list: &List) -> Option<String> {
     match list {
-        List::Liked => Some("Liked".to_owned()),
+        List::Liked => Some(tr!("Liked").to_owned()),
         List::Played => Some("Played".to_owned()),
         List::Page(PageRequest::Collection(id)) => Some(id_key(id)),
         List::Page(PageRequest::Browse { source, view }) => {
@@ -570,13 +571,13 @@ pub(crate) fn buttons(app: &App, list: &List) -> Option<El> {
     Some(
         row()
             .child(
-                IconButton::new(t, "find in list", &SEARCH, "Find in this list")
+                IconButton::new(t, "find in list", &SEARCH, tr!("Find in this list"))
                     .on(app.finds_in(list).is_some())
                     .build()
                     .on_press(move |app: &mut App, tx: &mut Tx| app.toggle_finding(&find, tx)),
             )
             .child(
-                IconButton::new(t, "sort list", &SORT, "Sort")
+                IconButton::new(t, "sort list", &SORT, tr!("Sort"))
                     .on(sorted)
                     .build()
                     .has_popup(HasPopup::Menu)
@@ -594,15 +595,20 @@ pub(crate) fn buttons(app: &App, list: &List) -> Option<El> {
 pub(crate) fn field(app: &App, list: &List, margin: f32) -> Option<El> {
     let t = &app.theme();
     let edit = &app.finds_in(list)?.edit;
-    let close = IconButton::new(t, "stop finding", &CLOSE, "Close")
+    let found = app.arranged(list).len();
+    let close = IconButton::new(t, "stop finding", &CLOSE, tr!("Close"))
         .build()
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.stop_finding(tx);
         });
-    let field = Field::new(t, "find", edit, "Title, artist or album")
+    let field = Field::new(t, "find", edit, tr!("Title, artist or album"))
         .glyph(&SEARCH)
         .trailing(Some(close))
-        .found(app.arranged(list).len(), "song")
+        .found(
+            found,
+            tr!("No songs"),
+            trn!(found, "1 song", "{count} songs"),
+        )
         .build(|input| {
             input.on_edit(|app: &mut App| match &mut app.finding {
                 Some(finding) => &mut finding.edit,
@@ -627,17 +633,18 @@ pub(crate) fn field(app: &App, list: &List, margin: f32) -> Option<El> {
 /// What stands in place of the rows if no song has the words.
 pub(crate) fn nothing(app: &App, list: &List) -> Option<El> {
     let arranged = app.arranged(list);
-    (arranged.len() == 0 && !arranged.tracks.is_empty())
-        .then(|| message(&app.theme(), "No songs with these words", None, None).py(space::HUGE))
+    (arranged.len() == 0 && !arranged.tracks.is_empty()).then(|| {
+        message(&app.theme(), tr!("No songs with these words"), None, None).py(space::HUGE)
+    })
 }
 
 /// The lines of the menu.
 pub(crate) fn lines(app: &App, list: &List) -> Vec<(Item, Act)> {
     let order = app.order_of(list);
     let own = match list {
-        List::Liked => "Recently liked",
-        List::Played => "Recently played",
-        List::Page(_) | List::Videos(_) => "Own order",
+        List::Liked => tr!("Recently liked"),
+        List::Played => tr!("Recently played"),
+        List::Page(_) | List::Videos(_) => tr!("Own order"),
     };
     let line = |by: By, key: &str, label: &str| {
         let on = order.by == by;
@@ -647,19 +654,19 @@ pub(crate) fn lines(app: &App, list: &List) -> Vec<(Item, Act)> {
         }
         item.checked = on;
         if on && order.down != by.falls() {
-            item = item.now("Reversed");
+            item = item.now(tr!("Reversed"));
         }
         (item, Act::Sort(list.clone(), by))
     };
     let mut lines = vec![
         line(By::Own, "own", own),
-        line(By::Title, "title", "Title"),
-        line(By::Artist, "artist", "Artist"),
-        line(By::Album, "album", "Album"),
-        line(By::Length, "length", "Length"),
+        line(By::Title, "title", tr!("Title")),
+        line(By::Artist, "artist", tr!("Artist")),
+        line(By::Album, "album", tr!("Album")),
+        line(By::Length, "length", tr!("Length")),
     ];
     let more = columns::sorts(app, list).into_iter();
-    lines.extend(more.map(|(by, name)| line(by, &name.to_lowercase(), name)));
+    lines.extend(more.map(|(by, name)| line(by, &name.to_lowercase(), tr(name))));
     lines
 }
 

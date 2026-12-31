@@ -1,6 +1,7 @@
 //! The loading indicator (M `/components/loading-indicator`, T `LoadingIndicatorTokens`).
 
 use rune::{Color, El, LoopSpec, Shape, canvas, col};
+use sung_language::tr;
 use sung_theme::{Theme, metrics, motion, shape};
 
 /// One turn, in seconds (S `LoadingIndicator.kt`, `GlobalRotationDurationMs`).
@@ -13,7 +14,7 @@ pub fn loading(t: &Theme) -> El {
         .size(metrics::LOADING, metrics::LOADING)
         .center()
         .role("progressbar")
-        .label("Loading")
+        .label(tr!("Loading"))
         .busy(true)
         .enter_delay(motion::LOADING_DELAY)
         .transition(motion::fade())

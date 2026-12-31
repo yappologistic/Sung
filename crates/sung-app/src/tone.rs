@@ -18,6 +18,7 @@ use rune::{
     Align, Color, Drag, El, LineCap, Live, LiveRev, LiveText, Path, Phase, Shape, Tx, WakeKey,
     canvas, canvas_with_live, col, el, row, text,
 };
+use sung_language::tr;
 use sung_model::{BANDS, Command, OwnTone, Setting, Shape as Change, Shaping, Status, TONES, Tone};
 use sung_state::{Curve, PITCHES};
 use sung_theme::{Theme, metrics, motion, shape, space, state, type_scale};
@@ -456,7 +457,7 @@ pub(crate) fn curve(app: &App, width: f32) -> El {
                     row()
                         .absolute(0.0, 0.0)
                         .role("group")
-                        .label("Tone")
+                        .label(tr!("Tone"))
                         .children(handles),
                 ),
         )
@@ -571,9 +572,9 @@ pub(crate) fn over(app: &App) -> El {
     let t = &app.theme();
     let outlet = &app.now.player.outlet;
     let whose = match (&*outlet.name, outlet.ears) {
-        ("", _) => "For this output".to_owned(),
-        (name, false) => format!("For {name}"),
-        (name, true) => format!("For headphones, {name}"),
+        ("", _) => tr!("For this output").to_owned(),
+        (name, false) => tr!("For {output}", output = name),
+        (name, true) => tr!("For headphones, {output}", output = name),
     };
     row()
         .w_full()
@@ -634,7 +635,7 @@ pub(crate) fn presets(app: &App, width: f32) -> El {
     };
     let everybody = Shaping::PRESETS
         .iter()
-        .map(|(name, tone)| one(format!("tone preset {name}"), name, *tone));
+        .map(|(name, tone)| one(format!("tone preset {name}"), tr(name), *tone));
     let own = app.now.settings.sound.own.iter();
     let own = own.map(|own| one(format!("tone own {}", own.name), &own.name, own.tone));
     row()
@@ -643,7 +644,7 @@ pub(crate) fn presets(app: &App, width: f32) -> El {
         .flex_wrap()
         .gap(space::S)
         .role("radiogroup")
-        .label("Curves")
+        .label(tr!("Curves"))
         .focus_group()
         .children(everybody.chain(own))
 }
@@ -671,39 +672,44 @@ pub(crate) fn deeds(app: &App) -> El {
     // is pressed again or left. Whatever takes the button away lets go of it and takes the focus,
     // so nobody leaves the sound like that.
     let on = app.toning.original;
-    let compare = Button::new(t, "tone original", "Hold to hear the original", Look::Tonal)
-        .build()
-        .checked(on)
-        .on_pressing_change(|app: &mut App, held, _: &mut Tx| {
-            app.toning.pressed |= held;
-            app.compare(held);
-        })
-        .on_press(|app: &mut App| {
-            if !std::mem::take(&mut app.toning.pressed) {
-                app.compare(!app.toning.original);
-            }
-        })
-        .on_focus_change(|app: &mut App, on, _| {
-            if !on {
-                app.compare(false);
-            }
-        });
+    let compare = Button::new(
+        t,
+        "tone original",
+        tr!("Hold to hear the original"),
+        Look::Tonal,
+    )
+    .build()
+    .checked(on)
+    .on_pressing_change(|app: &mut App, held, _: &mut Tx| {
+        app.toning.pressed |= held;
+        app.compare(held);
+    })
+    .on_press(|app: &mut App| {
+        if !std::mem::take(&mut app.toning.pressed) {
+            app.compare(!app.toning.original);
+        }
+    })
+    .on_focus_change(|app: &mut App, on, _| {
+        if !on {
+            app.compare(false);
+        }
+    });
     let mut deeds = vec![compare];
     let text = |key: &str, words: &str| Button::new(t, key, words, Look::Text).build();
     if let Some(own) = own {
         let (name, gone) = (Arc::clone(&own.name), Arc::clone(&own.name));
         deeds.push(
-            text("tone rename", "Rename")
+            text("tone rename", tr!("Rename"))
                 .on_press(move |app: &mut App| app.ask_name(Naming::RenameTone(name.clone()))),
         );
         deeds.push(
-            text("tone delete", "Delete").on_press(move |app: &mut App| {
+            text("tone delete", tr!("Delete")).on_press(move |app: &mut App| {
                 app.send(Command::Set(Setting::Sound(Change::Forget(gone.clone()))));
             }),
         );
     } else if !known && has_room {
         deeds.push(
-            text("tone save", "Save")
+            text("tone save", tr!("Save"))
                 .on_press(move |app: &mut App| app.ask_name(Naming::Tone(now))),
         );
     }

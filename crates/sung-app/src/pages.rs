@@ -7,6 +7,7 @@ use sung_assets::{
     CLOSE, DISC, Glyph, HEART_OUTLINE, HISTORY, LIBRARY_OUTLINE, PERSON, PLAY, PLUS, QUEUE, SEARCH,
     SHUFFLE,
 };
+use sung_language::{mark, tr};
 use sung_model::{
     Art, Artist, ArtistRef, Collection, CollectionId, CollectionKind, Command, Library, Loadable,
     PageBody, PageRequest, SearchFilter, SearchResults, Shelf, Target, Track, View,
@@ -99,21 +100,21 @@ pub(crate) fn first_steps(app: &App) -> El {
     nothing_yet(
         app,
         &DISC,
-        "Find something to play",
-        "What you play stands here the next time",
+        tr!("Find something to play"),
+        tr!("What you play stands here the next time"),
     )
     .key("first steps")
 }
 
 /// How a song gets among the liked ones.
-const LIKING: &str = "The heart of a song puts it here";
+const LIKING: &str = mark!("The heart of a song puts it here");
 /// How a song gets into a playlist.
-const ADDING: &str = "The menu of a song adds it to a playlist";
+const ADDING: &str = mark!("The menu of a song adds it to a playlist");
 
 /// What stands where songs of the person's own will be, and the way to some.
 fn nothing_yet(app: &App, glyph: &'static Glyph, words: &str, how: &str) -> El {
     let t = &app.theme();
-    let find = Button::new(t, "find music", "Search", Look::Tonal)
+    let find = Button::new(t, "find music", tr!("Search"), Look::Tonal)
         .glyph(&SEARCH)
         .build()
         .on_press(|app: &mut App, tx: &mut Tx| app.go(Destination::Search, tx));
@@ -130,16 +131,16 @@ pub(crate) fn import_offer(app: &App) -> Option<El> {
         .filter(|_| !app.import_later)?;
     let t = &app.theme();
     let margin = app.layout.get().class.margin();
-    let copy = Button::new(t, "import", "Copy", Look::Filled)
+    let copy = Button::new(t, "import", tr!("Copy"), Look::Filled)
         .build()
         .on_press(move |app: &mut App| app.send(Command::ImportOld(path.to_path_buf())));
-    let later = Button::new(t, "import later", "Not now", Look::Text)
+    let later = Button::new(t, "import later", tr!("Not now"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.import_later = true);
     let offer = row()
         .w_full()
         .role("region")
-        .label("Import")
+        .label(tr!("Import"))
         .flex_wrap()
         .px(space::L)
         .py(space::M)
@@ -149,7 +150,7 @@ pub(crate) fn import_offer(app: &App) -> Option<El> {
         .fill(t.surface_container)
         .child(
             paragraph(
-                "Copy your likes, playlists and history from the old Sung?",
+                tr!("Copy your likes, playlists and history from the old Sung?"),
                 type_scale::BODY_LARGE,
                 t.on_surface,
             )
@@ -222,8 +223,10 @@ impl App {
         } else {
             self.leave_mini();
             self.overlay = Some(Overlay::Told(
-                "This link cannot be opened",
-                "Sung opens songs, albums, artists and playlists of YouTube and YouTube Music.",
+                tr!("This link cannot be opened"),
+                tr!(
+                    "Sung opens songs, albums, artists and playlists of YouTube and YouTube Music."
+                ),
             ));
         }
     }
@@ -250,11 +253,11 @@ fn linked(app: &App) -> El {
     let t = &app.theme();
     let (label, glyph) = match app.search.link() {
         Some(Target::Page(id)) => match id.kind {
-            CollectionKind::Album => ("Open the album of this link", &DISC),
-            CollectionKind::Artist => ("Open the artist of this link", &PERSON),
-            _ => ("Open the playlist of this link", &QUEUE),
+            CollectionKind::Album => (tr!("Open the album of this link"), &DISC),
+            CollectionKind::Artist => (tr!("Open the artist of this link"), &PERSON),
+            _ => (tr!("Open the playlist of this link"), &QUEUE),
         },
-        _ => ("Play the song of this link", &PLAY),
+        _ => (tr!("Play the song of this link"), &PLAY),
     };
     let row = Row::new(t, "open link", label)
         .dense()
@@ -262,7 +265,11 @@ fn linked(app: &App) -> El {
         .leading(rune::icon(glyph.at(metrics::GLYPH), metrics::GLYPH).color(t.on_surface_variant))
         .build()
         .on_press(|app: &mut App, tx: &mut Tx| app.open_link(tx));
-    col().w_full().role("list").label("From a link").child(row)
+    col()
+        .w_full()
+        .role("list")
+        .label(tr!("From a link"))
+        .child(row)
 }
 
 /// What of the person's own fits the words. It is there at once, so it stands over what has to
@@ -296,7 +303,7 @@ fn own_matches(app: &App, width: f32) -> Option<El> {
             .pb(space::S)
             .gap(space::S)
             .role("list")
-            .label("Playlists, albums and artists of yours")
+            .label(tr!("Playlists, albums and artists of yours"))
             .focus_group()
             .children(
                 groups
@@ -315,12 +322,12 @@ fn own_matches(app: &App, width: f32) -> Option<El> {
         col()
             .w_full()
             .role("list")
-            .label("Songs of yours")
+            .label(tr!("Songs of yours"))
             .focus_group()
             .children(songs)
     });
     let of = |name: &str| {
-        let title = heading(name, type_scale::TITLE_LARGE, 2, &app.theme());
+        let title = heading(tr(name), type_scale::TITLE_LARGE, 2, &app.theme());
         let title = row()
             .w_full()
             .h(metrics::TARGET)
@@ -334,10 +341,10 @@ fn own_matches(app: &App, width: f32) -> Option<El> {
             .key("own matches")
             .w_full()
             .pb(space::M)
-            .child(of("In your library"))
+            .child(of(mark!("In your library")))
             .children(tiles)
             .children(songs)
-            .child(of("Online")),
+            .child(of(mark!("Online"))),
     )
 }
 
@@ -347,8 +354,8 @@ fn recent_searches(app: &App) -> El {
     let searches = &app.now.library.searches;
     let margin = app.layout.get().class.margin();
     if searches.is_empty() {
-        let words = "Search for a song, an album or an artist";
-        let how = "The address of a song or a playlist works too";
+        let words = tr!("Search for a song, an album or an artist");
+        let how = tr!("The address of a song or a playlist works too");
         return col()
             .w_full()
             .items_center()
@@ -357,11 +364,16 @@ fn recent_searches(app: &App) -> El {
     }
     let lines = searches.iter().enumerate().map(|(i, words)| {
         let (again, gone) = (Arc::clone(words), Arc::clone(words));
-        let forget = IconButton::new(t, format!("forget {i}"), &CLOSE, format!("Forget {words}"))
-            .build()
-            .on_press(move |app: &mut App| {
-                app.send(Command::ForgetSearch(Arc::clone(&gone)));
-            });
+        let forget = IconButton::new(
+            t,
+            format!("forget {i}"),
+            &CLOSE,
+            tr!("Forget {words}", words),
+        )
+        .build()
+        .on_press(move |app: &mut App| {
+            app.send(Command::ForgetSearch(Arc::clone(&gone)));
+        });
         Row::new(t, format!("recent {i}"), &**words)
             .dense()
             .margin(margin)
@@ -375,7 +387,7 @@ fn recent_searches(app: &App) -> El {
                 app.search.ask();
             })
     });
-    let clear = Button::new(t, "clear searches", "Clear", Look::Text)
+    let clear = Button::new(t, "clear searches", tr!("Clear"), Look::Text)
         .build()
         .on_press(|app: &mut App| app.send(Command::ClearSearches));
     // No wider than the field over it, so that what forgets a search stands near its words.
@@ -389,14 +401,14 @@ fn recent_searches(app: &App) -> El {
                 .pl(margin)
                 .pr(margin - space::M)
                 .center_y()
-                .child(heading("Recent", type_scale::TITLE_MEDIUM, 2, t).grow(1.0))
+                .child(heading(tr!("Recent"), type_scale::TITLE_MEDIUM, 2, t).grow(1.0))
                 .child(clear),
         )
         .child(
             col()
                 .w_full()
                 .role("list")
-                .label("Recent searches")
+                .label(tr!("Recent searches"))
                 .focus_group()
                 .children(lines),
         )
@@ -415,8 +427,8 @@ fn results(app: &App, request: &PageRequest, found: &SearchResults, width: f32) 
         blank(
             t,
             &SEARCH,
-            &format!("Nothing found for \u{201c}{query}\u{201d}"),
-            Some("Try fewer words, or look somewhere else"),
+            &tr!("Nothing found for “{query}”", query),
+            Some(tr!("Try fewer words, or look somewhere else")),
             None,
         )
     };
@@ -444,20 +456,24 @@ fn results(app: &App, request: &PageRequest, found: &SearchResults, width: f32) 
             .children(columns::head(app, &list, look))
             .child(goes_on(
                 found.tracks.len(),
-                songs(app, &list, "Songs", look),
+                songs(app, &list, tr!("Songs"), look),
             )),
         SearchFilter::Podcasts if found.tracks.is_empty() && found.playlists.is_empty() => {
             nothing()
         }
         SearchFilter::Podcasts => podcasts::found(app, request, found, look),
-        SearchFilter::Albums => groups("albums", "Albums", &found.albums),
-        SearchFilter::Artists => groups("artists", "Artists", &found.artists),
-        SearchFilter::Playlists => groups("playlists", "Playlists", &found.playlists),
+        SearchFilter::Albums => groups("albums", tr!("Albums"), &found.albums),
+        SearchFilter::Artists => groups("artists", tr!("Artists"), &found.artists),
+        SearchFilter::Playlists => groups("playlists", tr!("Playlists"), &found.playlists),
         SearchFilter::All => {
             let shelves = [
-                ("Albums", SearchFilter::Albums, &found.albums),
-                ("Artists", SearchFilter::Artists, &found.artists),
-                ("Playlists", SearchFilter::Playlists, &found.playlists),
+                (mark!("Albums"), SearchFilter::Albums, &found.albums),
+                (mark!("Artists"), SearchFilter::Artists, &found.artists),
+                (
+                    mark!("Playlists"),
+                    SearchFilter::Playlists,
+                    &found.playlists,
+                ),
             ];
             let is_empty = found.top.is_none() && found.tracks.is_empty();
             if is_empty && shelves.iter().all(|(_, _, found)| found.is_empty()) {
@@ -503,7 +519,7 @@ fn best(app: &App, list: &List, found: &SearchResults, look: Style) -> El {
         .grow(1.0)
         .min_w(0.0)
         .role("list")
-        .label("Songs")
+        .label(tr!("Songs"))
         .focus_group()
         .children(first);
     let Some(top) = &found.top else {
@@ -556,11 +572,11 @@ fn top_result(app: &App, group: &Collection, width: f32) -> El {
     let words = "top result words";
     let names = col()
         .w_full()
-        .child(paragraph(&*group.title, style, t.on_surface).max_lines(2))
+        .child(paragraph(words::title(group), style, t.on_surface).max_lines(2))
         .child(line(detail, type_scale::BODY_MEDIUM, t.on_surface_variant));
     let names = el().grow(1.0).min_w(0.0).child(sinks(app, words, names));
     let play = group.id.clone();
-    let button = Button::new(t, "play top result", "Play", Look::Tonal).glyph(&PLAY);
+    let button = Button::new(t, "play top result", tr!("Play"), Look::Tonal).glyph(&PLAY);
     // Beside the word and the picture six letters of the name were left on a narrow window.
     let button = if width < metrics::GRIP_BESIDE_TIME {
         button.bare()
@@ -605,7 +621,7 @@ fn top_result(app: &App, group: &Collection, width: f32) -> El {
             .fill(t.surface_container)
             .hover_fill(state::hovered(t.surface_container, t.on_surface))
             .role("button")
-            .label(format!("Best match: {}", words::group(group)))
+            .label(tr!("Best match: {group}", group = words::group(group)))
             .focusable(true)
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 app.open_cover(&open, key, size, None, tx);
@@ -621,8 +637,14 @@ fn library(app: &App, width: f32) -> El {
         match app.tab {
             Tab::Playlists => playlists(app, app.layout.get().class.margin()),
             Tab::Songs => library_songs(app, library, width),
-            Tab::Albums => library_grid(app, "Albums", &DISC, &library.albums, width),
-            Tab::Artists => library_grid(app, "Artists", &PERSON, &library.artists, width),
+            Tab::Albums => {
+                let words = (tr!("albums"), tr!("No albums yet"));
+                library_grid(app, "albums", words, &DISC, &library.albums, width)
+            }
+            Tab::Artists => {
+                let words = (tr!("artists"), tr!("No artists yet"));
+                library_grid(app, "artists", words, &PERSON, &library.artists, width)
+            }
             Tab::Genres => genres(app, width),
         }
     } else {
@@ -678,7 +700,7 @@ fn playlists(app: &App, margin: f32) -> El {
     let (keys, labels) = (Arc::clone(&list), Arc::clone(&list));
     let rows = rows(
         "playlists",
-        "Playlists",
+        tr!("Playlists"),
         Rows {
             count: list.len() + 1,
             height: app.tall_row().high,
@@ -700,8 +722,8 @@ fn playlists(app: &App, margin: f32) -> El {
                         let picture = cover(app, group.art.as_ref(), size.cover).key(COVER_OF);
                         let key = entry.key();
                         let row = group_row(
-                            Row::new(t, &*key, &*group.title)
-                                .detail(&*group.detail)
+                            Row::new(t, &*key, words::title(group))
+                                .detail(words::detail(group))
                                 .leading(picture)
                                 .height(size.high)
                                 .margin(filing::margin_in(margin, *folder))
@@ -716,7 +738,7 @@ fn playlists(app: &App, margin: f32) -> El {
                         let group = liked_songs();
                         let songs = words::songs(app.now.library.liked.len());
                         let row = group_row(
-                            Row::new(t, "list liked", "Liked songs")
+                            Row::new(t, "list liked", tr!("Liked songs"))
                                 .detail(songs)
                                 .leading(heart(app, size.cover).key(COVER_OF))
                                 .height(size.high)
@@ -732,16 +754,16 @@ fn playlists(app: &App, margin: f32) -> El {
             },
             label: move |_: &App, i: usize| match i.checked_sub(1).and_then(|i| labels.get(i)) {
                 Some(entry) => entry.name().to_string(),
-                None => "Liked songs".to_owned(),
+                None => tr!("Liked songs").to_owned(),
             },
         },
     );
     let none = library.playlists.is_empty().then(|| {
-        let new = Button::new(t, "first playlist", "New playlist", Look::Tonal)
+        let new = Button::new(t, "first playlist", tr!("New playlist"), Look::Tonal)
             .glyph(&PLUS)
             .build()
             .on_press(|app: &mut App| app.ask_name(Naming::New(Vec::new())));
-        message(t, "No playlists yet", None, Some(new)).py(space::XL)
+        message(t, tr!("No playlists yet"), None, Some(new)).py(space::XL)
     });
     col()
         .w_full()
@@ -787,8 +809,12 @@ pub(crate) fn group_row(row: Row<'_>, key: &str, group: &Collection) -> El {
 fn library_songs(app: &App, library: &Library, width: f32) -> El {
     let t = &app.theme();
     let look = style(app, width, false);
-    let chips = [(false, "Liked"), (true, "Played")].map(|(played, name)| {
-        chip(t, &format!("songs {name}"), name, app.played == played)
+    let chips = [
+        (false, "Liked", tr!("Liked")),
+        (true, "Played", tr!("Played"; "of songs")),
+    ]
+    .map(|(played, name, words)| {
+        chip(t, &format!("songs {name}"), words, app.played == played)
             .on_press(move |app: &mut App| app.played = played)
     });
     let chips = row()
@@ -798,7 +824,7 @@ fn library_songs(app: &App, library: &Library, width: f32) -> El {
         .gap(space::S)
         .center_y()
         .role("radiogroup")
-        .label("Show")
+        .label(tr!("Show"))
         .focus_group()
         .children(chips);
     let (list, tracks) = if app.played {
@@ -808,13 +834,17 @@ fn library_songs(app: &App, library: &Library, width: f32) -> El {
     };
     let body = if tracks.is_empty() {
         let (glyph, none, how) = if app.played {
-            (&HISTORY, "Nothing played yet", "What you play is kept here")
+            (
+                &HISTORY,
+                tr!("Nothing played yet"),
+                tr!("What you play is kept here"),
+            )
         } else {
-            (&HEART_OUTLINE, "No liked songs yet", LIKING)
+            (&HEART_OUTLINE, tr!("No liked songs yet"), tr(LIKING))
         };
         nothing_yet(app, glyph, none, how)
     } else {
-        rows_of(app, &list, "Songs", look)
+        rows_of(app, &list, tr!("Songs"), look)
     };
     let chips = row()
         .w_full()
@@ -836,31 +866,33 @@ fn genres(app: &App, width: f32) -> El {
     match app.now.page(&GENRES) {
         Some(Loadable::Ready(PageBody::Search(found))) => {
             let groups = &found.playlists;
-            density::groups(app, GENRES_LAYOUT, "genres", "genres", groups, width).pt(space::L)
+            density::groups(app, GENRES_LAYOUT, "genres", tr!("genres"), groups, width).pt(space::L)
         }
         Some(Loadable::Failed(problem)) => failed(app, problem, &GENRES),
         _ => waiting(app),
     }
 }
 
+/// `label` is what the kind of group is called, and `none` says that there is none.
 fn library_grid(
     app: &App,
-    name: &str,
+    scope: &str,
+    (label, none): (&str, &str),
     glyph: &'static Glyph,
     groups: &Arc<[Collection]>,
     width: f32,
 ) -> El {
-    let scope = &name.to_lowercase();
     if groups.is_empty() {
-        let how = "They come from your liked songs, playlists and folders";
-        return nothing_yet(app, glyph, &format!("No {scope} yet"), how);
+        let how = tr!("They come from your liked songs, playlists and folders");
+        return nothing_yet(app, glyph, none, how);
     }
-    density::groups(app, scope, scope, scope, groups, width).pt(space::L)
+    density::groups(app, scope, scope, label, groups, width).pt(space::L)
 }
 
 // ---- A shelf, whole ------------------------------------------------------------------------
 
 fn whole_shelf(app: &App, from: &PageRequest, title: &str, width: f32) -> El {
+    let label = words::shelf(title);
     let shelf_of = |shelves: &[Shelf]| {
         let found = shelves.iter().find(|shelf| *shelf.title == *title);
         found.map(|shelf| Arc::clone(&shelf.items))
@@ -871,7 +903,7 @@ fn whole_shelf(app: &App, from: &PageRequest, title: &str, width: f32) -> El {
         .then(|| shelf_of(&app.home_shelves()).or_else(|| shelf_of(&app.all_shelves())))
         .flatten();
     let body = match app.now.page(from) {
-        _ if own.is_some() => grid(app, "shelf", title, &own.unwrap_or_default(), width),
+        _ if own.is_some() => grid(app, "shelf", label, &own.unwrap_or_default(), width),
         Some(Loadable::Ready(body)) => {
             let items = match body {
                 PageBody::Artist(artist) => shelf_of(&artist.shelves),
@@ -899,7 +931,7 @@ fn whole_shelf(app: &App, from: &PageRequest, title: &str, width: f32) -> El {
                 },
                 PageBody::Home(_) | PageBody::Playlist(_) | PageBody::Explored(_) => None,
             };
-            grid(app, "shelf", title, &items.unwrap_or_default(), width)
+            grid(app, "shelf", label, &items.unwrap_or_default(), width)
         }
         Some(Loadable::Failed(problem)) => failed(app, problem, from),
         _ => waiting(app),
@@ -1001,7 +1033,14 @@ fn on_its_way(app: &App, id: &CollectionId, request: &PageRequest, width: f32) -
                 };
                 top(app, group, None, &by, "\u{a0}", true)
             }
-            _ => top(app, group, None, &By::default(), &group.detail, true),
+            _ => top(
+                app,
+                group,
+                None,
+                &By::default(),
+                &words::detail(group),
+                true,
+            ),
         })
         .child(state_of(app, "songs waiting", waiting(app)));
     page_on(app, head_ground(app, group), body)
@@ -1011,7 +1050,7 @@ fn on_its_way(app: &App, id: &CollectionId, request: &PageRequest, width: f32) -
 pub(crate) fn liked_songs() -> Collection {
     Collection {
         id: liked(),
-        title: "Liked songs".into(),
+        title: mark!("Liked songs").into(),
         detail: "".into(),
         art: None,
     }
@@ -1062,14 +1101,14 @@ fn with_songs(
     let look = style(app, width, group.id.kind == CollectionKind::Album);
     let body = if tracks.is_empty() {
         if group.id.kind == CollectionKind::Liked {
-            nothing_yet(app, &HEART_OUTLINE, "No liked songs yet", LIKING)
+            nothing_yet(app, &HEART_OUTLINE, tr!("No liked songs yet"), tr(LIKING))
         } else if app.editable(list).is_some() {
-            nothing_yet(app, &LIBRARY_OUTLINE, "No songs yet", ADDING)
+            nothing_yet(app, &LIBRARY_OUTLINE, tr!("No songs yet"), tr(ADDING))
         } else {
-            blank(t, &LIBRARY_OUTLINE, "No songs yet", None, None)
+            blank(t, &LIBRARY_OUTLINE, tr!("No songs yet"), None, None)
         }
     } else {
-        rows_of(app, list, &group.title, look)
+        rows_of(app, list, words::title(group), look)
     };
     col()
         .key("group")
@@ -1114,7 +1153,7 @@ pub(crate) fn whose(app: &App, by: &By, few: usize) -> Option<El> {
     let count = known.clone().count();
     let rest = count.saturating_sub(few);
     let more = (rest > 0).then(|| {
-        let words = format!("and {rest} more");
+        let words = tr!("and {rest} more", rest);
         line(words, type_scale::TITLE_MEDIUM, t.on_surface_variant)
     });
     let names = known.take(few).enumerate().map(|(i, artist)| {
@@ -1181,7 +1220,7 @@ fn top(
     } else {
         type_scale::HEADLINE_SMALL
     };
-    let title = paragraph(&*group.title, style, t.on_surface)
+    let title = paragraph(words::title(group), style, t.on_surface)
         .max_lines(2)
         .role("heading")
         .level(1);
@@ -1294,14 +1333,14 @@ fn play_buttons(app: &App, id: &CollectionId, large: bool) -> El {
     row()
         .gap(space::S)
         .child(
-            Button::new(t, "play page", "Play", Look::Tonal)
+            Button::new(t, "play page", tr!("Play"), Look::Tonal)
                 .glyph(&PLAY)
                 .large(large)
                 .build()
                 .on_press(act(false)),
         )
         .child(
-            Button::new(t, "shuffle page", "Shuffle", Look::Tonal)
+            Button::new(t, "shuffle page", tr!("Shuffle"), Look::Tonal)
                 .glyph(&SHUFFLE)
                 .bare()
                 .large(large)
@@ -1336,7 +1375,7 @@ fn artist(
             .child(sinks(
                 app,
                 "popular head",
-                heading("Popular", type_scale::TITLE_LARGE, 2, t)
+                heading(tr!("Popular"), type_scale::TITLE_LARGE, 2, t)
                     .px(margin)
                     .py(space::S),
             ))
@@ -1344,7 +1383,7 @@ fn artist(
                 col()
                     .w_full()
                     .role("list")
-                    .label("Popular")
+                    .label(tr!("Popular"))
                     .focus_group()
                     .children(first.map(|(i, track)| {
                         let key = format!("song {}", track.id.0);

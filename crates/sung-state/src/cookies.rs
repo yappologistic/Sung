@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use sung_catalog::Catalog;
+use sung_language::tr;
 use sung_store::Secrets;
 
 use crate::reading;
@@ -55,20 +56,20 @@ impl Cookies {
     pub(crate) fn take(&mut self, text: &str) -> Result<(), String> {
         let done = self.secrets.keep(NAME, text);
         self.look();
-        done.map_err(|error| format!("The cookies cannot be saved: {error}"))
+        done.map_err(|error| tr!("The cookies cannot be saved: {error}", error))
     }
 
     pub(crate) fn forget(&mut self) -> Result<(), String> {
         let done = self.secrets.lose(NAME);
         self.look();
-        done.map_err(|error| format!("The cookies cannot be removed: {error}"))
+        done.map_err(|error| tr!("The cookies cannot be removed: {error}", error))
     }
 }
 
 /// The cookies in a file that are needed, or why there are none, as the end of a sentence.
 pub(crate) fn read(path: &Path) -> Result<String, String> {
     let bytes = reading::read(path, LARGEST).map_err(|error| error.to_string())?;
-    let bytes = bytes.ok_or("the file is larger than 2 MB")?;
+    let bytes = bytes.ok_or(tr!("the file is larger than 2 MB"))?;
     let text = String::from_utf8_lossy(&bytes);
     let mut out = "# Netscape HTTP Cookie File\n".to_owned();
     let (mut is_known, mut is_any) = (false, false);
@@ -90,9 +91,9 @@ pub(crate) fn read(path: &Path) -> Result<String, String> {
     if is_any {
         Ok(out)
     } else if is_known {
-        Err("there are none of YouTube in the file".to_owned())
+        Err(tr!("there are none of YouTube in the file").to_owned())
     } else {
-        Err("the file is not in the format of Netscape, often called cookies.txt".to_owned())
+        Err(tr!("the file is not in the format of Netscape, often called cookies.txt").to_owned())
     }
 }
 

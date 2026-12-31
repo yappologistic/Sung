@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rune::{
     Drag, El, FileDialogOptions, Key, KeyEvent, Phase, SurfaceFit, Tx, WheelEvent, col, el,
 };
+use sung_language::tr;
 use sung_model::{Art, CollectionId, Command, Crop, Edit};
 use sung_theme::{metrics, shape, space};
 use sung_ui::{Button, Look, Slider, dialog, loading};
@@ -88,10 +89,10 @@ impl Cropping {
 /// Asks the desktop for a picture, and then for the part of it.
 pub(crate) fn choose(id: CollectionId, tx: &mut Tx) {
     let options = FileDialogOptions {
-        title: "Choose a cover".to_owned(),
+        title: tr!("Choose a cover").to_owned(),
         ..FileDialogOptions::default()
     };
-    let options = options.filter("Pictures", &["png", "jpg", "jpeg", "webp"]);
+    let options = options.filter(tr!("Pictures"), &["png", "jpg", "jpeg", "webp"]);
     tx.open_file(
         options,
         move |app: &mut App, answer, _: &mut Tx| match answer {
@@ -177,7 +178,7 @@ pub(crate) fn dialog_of(app: &App, cropping: &Cropping) -> El {
         .is_some_and(|picture| picture.error().is_some());
     let size = picture.as_deref().and_then(size_of);
     let ready = size.is_some();
-    let save = Button::new(t, "save cover", "Save", Look::Filled)
+    let save = Button::new(t, "save cover", tr!("Save"), Look::Filled)
         .enabled(ready)
         .build();
     let save = if ready {
@@ -185,10 +186,10 @@ pub(crate) fn dialog_of(app: &App, cropping: &Cropping) -> El {
     } else {
         save
     };
-    let close = close(app, "cancel", "Cancel");
+    let close = close(app, "cancel", tr!("Cancel"));
     if failed {
-        let words = "This picture cannot be read.";
-        return dialog(t, "dialog", "Cover", said(app, words), vec![close])
+        let words = tr!("This picture cannot be read.");
+        return dialog(t, "dialog", tr!("Cover"), said(app, words), vec![close])
             .modal(true, |app: &mut App| app.overlay = None);
     }
     // It is only loaded once it has a place, so it has one before anybody knows its shape.
@@ -210,7 +211,7 @@ pub(crate) fn dialog_of(app: &App, cropping: &Cropping) -> El {
         .fill(t.surface_container_highest)
         // The arrow keys are its own.
         .role("application")
-        .label("The part that is the cover")
+        .label(tr!("The part that is the cover"))
         .focusable(true)
         .children(waiting)
         .children(seen)
@@ -235,7 +236,7 @@ pub(crate) fn dialog_of(app: &App, cropping: &Cropping) -> El {
             });
         });
     let zoom = cropping.zoom;
-    let slider = Slider::new(t, "crop zoom", "Zoom", width)
+    let slider = Slider::new(t, "crop zoom", tr!("Zoom"), width)
         .spoken(times(zoom))
         .build(&cropping.slider.place)
         .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
@@ -268,7 +269,7 @@ pub(crate) fn dialog_of(app: &App, cropping: &Cropping) -> El {
         .items_center()
         .child(sung_ui::ring(t, frame))
         .child(slider);
-    dialog(t, "dialog", "Cover", body, vec![close, save])
+    dialog(t, "dialog", tr!("Cover"), body, vec![close, save])
         .modal(true, |app: &mut App| app.overlay = None)
 }
 

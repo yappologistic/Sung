@@ -12,6 +12,7 @@ use rune::{
     Color, Drag, El, ElementShader, Key, KeyEvent, Live, Mods, Phase, ShaderSpec, Tx, WheelEvent,
     col, el,
 };
+use sung_language::tr;
 use sung_model::{Command, QueueItem, Scene, Status};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
 use sung_ui::{Cover, Wheel, line, ring_on};
@@ -574,14 +575,20 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
     let spoken = shown.map_or_else(String::new, |item| {
         let count = records.queue.len();
         let (title, artist) = (&item.track.title, item.track.artist_line());
-        format!("{} of {count}: {title}, {artist}", records.to + 1)
+        tr!(
+            "{number} of {count}: {title}, {artist}",
+            number = records.to + 1,
+            count,
+            title,
+            artist
+        )
     });
     let control = el()
         .key("records")
         .absolute(place.x - half, place.y - half)
         .size(place.side, place.side)
         .role("slider")
-        .label("Records")
+        .label(tr!("Records"))
         .a11y_value(spoken)
         .range_value(
             count(records.to + 1),
@@ -589,7 +596,7 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
             count(records.queue.len()).max(1.0),
         )
         .range_step(1.0)
-        .description_static("Plays with Enter")
+        .description_static(tr!("Plays with Enter"))
         .focusable(true)
         .no_focus_ring()
         .on_step(|app: &mut App, steps, tx: &mut Tx| {

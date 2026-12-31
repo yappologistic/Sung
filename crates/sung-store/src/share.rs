@@ -8,6 +8,7 @@ use std::time::SystemTime;
 
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
+use sung_language::tr;
 use sung_model::{
     Collection, CollectionKind, DeskChoice, Edit, Folder, FolderEdit, Rules, Setting, Settings,
     Staged, Track, Unwanted,
@@ -153,16 +154,16 @@ pub(crate) fn import(
     path: &Path,
 ) -> Result<Brought, StoreError> {
     if std::fs::metadata(path)?.len() > LARGEST {
-        return Err(StoreError::Import(
-            "That file is too large to be a library.",
-        ));
+        return Err(StoreError::Import(tr!(
+            "That file is too large to be a library."
+        )));
     }
     let file: File = serde_json::from_slice(&std::fs::read(path)?)
-        .map_err(|_| StoreError::Import("That file is not a Sung library."))?;
+        .map_err(|_| StoreError::Import(tr!("That file is not a Sung library.")))?;
     if file.sung > FORMAT {
-        return Err(StoreError::Import(
-            "That file belongs to a newer version of Sung.",
-        ));
+        return Err(StoreError::Import(tr!(
+            "That file belongs to a newer version of Sung."
+        )));
     }
     let mut brought = Brought::default();
     let change = connection.transaction()?;

@@ -2,6 +2,7 @@
 
 use rune::{El, Shape, canvas, col, icon};
 use sung_assets::{Glyph, PAUSE, PLAY};
+use sung_language::tr;
 use sung_theme::{Theme, metrics, motion, shape, state};
 
 use crate::focus::ring_on;
@@ -100,7 +101,7 @@ impl<'a> Play<'a> {
             .size(size, size)
             .center()
             .role("button")
-            .label(if self.playing { "Pause" } else { "Play" })
+            .label(if self.playing { tr!("Pause") } else { tr!("Play") })
             .busy(self.waiting)
             .focusable(true)
             .no_focus_ring()

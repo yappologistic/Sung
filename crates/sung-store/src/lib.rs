@@ -45,6 +45,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use parking_lot::Mutex;
 use rusqlite::Connection;
 use serde::{Deserialize, Deserializer, Serialize};
+use sung_language::tr;
 use sung_model::{
     Art, Calendar, Collection, CollectionId, CollectionKind, Edit, Files, Library, PageBody,
     Playlist, Queue, Repeat, SearchFilter, SearchResults, Settings, Shelf, Smart, Span, Statistics,
@@ -93,13 +94,13 @@ pub enum StoreError {
     #[error("{0}")]
     File(#[from] std::io::Error),
     /// The database.
-    #[error("the library could not be read or saved: {0}")]
+    #[error("{}", tr!("the library could not be read or saved: {error}", error = .0))]
     Database(#[from] rusqlite::Error),
     /// A song or a list inside the database.
-    #[error("a row in the library is not what it should be: {0}")]
+    #[error("{}", tr!("a row in the library is not what it should be: {error}", error = .0))]
     Row(#[from] serde_json::Error),
     /// The library was written by a later version.
-    #[error("the library belongs to a newer version of Sung")]
+    #[error("{}", tr!("the library belongs to a newer version of Sung"))]
     Newer,
     /// A library to import that is not one.
     #[error("{0}")]
@@ -123,16 +124,16 @@ impl StoreError {
             _ => false,
         };
         if is_full {
-            return "The disk is full, so what changes now is not saved".to_owned();
+            return tr!("The disk is full, so what changes now is not saved").to_owned();
         }
         match self {
             Self::File(error) => {
                 let said = error.to_string();
                 // The number of an error of the system says nothing to a person.
                 let said = said.split(" (os error ").next().unwrap_or_default();
-                format!("That could not be saved: {said}")
+                tr!("That could not be saved: {error}", error = said)
             }
-            Self::Database(error) => format!("The library could not be saved: {error}"),
+            Self::Database(error) => tr!("The library could not be saved: {error}", error),
             other => other.to_string(),
         }
     }
@@ -535,6 +536,8 @@ impl Store {
         let is_first = !path.exists() && !choices.exists();
         let (mut settings, mut file) =
             settings::SettingsFile::open(choices, &earlier, &mut trouble)?;
+        // For all that is said from here on.
+        sung_language::choose(settings.language);
         if is_first {
             // Written at once: somebody who closes the first steps sees them again.
             settings.welcomed = false;
@@ -556,9 +559,10 @@ impl Store {
         let (kept, queue, player, files, notes) = match read(&connection) {
             Err(error) if schema::is_damage(&error) => match mend(&connection) {
                 Ok((all, copy, gone)) => {
-                    trouble.push(format!(
-                        "Damaged entries left out: {gone}. The library with them is kept as {}.",
-                        schema::name_of(&copy)
+                    trouble.push(tr!(
+                        "Damaged entries left out: {count}. The library with them is kept as {file}.",
+                        count = gone,
+                        file = schema::name_of(&copy)
                     ));
                     all
                 }

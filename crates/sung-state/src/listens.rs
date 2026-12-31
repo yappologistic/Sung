@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sung_language::tr;
 use sung_model::{Link, Listens as View, Problem, Secret, Track};
 use sung_net::{Cancel, CancelOnDrop, Client, Error, Limits, Method, Question};
 use sung_server::{Report, address};
@@ -69,9 +70,9 @@ impl From<Error> for Trouble {
             } => Self::Unfit,
             Error::Status {
                 code: 300..=399, ..
-            } => Self::Other("it is at another address now".to_owned()),
+            } => Self::Other(tr!("it is at another address now").to_owned()),
             Error::Status { code: 404, .. } | Error::Protocol(_) | Error::TooLarge(_) => {
-                Self::Other("nobody there takes listens".to_owned())
+                Self::Other(tr!("nobody there takes listens").to_owned())
             }
             error if error.is_temporary() => Self::Absent,
             error => Self::Other(error.to_string()),
@@ -84,7 +85,7 @@ impl From<Trouble> for Link {
         match trouble {
             Trouble::Absent => Self::Absent,
             Trouble::Refused => Self::Refused,
-            Trouble::Unfit => Self::Failed(Problem::Other("it did not understand us".into())),
+            Trouble::Unfit => Self::Failed(Problem::Other(tr!("it did not understand us").into())),
             Trouble::Other(why) => Self::Failed(Problem::Other(why.into())),
         }
     }
@@ -250,7 +251,7 @@ impl Listens {
         self.view.address = Arc::clone(&address);
         self.view.user = Arc::default();
         let Some(token) = token else {
-            self.view.link = Link::Failed(Problem::Other("the token is missing".into()));
+            self.view.link = Link::Failed(Problem::Other(tr!("the token is missing").into()));
             return;
         };
         self.view.link = Link::Connecting;
@@ -457,16 +458,16 @@ impl Listens {
 }
 
 fn not_kept(error: &sung_store::StoreError) -> Link {
-    let why = format!("it cannot be saved: {error}");
+    let why = tr!("it cannot be saved: {error}", error);
     Link::Failed(Problem::Other(why.into()))
 }
 
 /// An address as it is kept, or why it cannot be used.
 fn place(typed: &str) -> Result<Arc<str>, &'static str> {
-    let place = address(typed).ok_or("that is not an address")?;
+    let place = address(typed).ok_or(tr!("that is not an address"))?;
     // The token would go out for everybody on the way to read, and with it what is listened to.
     if place.starts_with("http://") && !is_near(&place) {
-        return Err("it needs https, or others can read the token");
+        return Err(tr!("it needs https, or others can read the token"));
     }
     Ok(place)
 }
@@ -539,7 +540,7 @@ fn who(client: &Client, kept: &Kept, cancel: &Cancel) -> Result<Arc<str>, Troubl
     let answer = ask(client, kept, "validate-token", Method::Get, cancel)?;
     // Another program that answers everything with a page of its own is no such server.
     let answer: Answer = serde_json::from_slice(&answer)
-        .map_err(|_| Trouble::Other("nobody there takes listens".to_owned()))?;
+        .map_err(|_| Trouble::Other(tr!("nobody there takes listens").to_owned()))?;
     if answer.valid {
         Ok(answer.user_name.into())
     } else {

@@ -7,6 +7,7 @@
 use std::cell::Cell;
 
 use rune::{Cx, HasPopup, Key, KeyEvent};
+use sung_language::{mark, tr};
 use sung_model::{Command, Setting, Settings};
 use sung_theme::metrics;
 use sung_ui::{Button, Item, Look};
@@ -18,7 +19,7 @@ use crate::overlays::Act;
 use crate::settings::{Entry, entry};
 
 /// What the setting is called.
-pub(crate) const NAME: &str = "Interface size";
+pub(crate) const NAME: &str = mark!("Interface size");
 /// The button in Settings.
 const BUTTON: &str = "set Interface size";
 
@@ -205,16 +206,16 @@ pub(crate) fn row_of(app: &App) -> Entry {
     let (asked, drawn) = (app.asked_size(), app.sizing.drawn.get());
     let chosen = app.now.settings.interface_size;
     let detail = if drawn < asked {
-        Some(format!("This window has room for {}", words(drawn)))
+        Some(tr!("This window has room for {size}", size = words(drawn)))
     } else if chosen.is_none() && asked.to_bits() != 1.0_f32.to_bits() {
-        Some(format!("The system asks for {}", words(asked)))
+        Some(tr!("The system asks for {size}", size = words(asked)))
     } else {
         None
     };
-    let name = chosen.map_or_else(|| "System".to_owned(), |percent| words(part(percent)));
+    let name = chosen.map_or_else(|| tr!("System").to_owned(), |percent| words(part(percent)));
     let button = Button::new(t, BUTTON, name.as_str(), Look::Tonal)
         .build()
-        .label(format!("{NAME}, {name}"))
+        .label(format!("{}, {name}", tr(NAME)))
         .has_popup(HasPopup::Menu)
         .on_press(|app: &mut App| {
             app.overlay = Some(Overlay::Size(At::Control(BUTTON.to_owned())));
@@ -233,7 +234,7 @@ pub(crate) fn lines(app: &App) -> Vec<(Item, Act)> {
         }
         (item, Act::Send(Command::Set(Setting::InterfaceSize(to))))
     };
-    let (system, act) = line("size system".to_owned(), "System".to_owned(), None);
+    let (system, act) = line("size system".to_owned(), tr!("System").to_owned(), None);
     let steps = Settings::SIZES.map(|percent| {
         line(
             format!("size {percent}"),
@@ -249,14 +250,18 @@ pub(crate) fn lines(app: &App) -> Vec<(Item, Act)> {
 /// The keys in quick actions.
 pub(crate) fn actions() -> [(Item, Act); 3] {
     let usual = Act::Send(Command::Set(Setting::InterfaceSize(None)));
-    let larger = Item::new("act larger", &sung_assets::PLUS, "Larger interface");
-    let smaller = Item::new("act smaller", &sung_assets::MINUS, "Smaller interface");
+    let larger = Item::new("act larger", &sung_assets::PLUS, tr!("Larger interface"));
+    let smaller = Item::new("act smaller", &sung_assets::MINUS, tr!("Smaller interface"));
     [
-        (larger.now(named("Ctrl+Plus")), Act::Resize(true)),
-        (smaller.now(named("Ctrl+Minus")), Act::Resize(false)),
+        (larger.now(named(tr!("Ctrl+Plus"))), Act::Resize(true)),
+        (smaller.now(named(tr!("Ctrl+Minus"))), Act::Resize(false)),
         (
-            Item::new("act usual size", &sung_assets::UNDO, "Usual interface size")
-                .now(named("Ctrl+0")),
+            Item::new(
+                "act usual size",
+                &sung_assets::UNDO,
+                tr!("Usual interface size"),
+            )
+            .now(named(tr!("Ctrl+0"))),
             usual,
         ),
     ]

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use rune::TextEdit;
+use sung_language::mark;
 use sung_model::{
     Loadable, More, PageBody, PageRequest, SearchFilter, SearchResults, Snapshot, Source, Target,
 };
@@ -15,13 +16,13 @@ pub(crate) const PAUSE: f64 = 0.25;
 
 /// The kinds of result of a search.
 const FILTERS: [(SearchFilter, &str); 7] = [
-    (SearchFilter::All, "All"),
-    (SearchFilter::Songs, "Songs"),
-    (SearchFilter::Albums, "Albums"),
-    (SearchFilter::Artists, "Artists"),
-    (SearchFilter::Playlists, "Playlists"),
-    (SearchFilter::Videos, "Videos"),
-    (SearchFilter::Podcasts, "Podcasts"),
+    (SearchFilter::All, mark!("All")),
+    (SearchFilter::Songs, mark!("Songs")),
+    (SearchFilter::Albums, mark!("Albums")),
+    (SearchFilter::Artists, mark!("Artists")),
+    (SearchFilter::Playlists, mark!("Playlists")),
+    (SearchFilter::Videos, mark!("Videos")),
+    (SearchFilter::Podcasts, mark!("Podcasts")),
 ];
 
 /// The state of the search page.

@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use sung_catalog::{Error, Ticket};
+use sung_language::tr;
 use sung_model::{
     CollectionId, Command, Loadable, NoticeKind, Origin, PageRequest, Problem, SearchFilter,
     Source, Target, Track, fold,
@@ -85,7 +86,7 @@ impl Core {
         if let Some(album) = library.albums.first() {
             return self.play_collection(&album.id, true);
         }
-        let text = "There is nothing to play yet";
+        let text = tr!("There is nothing to play yet");
         self.notices.say(NoticeKind::Problem, text);
     }
 
@@ -189,9 +190,9 @@ impl Core {
         }
         if songs.is_empty() {
             let text = if first {
-                "Nothing was found"
+                tr!("Nothing was found")
             } else {
-                "There are no songs in it"
+                tr!("There are no songs in it")
             };
             self.notices.say(NoticeKind::Problem, text);
             return;

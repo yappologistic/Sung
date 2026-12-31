@@ -15,6 +15,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use sung_catalog::Catalog;
+use sung_language::tr;
 use sung_net::{Cancel, CancelOnDrop, Client, Limits};
 use sung_process::{Program, Stop, StopOnDrop};
 
@@ -300,8 +301,13 @@ impl Work {
         let url = format!("{}/{name}{version}/json", self.index);
         let answer = self.client.get(&url, ABOUT, &self.cancel);
         let answer = answer.map_err(|error| error.to_string())?;
-        serde_json::from_slice(&answer)
-            .map_err(|error| format!("what is told about {name} is not to be understood: {error}"))
+        serde_json::from_slice(&answer).map_err(|error| {
+            tr!(
+                "what is told about {name} is not to be understood: {error}",
+                name,
+                error
+            )
+        })
     }
 
     /// Which packages are to be fetched. None if these editions and the others are all there.
@@ -319,7 +325,7 @@ impl Work {
 
     /// Fetches these packages into a new directory and sees whether they work.
     fn fetch(&self, packages: &[(&str, About)], part: &Path) -> Result<(), String> {
-        let place = |error: std::io::Error| format!("there is no place for it: {error}");
+        let place = |error: std::io::Error| tr!("there is no place for it: {error}", error);
         fs::create_dir_all(part).map_err(place)?;
         let mut program = self.libraries.run(UNPACK).arg(part);
         let mut files = Vec::new();
@@ -329,7 +335,7 @@ impl Work {
                 .urls
                 .iter()
                 .find(|file| file.filename.ends_with("-none-any.whl"));
-            let file = file.ok_or_else(|| format!("there is no {name} for every computer"))?;
+            let file = file.ok_or_else(|| tr!("there is no {name} for every computer", name))?;
             let bytes = self.client.get(&file.url, PACKAGE, &self.cancel);
             let bytes = bytes.map_err(|error| error.to_string())?;
             let mut digest = String::with_capacity(64);
@@ -338,7 +344,7 @@ impl Work {
                 let _ = write!(digest, "{byte:02x}");
             }
             if digest != file.digests.sha256 {
-                return Err(format!("{name} arrived damaged"));
+                return Err(tr!("{name} arrived damaged", name));
             }
             let kept = part.join(format!("{name}.whl"));
             fs::write(&kept, bytes).map_err(place)?;
@@ -360,7 +366,7 @@ impl Work {
             match fs::rename(part, folder) {
                 Ok(()) => return Ok(()),
                 Err(error) if tries == TRIES => {
-                    return Err(format!("they could not be kept: {error}"));
+                    return Err(tr!("they could not be kept: {error}", error));
                 }
                 Err(_) => tries += 1,
             }
@@ -381,6 +387,6 @@ impl Work {
             .lines()
             .map(str::trim)
             .rfind(|line| !line.is_empty());
-        Err(why.unwrap_or("Python was ended").to_owned())
+        Err(why.unwrap_or(tr!("Python was ended")).to_owned())
     }
 }

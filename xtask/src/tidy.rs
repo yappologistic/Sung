@@ -20,6 +20,8 @@
 //!    is made with a function of its own name, and no other system says a word.
 //! 9. Only `sung-native` has unsafe code.
 //! 10. Nothing here leads to where somebody works on it: everybody can read it.
+//! 11. The catalogue of every language has all the words that are marked in the source, with the same
+//!     parts to fill in, and no others. `cargo xtask languages` brings them there.
 //!
 //! Each rule is a function over file contents, so the tests can feed it violations.
 
@@ -31,24 +33,35 @@ use toml::{Table, Value};
 /// Our own crates each member may depend on.
 const ALLOWED: &[(&str, &[&str])] = &[
     ("rusty-glass", &[]),
-    ("sung-model", &[]),
+    ("sung-language", &[]),
+    ("sung-model", &["sung-language"]),
     ("sung-native", &[]),
-    ("sung-process", &["sung-native"]),
-    ("sung-net", &[]),
-    ("sung-store", &["sung-model"]),
-    ("sung-catalog", &["sung-model", "sung-net", "sung-process"]),
-    ("sung-audio", &["sung-native", "sung-process"]),
+    ("sung-process", &["sung-language", "sung-native"]),
+    ("sung-net", &["sung-language"]),
+    ("sung-store", &["sung-language", "sung-model"]),
+    (
+        "sung-catalog",
+        &["sung-language", "sung-model", "sung-net", "sung-process"],
+    ),
+    (
+        "sung-audio",
+        &["sung-language", "sung-native", "sung-process"],
+    ),
     ("sung-lyrics", &["sung-model", "sung-net"]),
-    ("sung-cider", &["sung-model", "sung-net"]),
-    ("sung-server", &["sung-model", "sung-net"]),
+    ("sung-cider", &["sung-language", "sung-model", "sung-net"]),
+    ("sung-server", &["sung-language", "sung-model", "sung-net"]),
     (
         "sung-files",
         &["sung-model", "sung-native", "sung-process", "sung-audio"],
     ),
-    ("sung-covers", &["sung-model", "sung-net", "sung-process"]),
+    (
+        "sung-covers",
+        &["sung-language", "sung-model", "sung-net", "sung-process"],
+    ),
     (
         "sung-state",
         &[
+            "sung-language",
             "sung-model",
             "sung-process",
             "sung-net",
@@ -62,13 +75,20 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "sung-files",
         ],
     ),
-    ("sung-desktop", &["sung-model", "sung-native"]),
+    (
+        "sung-desktop",
+        &["sung-language", "sung-model", "sung-native"],
+    ),
     ("sung-assets", &[]),
-    ("sung-theme", &["sung-assets"]),
-    ("sung-ui", &["sung-theme", "sung-assets", "rusty-glass"]),
+    ("sung-theme", &["sung-language", "sung-assets"]),
+    (
+        "sung-ui",
+        &["sung-language", "sung-theme", "sung-assets", "rusty-glass"],
+    ),
     (
         "sung-app",
         &[
+            "sung-language",
             "sung-model",
             "sung-native",
             "sung-state",
@@ -80,7 +100,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
         ],
     ),
     ("sung-testkit", &["sung-model", "sung-native"]),
-    ("xtask", &[]),
+    ("xtask", &["sung-language"]),
 ];
 
 /// The crate that may have unsafe code.
@@ -172,6 +192,7 @@ pub(crate) fn check(root: &Path) -> anyhow::Result<Vec<String>> {
             problems.push(format!("{file}:{line}: leads to somebody's own session"));
         }
     }
+    crate::languages::check(root, &mut problems)?;
     Ok(problems)
 }
 
@@ -207,7 +228,7 @@ fn private(text: &str) -> Option<usize> {
     Some(text.lines().position(is_private)? + 1)
 }
 
-fn shown(root: &Path, path: &Path) -> String {
+pub(crate) fn shown(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
         .display()
@@ -215,7 +236,11 @@ fn shown(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
-fn files_with(extension: &str, dir: &Path, found: &mut Vec<PathBuf>) -> anyhow::Result<()> {
+pub(crate) fn files_with(
+    extension: &str,
+    dir: &Path,
+    found: &mut Vec<PathBuf>,
+) -> anyhow::Result<()> {
     for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
         let path = entry?.path();
         if path.is_dir() {

@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use rune::{Drag, El, PointerPress, Tx, el, icon, row, text};
 use sung_assets::VOLUME;
+use sung_language::tr;
 use sung_model::{
     Album, CollectionId, Column, Command, Loadable, Origin, PageBody, PageRequest, Snapshot,
     Source, Track, TrackId,
@@ -499,7 +500,7 @@ pub(crate) fn songs_in(app: &App, list: &List, label: &str, style: Style, place:
             },
             build: move |app: &App, i: usize| match plan.entry(i) {
                 Entry::Head(disc) => {
-                    heading_over(&app.theme(), &format!("Disc {disc}"), style.margin)
+                    heading_over(&app.theme(), &tr!("Disc {disc}", disc), style.margin)
                 }
                 Entry::Row(row) => shown.song(row).map_or_else(el, |track| {
                     let i = shown.place(row);

@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use rune::{Anim, Cx, El, Tx, col, el, row};
 use rusty_glass::Env;
+use sung_language::tr;
 use sung_model::Art;
 use sung_theme::{metrics, motion, shape, space, state, type_scale};
 use sung_ui::{Inks, Item, heading, line, menu, menu_height_in, shade};
@@ -58,7 +59,7 @@ impl Title {
     /// What a screen reader calls the menu, also where the title is not on screen.
     fn name(&self) -> &str {
         match self {
-            Self::None => "Menu",
+            Self::None => tr!("Menu"),
             Self::Words(words) => words,
             Self::About(_, title, _) => title,
         }

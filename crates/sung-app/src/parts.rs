@@ -8,6 +8,7 @@ use std::sync::Arc;
 use rune::{DragAutoScroll, El, HasPopup, ScrollFade, ScrollPos, Tx, col, el, row};
 use rusty_glass::Glass;
 use sung_assets::{CHEVRON, GRIP, LOOK, MORE, PLAY};
+use sung_language::tr;
 use sung_model::{
     Art, Collection, CollectionId, CollectionKind, Command, Loadable, PageBody, PageRequest,
     Problem, Shelf,
@@ -449,10 +450,10 @@ pub(crate) fn failed(app: &App, problem: &Problem, request: &PageRequest) -> El 
     let (title, detail) = words::page_problem(problem);
     let t = &app.theme();
     let request = request.clone();
-    let again = Button::new(t, "try again", "Try again", Look::Tonal)
+    let again = Button::new(t, "try again", tr!("Try again"), Look::Tonal)
         .build()
         .on_press(move |app: &mut App| app.send(Command::Retry(request.clone())));
-    let renew = renewing::helps(problem).then(|| renewing::button(app, "renew", "Update"));
+    let renew = renewing::helps(problem).then(|| renewing::button(app, "renew", tr!("Update")));
     let buttons = row().gap(space::S).children(renew).child(again);
     message(t, &title, detail.as_deref(), Some(buttons))
         .key("failed")
@@ -645,14 +646,18 @@ pub(crate) fn card_in(
         .w_full()
         .pt(space::S)
         .child(
-            line(&*group.title, type_scale::TITLE_SMALL, t.on_surface)
+            line(words::title(group), type_scale::TITLE_SMALL, t.on_surface)
                 .w_full()
                 .align(align),
         )
         .child(
-            line(&*group.detail, type_scale::BODY_SMALL, t.on_surface_variant)
-                .w_full()
-                .align(align),
+            line(
+                words::detail(group),
+                type_scale::BODY_SMALL,
+                t.on_surface_variant,
+            )
+            .w_full()
+            .align(align),
         );
     let caption = match line_of {
         Some(line) => fades(app, &captions(line), caption),
@@ -707,7 +712,7 @@ fn buttons_over(app: &App, key: &str, group: &Collection) -> El {
         .size(metrics::TARGET, metrics::TARGET)
         .pill()
         .shown(now.as_deref() == Some(key))
-        .label(format!("Play {}", group.title))
+        .label(tr!("Play {title}", title = words::title(group)))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.play_group(&id, false, tx);
         })
@@ -721,7 +726,7 @@ fn buttons_over(app: &App, key: &str, group: &Collection) -> El {
         .size(metrics::TARGET, metrics::TARGET)
         .pill()
         .shown(now.as_deref() == Some(key))
-        .label(format!("Look inside {}", group.title))
+        .label(tr!("Look inside {title}", title = words::title(&group)))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.look_inside(&group, Some(&from), tx);
         })
@@ -757,7 +762,7 @@ pub(crate) fn tile(app: &App, group: &Collection) -> El {
             sinks(
                 app,
                 &key,
-                line(&*group.title, type_scale::TITLE_SMALL, t.on_surface).w_full(),
+                line(words::title(group), type_scale::TITLE_SMALL, t.on_surface).w_full(),
             )
             .grow(1.0)
             .min_w(0.0),
@@ -804,7 +809,7 @@ pub(crate) fn more_for(
 ) -> El {
     let t = &app.theme();
     let (row, more) = (key.to_owned(), format!("{key}/more"));
-    IconButton::new(t, &*more, &MORE, format!("More for {title}"))
+    IconButton::new(t, &*more, &MORE, tr!("More for {title}", title))
         .ink(t.on_surface_variant)
         .quiet()
         .build()
@@ -819,7 +824,7 @@ pub(crate) fn more_for(
 
 /// What a row is dragged by to another place. The keyboard has keys of the row for that.
 pub(crate) fn grip(t: &Theme, key: &str, title: &str) -> El {
-    IconButton::new(t, format!("{key}/grip"), &GRIP, format!("Move {title}"))
+    IconButton::new(t, format!("{key}/grip"), &GRIP, tr!("Move {title}", title))
         .ink(t.on_surface_variant)
         .quiet()
         .build()
@@ -851,6 +856,7 @@ pub(crate) fn shelf(app: &App, scope: &str, shelf: &Shelf, from: &PageRequest) -
         from: from.clone(),
         title: Arc::clone(&shelf.title),
     };
+    let title = words::shelf(&shelf.title);
     let head = row()
         .w_full()
         .h(metrics::TARGET)
@@ -858,7 +864,7 @@ pub(crate) fn shelf(app: &App, scope: &str, shelf: &Shelf, from: &PageRequest) -
         .pr(margin - space::M)
         .center_y()
         .child(
-            heading(&*shelf.title, type_scale::TITLE_LARGE, 2, t)
+            heading(title, type_scale::TITLE_LARGE, 2, t)
                 .grow(1.0)
                 .min_w(0.0),
         )
@@ -867,7 +873,7 @@ pub(crate) fn shelf(app: &App, scope: &str, shelf: &Shelf, from: &PageRequest) -
                 t,
                 format!("{scope} all"),
                 &CHEVRON,
-                format!("Show all of {}", shelf.title),
+                tr!("Show all of {title}", title),
             )
             .build()
             .on_press(move |app: &mut App, tx: &mut Tx| app.open(page.clone(), tx)),
@@ -889,7 +895,7 @@ pub(crate) fn shelf(app: &App, scope: &str, shelf: &Shelf, from: &PageRequest) -
                     .px(margin)
                     .gap(space::L)
                     .role("list")
-                    .label(&*shelf.title)
+                    .label(title)
                     .focus_group()
                     .focus_group_memory(true)
                     // A shelf at its beginning stays there when it holds something else.
@@ -979,7 +985,7 @@ pub(crate) fn grid(
             Cow::Owned(
                 labels
                     .get(i)
-                    .map_or_else(String::new, |group| group.title.to_string()),
+                    .map_or_else(String::new, |group| words::title(group).to_owned()),
             )
         })
 }
