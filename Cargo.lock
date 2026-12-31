@@ -2367,6 +2367,7 @@ dependencies = [
  "allocation-counter",
  "parking_lot",
  "sung-language",
+ "sung-testkit",
  "tempfile",
  "thiserror 2.0.24",
  "ureq",
