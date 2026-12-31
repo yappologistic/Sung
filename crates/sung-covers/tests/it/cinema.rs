@@ -294,6 +294,20 @@ fn a_film_that_is_shorter_than_the_song_keeps_its_last_picture() {
 }
 
 #[test]
+fn a_film_whose_end_comes_too_late_keeps_its_last_picture_too() {
+    let server = Server::open();
+    server.state.lock().slow = Duration::from_millis(700);
+    let mut cinema = cinema();
+    let canvas = cinema.canvas();
+    cinema.show(Some(server.reel()));
+    let song = Song::from(Duration::from_millis(19_350), 1.0);
+    until("the last one", || {
+        let look = canvas.look(song.now(), 1.0);
+        look.picture.is_some() && number(&look) == Film::COUNT - 1 && look.is_right
+    });
+}
+
+#[test]
 fn what_is_refused_is_not_asked_for_again_and_a_stumble_is() {
     let server = Server::open();
     (server.state.lock().code, server.state.lock().refuses) = (403, 1);

@@ -30,8 +30,8 @@ const STACK: usize = 256 * 1024;
 /// Pictures that are read before their time. Each of 1280 by 720 has 3.7 MB.
 const AHEAD: usize = 3;
 /// Pictures whose memory is used again: those, the one that is shown, the one the interface still
-/// has and the one that is read.
-const SPARE: usize = AHEAD + 3;
+/// has, the one that was passed over and the one that is read.
+const SPARE: usize = AHEAD + 4;
 /// So much earlier than what is on is no jump: the clock of a song is corrected now and then.
 const BACK: Duration = Duration::from_millis(60);
 /// A jump ahead by less than this is made by reading on, which is quicker than beginning anew. The
@@ -489,6 +489,9 @@ impl Run<'_> {
         let size = reel.width as usize * reel.height as usize * 4;
         let mut spare = Vec::new();
         let mut last = None;
+        // The latest that came too late, for as long as none came after it. The film may end there,
+        // and its last picture stays on for the rest of the song.
+        let mut passed = None;
         for number in nth.. {
             let at = reel.step() * number;
             let mut pixels = blank(&mut spare, size);
@@ -496,7 +499,7 @@ impl Run<'_> {
                 return End::Left;
             };
             if output.read_exact(place).is_err() {
-                return End::Through;
+                break;
             }
             let mut state = self.room.state.lock();
             loop {
@@ -511,19 +514,12 @@ impl Run<'_> {
                 }
                 let is_late = at + reel.step() < glance.now();
                 if is_late && last.is_some_and(|last| at < last + LEAST) {
+                    passed = Some((at, Arc::clone(&pixels)));
                     break;
                 }
                 if state.queue.len() < AHEAD {
-                    last = Some(at);
-                    state.number += 1;
-                    let picture = Picture {
-                        number: state.number,
-                        width: reel.width,
-                        height: reel.height,
-                        pixels: Arc::clone(&pixels),
-                    };
-                    let run = self.number;
-                    state.queue.push_back(Shot { run, at, picture });
+                    (last, passed) = (Some(at), None);
+                    self.queue(&mut state, at, Arc::clone(&pixels));
                     break;
                 }
                 let until = glance.when + LINGER;
@@ -532,7 +528,26 @@ impl Run<'_> {
             MutexGuard::unlock_fair(state);
             keep(&mut spare, pixels, SPARE);
         }
+        if let Some((at, pixels)) = passed {
+            let mut state = self.room.state.lock();
+            if state.is_on(self.number) {
+                self.queue(&mut state, at, pixels);
+            }
+        }
         End::Through
+    }
+
+    /// Has a picture wait for its time.
+    fn queue(&self, state: &mut State, at: Duration, pixels: Arc<[u8]>) {
+        state.number += 1;
+        let picture = Picture {
+            number: state.number,
+            width: self.reel.width,
+            height: self.reel.height,
+            pixels,
+        };
+        let run = self.number;
+        state.queue.push_back(Shot { run, at, picture });
     }
 }
 
