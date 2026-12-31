@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use sung_files::{Known, Step, look, plain_name, read, read_all, track_id};
 use sung_process::Stop;
+use sung_testkit::Dice;
 
 use crate::{Shelf, link, song, song_with_picture};
 
@@ -279,4 +280,46 @@ fn songs_of_a_disk_that_was_pulled_out_are_read_when_it_is_back() {
     assert_eq!(songs.into_inner(), 5);
     // What is no music is remembered as before.
     assert_eq!((looked.unread, looked.bad.len()), (1, 1));
+}
+
+/// However a folder is reached, its files have the one name that the system gives them, and links
+/// to files stand for those.
+#[test]
+fn every_file_has_its_one_name() {
+    let home = tempfile::tempdir().unwrap();
+    let (real, away) = (home.path().join("Music"), home.path().join("away"));
+    song(&away.join("far.flac"), &[]);
+    let mut dice = Dice(5);
+    let mut folders = vec![real.clone()];
+    for number in 0..12 {
+        let folder = dice.one(&folders).join(format!("Ünï {number}"));
+        fs::create_dir_all(&folder).unwrap();
+        folders.push(folder);
+    }
+    let mut wanted: Vec<std::path::PathBuf> = Vec::new();
+    for number in 0..40 {
+        let name = dice.one(&folders).join(format!("{number}.flac"));
+        match dice.below(4) {
+            0 => link(&away.join("far.flac"), &name),
+            1 if !wanted.is_empty() => link(dice.one(&wanted), &name),
+            2 => {
+                link(&home.path().join("nowhere.flac"), &name);
+                continue;
+            }
+            _ => drop(fs::copy(away.join("far.flac"), &name).unwrap()),
+        }
+        wanted.push(name);
+    }
+    let mut wanted: Vec<_> = wanted.iter().map(|path| plain_name(path)).collect();
+    wanted.sort();
+    wanted.dedup();
+    let other = home.path().join("link");
+    link(&real, &other);
+    for root in [&real, &other, &home.path().join("away/../Music")] {
+        let mut shelf = Shelf::default();
+        shelf.look(&[root]);
+        let mut found: Vec<_> = shelf.known.files.into_keys().collect();
+        found.sort();
+        assert_eq!(found, wanted, "{}", root.display());
+    }
 }
