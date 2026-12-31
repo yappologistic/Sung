@@ -51,7 +51,7 @@ fn heard(rig: &mut Rig) -> usize {
 fn a_key_goes_through_the_stages() {
     let mut rig = staged(Scene::Cover, WIDE);
     // This song has no video, so that one is passed over.
-    for wanted in [1, 2, 3, 4, 0] {
+    for wanted in [1, 2, 3, 4, 5, 0] {
         rig.typed("s");
         obey(&mut rig);
         rig.wait(1.0);
@@ -101,6 +101,7 @@ fn the_choice_is_made_with_the_keyboard_alone() {
     rig.key(Key::Enter);
     rig.wait(1.0);
     assert_eq!(rig.focus().as_deref(), Some("stage of Cover"));
+    rig.key(Key::Right);
     rig.key(Key::Right);
     rig.key(Key::Enter);
     let records = Command::Set(Setting::Stage(Staged::Scene(Scene::Records)));

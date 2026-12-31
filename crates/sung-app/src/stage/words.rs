@@ -150,11 +150,7 @@ pub(super) fn view(app: &App, t: &Theme, track: &Track, beside: f32) -> El {
     } else {
         space::HUGE
     });
-    let taken = if beside > 0.0 {
-        beside + space::HUGE
-    } else {
-        0.0
-    };
+    let taken = super::taken(beside);
     let top = metrics::HEADER;
     let area = Area {
         left: edge,

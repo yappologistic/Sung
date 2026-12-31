@@ -24,9 +24,10 @@ mod words;
 
 use std::cell::{Cell, RefCell};
 
-use rune::{Color, Cx, El, Live, Tx, WakeKey, col, el};
+use rune::{Color, Cx, El, Live, TextStyle, Tx, WakeKey, col, el};
 use sung_model::{Backdrop, Command, Scene, Season, Setting, Staged, Status, Track, Video};
 use sung_theme::{Theme, glow, metrics, motion, shape, space, wash};
+use sung_ui::line as line_of;
 
 use crate::App;
 use crate::animated::Runs;
@@ -585,13 +586,34 @@ pub(crate) fn beside(layout: &Layout, face: Option<Face>) -> f32 {
     }
 }
 
-/// Where the cover stands in a setting.
-fn place(scene: Scene, layout: &Layout, beside: f32) -> Place {
-    let taken = if beside > 0.0 {
+/// What a setting leaves free at its right for what stands `beside` it.
+fn taken(beside: f32) -> f32 {
+    if beside > 0.0 {
         beside + space::HUGE
     } else {
         0.0
-    };
+    }
+}
+
+/// How far words stand from the edge of the page.
+fn edge(layout: &Layout) -> f32 {
+    if layout.compact() {
+        layout.class.margin()
+    } else {
+        space::HUGE
+    }
+}
+
+/// The song, in one line for its title and one for who made it.
+fn names(t: &Theme, track: &Track, [title, artist]: [TextStyle; 2]) -> El {
+    col()
+        .child(line_of(&*track.title, title, t.on_surface))
+        .child(line_of(track.artist_line(), artist, t.on_surface_variant))
+}
+
+/// Where the cover stands in a setting.
+fn place(scene: Scene, layout: &Layout, beside: f32) -> Place {
+    let taken = taken(beside);
     // From under the controls at the top to over the bar.
     let room = [
         layout.width - taken,

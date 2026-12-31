@@ -143,14 +143,14 @@ fn poster(
     line: &str,
     style: TextStyle,
     sung: usize,
-    inks: [Color; 2],
+    [lit, quiet]: [Color; 2],
     turns: impl Fn(El) -> El,
     lifted: impl Fn(usize, El) -> El,
 ) -> El {
     let words = looks_of(line, style).enumerate().map(|(at, piece)| {
         let word = text(line.get(piece.bytes.clone()).unwrap_or_default())
             .font(piece.style)
-            .color(inks[usize::from(piece.bytes.start >= sung)])
+            .color(if piece.bytes.start < sung { lit } else { quiet })
             .mr(piece.gap);
         lifted(at, turns(word))
     });

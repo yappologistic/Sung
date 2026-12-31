@@ -67,10 +67,7 @@ pub fn finer(lines: &[LyricLine], others: &[LyricLine]) -> Option<Vec<LyricLine>
         if begins && let Some(start) = lines.get(own.line)?.start {
             off.push(start.abs_diff(beat.start));
         }
-        there.push(Beat {
-            end: 0,
-            ..beat.clone()
-        });
+        there.push(Beat { end: 0, ..*beat });
     }
     off.sort_unstable();
     if off.get(off.len() / 2).is_none_or(|off| *off > APART) {

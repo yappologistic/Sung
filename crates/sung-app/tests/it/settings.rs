@@ -249,7 +249,7 @@ fn a_setting_is_found_by_its_name_its_words_its_choices_and_its_group() {
                     "set Hide lines that were sung",
                     "set Latin letters underneath",
                     "set Light on the sung line",
-                    "set Light up word by word",
+                    "set Light up",
                     "set Lines follow one another",
                     "set Poster style",
                     "set Second voices underneath",

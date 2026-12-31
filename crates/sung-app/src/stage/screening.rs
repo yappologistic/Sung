@@ -172,17 +172,7 @@ pub(super) fn view(app: &App, track: &Track, beside: f32) -> El {
 
 /// Where that is: its left and top side, and its size.
 fn stands(layout: &Layout, shape: f32, beside: f32) -> [f32; 4] {
-    let compact = layout.compact();
-    let edge = if compact {
-        layout.class.margin()
-    } else {
-        space::HUGE
-    };
-    let taken = if beside > 0.0 {
-        beside + space::HUGE
-    } else {
-        0.0
-    };
+    let (edge, taken) = (super::edge(layout), super::taken(beside));
     let room = [
         layout.width - taken - 2.0 * edge,
         layout.height - metrics::HEADER - layout.floating() - space::L,

@@ -110,11 +110,11 @@ impl Told {
             *way = if run.is_leftward { -one } else { one };
             count += 1.0;
         }
-        let [a, b, c, d, e, f, g, h] = ways;
-        self.set(12, [a, b, c, d]);
-        self.set(13, [e, f, g, h]);
+        for (four, at) in ways.as_chunks::<4>().0.iter().zip(12..) {
+            self.set(at, *four);
+        }
         let above = shown.clone().next().filter(|_| first > 0);
-        let below = shown.last().filter(|_| first + PIECES < all);
+        let below = shown.clone().next_back().filter(|_| first + PIECES < all);
         let above = above.map_or(-NOWHERE, |run| run.sides[2]);
         let below = below.map_or(NOWHERE, |run| run.sides[3]);
         self.set(1, [above, below, low, 0.0]);

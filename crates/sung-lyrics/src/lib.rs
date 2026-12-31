@@ -1,5 +1,6 @@
-//! Lyrics: [`parse`] reads the text of an LRC file or plain words, [`Lrclib`] asks lrclib.net, and
-//! [`finer()`] has the words of a song take the times out of others of it, and [`latin()`] writes a line of another script in Latin letters.
+//! Lyrics: [`parse`] reads the text of an LRC file or plain words, [`Lrclib`] asks lrclib.net,
+//! [`finer()`] has the words of a song take the times out of others of it, and [`latin()`] writes a
+//! line of another script in Latin letters.
 
 mod finer;
 mod latin;

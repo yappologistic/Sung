@@ -1,10 +1,9 @@
 //! The cover, the title and the words over the colours of the cover, which flow. Nothing stands
 //! around them, and with the controls at rest nothing else is on the screen.
 
-use rune::{El, col, el};
+use rune::{El, el};
 use sung_model::Track;
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
-use sung_ui::line;
 
 use crate::App;
 
@@ -16,11 +15,7 @@ const TITLE: f32 = 104.0;
 /// The cover and the title in the middle of what the words leave free.
 pub(super) fn view(app: &App, t: &Theme, track: &Track, beside: f32) -> El {
     let layout = app.layout.get();
-    let taken = if beside > 0.0 {
-        beside + space::HUGE
-    } else {
-        0.0
-    };
+    let taken = super::taken(beside);
     let wide = layout.width - taken;
     let high = layout.height - metrics::HEADER - layout.floating();
     let side = (wide * SHARE[0])
@@ -31,25 +26,16 @@ pub(super) fn view(app: &App, t: &Theme, track: &Track, beside: f32) -> El {
     let top = metrics::HEADER + ((high - TITLE - side) * 0.5).max(0.0).round();
     // A long title may go on past the cover on both sides.
     let edge = layout.class.margin().min(left);
-    let words = col()
+    let styles = [type_scale::HEADLINE_MEDIUM, type_scale::TITLE_LARGE];
+    let words = super::names(t, track, styles)
         .key(format!("flow title {}", track.id.0))
         .absolute(edge, top + side + space::XL)
         .w((wide - 2.0 * edge).max(0.0))
         .items_center()
-        .transition(motion::through())
-        .child(line(
-            &*track.title,
-            type_scale::HEADLINE_MEDIUM,
-            t.on_surface,
-        ))
-        .child(line(
-            track.artist_line(),
-            type_scale::TITLE_LARGE,
-            t.on_surface_variant,
-        ));
+        .transition(motion::through());
     let cover = el()
         .absolute(left, top)
         .frame_motion(motion::DEFAULT_SPATIAL)
-        .children((!app.travels()).then(|| super::flying(app, track, side, shape::LARGE)));
+        .child(super::flying(app, track, side, shape::LARGE));
     el().w_full().h_full().child(cover).child(words)
 }

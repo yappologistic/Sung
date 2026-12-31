@@ -1,10 +1,9 @@
 //! The cover from edge to edge. It melts into what lies behind the page on the side where words
 //! stand, and at the bottom, where the title and the bar do.
 
-use rune::{El, SurfaceFit, col, el};
+use rune::{El, SurfaceFit, el};
 use sung_model::Track;
 use sung_theme::{Theme, metrics, motion, space, type_scale};
-use sung_ui::line;
 
 use crate::App;
 
@@ -54,22 +53,13 @@ pub(super) fn view(app: &App, t: &Theme, track: &Track, beside: f32) -> El {
         .mask_linear(std::f32::consts::PI, super::melting(ends - MELTS, ends))
         .child(cover);
     let cover = super::melt(cover, &layout, beside, MELTS);
-    let edge = if layout.compact() {
-        layout.class.margin()
-    } else {
-        space::HUGE
-    };
-    let words = col()
+    let edge = super::edge(&layout);
+    let styles = [type_scale::DISPLAY_SMALL, type_scale::TITLE_LARGE];
+    let words = super::names(t, track, styles)
         .key(format!("wide words {}", track.id.0))
         .transition(motion::through())
         .absolute(edge, layout.height - foot)
-        .w((layout.width - 2.0 * edge - beside).max(0.0))
-        .child(line(&*track.title, type_scale::DISPLAY_SMALL, t.on_surface))
-        .child(line(
-            track.artist_line(),
-            type_scale::TITLE_LARGE,
-            t.on_surface_variant,
-        ));
+        .w((layout.width - 2.0 * edge - beside).max(0.0));
     el().w_full().h_full().child(cover).child(words)
 }
 

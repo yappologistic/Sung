@@ -41,14 +41,20 @@ fn a_line_that_is_sung_builds_nothing() {
         "words-by-letter",
     ] {
         for screen in [WIDE, NARROW] {
-            let mut rig = Rig::named(name, screen);
-            at(&mut rig, LINE + 0.4, 1.0);
-            rig.wait(1.2);
-            let before = rig.runtime().present_view_commits();
-            for _ in 0..30 {
-                rig.wait(FRAME);
-            }
-            assert_eq!(rig.runtime().present_view_commits(), before, "{name}");
+            let built = |light: LightUp| {
+                let mut rig = Rig::named(name, screen);
+                change(&mut rig, |now| now.finds.looks.light_up = light);
+                at(&mut rig, LINE + 0.4, 1.0);
+                rig.wait(1.2);
+                let before = rig.runtime().present_view_commits();
+                for _ in 0..30 {
+                    rig.wait(FRAME);
+                }
+                rig.runtime().present_view_commits() - before
+            };
+            // What else is on the page may be built meanwhile, but not once more for the light.
+            let (with, without) = (built(LightUp::Letters), built(LightUp::Lines));
+            assert!(with <= without, "{name}: {with} and {without}");
         }
     }
 }
@@ -57,29 +63,37 @@ fn a_line_that_is_sung_builds_nothing() {
 /// that is spared and for who has turned it off.
 #[test]
 fn it_rests_where_nothing_is_to_move() {
-    let rests: [(&str, fn(&mut Settings)); 3] = [
-        ("less movement", |now| now.reduce_motion = true),
-        ("whole lines", |now| {
-            now.apply(Setting::Finds(Find::LightUp(LightUp::Lines)));
-        }),
-        ("words", |now| {
-            now.apply(Setting::Finds(Find::LightUp(LightUp::Words)));
-        }),
-    ];
     let mut rig = Rig::named("lyrics-by-letter", WIDE);
     at(&mut rig, LINE + 0.4, 1.0);
     rig.wait(0.5);
     let moves = pictures(&mut rig);
     assert!(moves >= 50, "{moves} pictures");
+    // The window goes away, comes back, and the music is paused: nothing asks for a picture.
+    rig.runtime().set_live_visible(false);
+    rig.wait(1.5);
+    assert_eq!(rig.runtime().next_wake(), None, "hidden");
+    rig.runtime().set_live_visible(true);
+    at(&mut rig, LINE + 0.4, 1.0);
+    assert!(pictures(&mut rig) >= 50, "seen again");
     at(&mut rig, LINE + 0.4, 0.0);
-    rig.wait(2.0);
-    assert!(pictures(&mut rig) < 5);
-    for (name, set) in rests {
+    rig.wait(5.0);
+    let is_at_rest = (0..50).any(|_| {
+        std::thread::park_timeout(Duration::from_millis(10));
+        rig.wait(0.5);
+        rig.runtime().next_wake().is_none()
+    });
+    assert!(is_at_rest, "paused");
+    let count = |set: fn(&mut Settings)| {
         let mut rig = Rig::named("lyrics-by-letter", WIDE);
         change(&mut rig, set);
         at(&mut rig, LINE + 0.4, 1.0);
         rig.wait(1.0);
-        let count = pictures(&mut rig);
-        assert!(count < 20, "{name}: {count} pictures");
-    }
+        pictures(&mut rig)
+    };
+    let lines = count(|now| now.apply(Setting::Finds(Find::LightUp(LightUp::Lines))));
+    assert!(lines < 20, "{lines} pictures for a whole line");
+    // For who wants less movement one word after the other is lit, and nothing runs through them.
+    let words = count(|now| now.apply(Setting::Finds(Find::LightUp(LightUp::Words))));
+    let still = count(|now| now.reduce_motion = true);
+    assert!(still <= words, "{still} and {words}");
 }

@@ -247,7 +247,7 @@ fn best(entry: &Entry, length: Duration) -> Option<(Cow<'_, str>, Vec<LyricLine>
     let file = entry.lyricsfile.as_deref().filter(|_| entry.has_word_sync);
     let by_word = file.and_then(lyricsfile::as_lrc).map(Cow::Owned);
     let others = [&entry.synced_lyrics, &entry.plain_lyrics];
-    let others = others.into_iter().flatten().map(|text| text.into());
+    let others = others.into_iter().flatten().map(Into::into);
     by_word
         .into_iter()
         .chain(others)

@@ -649,7 +649,11 @@ impl App {
 /// How far down the list its first row begins, less what is to stay free above the one that is on
 /// when the list is opened: on the page the facts scroll with the rows.
 fn above(full: bool) -> f32 {
-    if full { metrics::TARGET } else { 0.0 }
+    if full {
+        metrics::TARGET - metrics::HEADER
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]

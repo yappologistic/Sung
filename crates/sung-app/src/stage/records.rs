@@ -10,12 +10,12 @@ use std::sync::{Arc, LazyLock};
 
 use rune::{
     Color, Drag, El, ElementShader, Key, KeyEvent, Live, Mods, Phase, ShaderSpec, Tx, WheelEvent,
-    col, el,
+    el,
 };
 use sung_language::tr;
 use sung_model::{Command, QueueItem, Scene, Status};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
-use sung_ui::{Cover, Wheel, line, ring_on};
+use sung_ui::{Cover, Wheel, ring_on};
 
 use super::tints::{Shades, mix};
 use super::{Pace, Place, ease, flying};
@@ -550,7 +550,8 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
     let shown = records.queue.get(records.to);
     let words = shown.map(|item| {
         let high = WORDS - space::XL;
-        col()
+        let styles = [type_scale::TITLE_LARGE, type_scale::BODY_LARGE];
+        super::names(t, &item.track, styles)
             .key(format!("record words {}", item.key))
             .transition(motion::through())
             .absolute(
@@ -560,16 +561,6 @@ pub(super) fn view(app: &App, t: &Theme) -> El {
             .size(2.0 * place.side, high)
             .frame_motion(motion::DEFAULT_SPATIAL)
             .items_center()
-            .child(line(
-                &*item.track.title,
-                type_scale::TITLE_LARGE,
-                t.on_surface,
-            ))
-            .child(line(
-                item.track.artist_line(),
-                type_scale::BODY_LARGE,
-                t.on_surface_variant,
-            ))
     });
     // One thing for the keyboard and for who hears the page: how far along the queue it is.
     let spoken = shown.map_or_else(String::new, |item| {
