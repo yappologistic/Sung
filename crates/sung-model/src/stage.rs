@@ -61,6 +61,8 @@ choices! {
     Scene {
         /// The cover with the controls on it, and the words or the queue beside it.
         Cover = "cover", mark!("Cover");
+        /// The cover and the words over its own colours, which flow.
+        Flow = "flow", mark!("Flow");
         /// The queue as records in their sleeves.
         Records = "records", mark!("Records");
         /// The line that is sung, as large as fits.
@@ -436,7 +438,7 @@ mod tests {
             scene = scene.next();
         }
         assert_eq!(scene, Scene::default());
-        assert_eq!(Scene::Cover.next(), Scene::Records);
+        assert_eq!(Scene::Cover.next(), Scene::Flow);
     }
 
     #[test]

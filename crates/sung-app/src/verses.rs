@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use rune::{El, HasPopup, TextEdit, Tx, col, row};
 use sung_language::{mark, tr, trn};
-use sung_model::{Command, Find, LineSpace, Loadable, Lyrics, LyricsSource, Setting, Track};
+use sung_model::{
+    Command, Find, LightUp, LineSpace, Loadable, LyricLine, Lyrics, LyricsSource, Setting, Track,
+};
 use sung_theme::{Theme, metrics, space};
 use sung_ui::{Button, Field, IconButton, Item, Look, Row, dialog, message, scrolls};
 
@@ -224,6 +226,23 @@ pub(crate) fn find(app: &App, edit: &TextEdit) -> El {
         .modal(true, |app: &mut App| app.overlay = None)
 }
 
+/// Whether two sets of words have the same lines, whatever the times of their words are.
+pub(crate) fn are_same(
+    one: &Arc<Loadable<Option<Lyrics>>>,
+    other: &Arc<Loadable<Option<Lyrics>>>,
+) -> bool {
+    let place = |line: &LyricLine| (Arc::clone(&line.text), line.start);
+    Arc::ptr_eq(one, other)
+        || match (&**one, &**other) {
+            (Loadable::Ready(Some(one)), Loadable::Ready(Some(other))) => one
+                .lines
+                .iter()
+                .map(place)
+                .eq(other.lines.iter().map(place)),
+            _ => false,
+        }
+}
+
 /// The lines for what was typed.
 fn found(words: &Lyrics, typed: &str) -> Vec<usize> {
     if typed.trim().is_empty() {
@@ -237,7 +256,7 @@ fn found(words: &Lyrics, typed: &str) -> Vec<usize> {
 
 /// The names of the settings for how the lines look, for whoever searches for one.
 pub(crate) const LOOKS: [&str; 10] = [
-    mark!("Light up word by word"),
+    mark!("Light up"),
     mark!("Centre the lines"),
     mark!("Fade lines that are far"),
     mark!("Times beside the pointer"),
@@ -257,7 +276,9 @@ pub(crate) fn settings(app: &App, room: f32) -> Group {
         toggle(
             app,
             mark!("Find lyrics online"),
-            Some(tr!("Asks lrclib.net when a song brings none")),
+            Some(tr!(
+                "Asks lrclib.net for lyrics and for the time of each word"
+            )),
             now.online_lyrics,
             Setting::OnlineLyrics,
         ),
@@ -276,12 +297,19 @@ pub(crate) fn settings(app: &App, room: f32) -> Group {
             now.lyrics_poster,
             Setting::LyricsPoster,
         ),
-        toggle(
+        choice(
             app,
-            mark!("Light up word by word"),
-            None,
-            looks.by_word,
-            |on| Setting::Finds(Find::ByWord(on)),
+            mark!("Light up"),
+            &[tr!("Each letter"), tr!("Each word"), tr!("Whole line")],
+            LightUp::ALL
+                .iter()
+                .position(|lit| *lit == looks.light_up)
+                .unwrap_or(0),
+            |at| {
+                Setting::Finds(Find::LightUp(
+                    LightUp::ALL.get(at).copied().unwrap_or_default(),
+                ))
+            },
         ),
         toggle(app, mark!("Centre the lines"), None, looks.centred, |on| {
             Setting::Finds(Find::Centred(on))
@@ -382,7 +410,7 @@ impl App {
             self.toggle_side(Side::Lyrics, tx);
         }
         let start = words(self).and_then(|words| words.lines.get(line)?.start);
-        self.read_at = None;
+        self.in_words.leave();
         if let Some(start) = start {
             self.seek_to(start, tx);
         }

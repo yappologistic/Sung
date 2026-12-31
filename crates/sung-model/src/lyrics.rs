@@ -42,6 +42,9 @@ pub struct LyricLine {
 pub struct Beat {
     /// When it is sung.
     pub start: Duration,
+    /// When it is over, if the source says that as well. Without it that is when the next one is
+    /// sung, or sooner.
+    pub stop: Option<Duration>,
     /// Where it ends in [`LyricLine::text`], in bytes. It begins where the one before it ends.
     pub end: usize,
 }
@@ -184,6 +187,7 @@ mod tests {
     fn a_line_is_lit_word_by_word_and_whole_without_times() {
         let beat = |start, end| Beat {
             start: Duration::from_secs(start),
+            stop: None,
             end,
         };
         let line = LyricLine {

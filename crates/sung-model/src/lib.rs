@@ -36,7 +36,7 @@ pub use facts::{
     Statistics, Storage, Tags, Untidy, Version,
 };
 pub use finds::{
-    COUNTRIES, Charts, EVERYWHERE, Explore, Explored, Extra, Find, Finds, Follows, Front,
+    COUNTRIES, Charts, EVERYWHERE, Explore, Explored, Extra, Find, Finds, Follows, Front, LightUp,
     LineSpace, Listened, Looks, Mood, Ranked, Trend, country,
 };
 pub use folders::{Folder, FolderEdit};

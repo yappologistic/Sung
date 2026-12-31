@@ -114,7 +114,11 @@ fn it_moves_as_little_as_it_can() {
 fn it_moves_half_as_often_as_what_stands_before_it() {
     for (scene, wanted) in [(Scene::Cover, 28..=36), (Scene::Records, 58..=60)] {
         let mut rig = home(Backdrop::Drift, false);
-        set(&mut rig, |now| now.stage.scene = scene);
+        // The light in the words has a pace of its own.
+        set(&mut rig, |now| {
+            now.stage.scene = scene;
+            now.finds.looks.light_up = sung_model::LightUp::Lines;
+        });
         rig.engine
             .change(|now| Arc::make_mut(&mut now.player).clock.rate = 1.0);
         rig.key(Key::Function(11));

@@ -187,6 +187,8 @@ fn among_what_was_played_songs_go_after_what_plays() {
     rig.engine
         .change(|now| Arc::make_mut(&mut now.queue).current = Some(3));
     rig.wait(0.5);
+    // The list has gone along with the music, and somebody goes back.
+    rig.reach("queue 2");
     let _ = rig.asked();
     rig.pull(&rows[1], "queue 2", 0.8);
     assert!(rig.has("queue place"));

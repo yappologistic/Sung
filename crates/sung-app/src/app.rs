@@ -358,6 +358,7 @@ const FLYING: WakeKey = WakeKey::new(23);
 pub(crate) const SHEET: WakeKey = WakeKey::new(29);
 const SHINE: WakeKey = WakeKey::new(27);
 const RISE: WakeKey = WakeKey::new(28);
+const SWEEP: WakeKey = WakeKey::new(32);
 const FILLING: WakeKey = WakeKey::new(24);
 const TONE: WakeKey = WakeKey::new(25);
 /// The next picture of the video is due.
@@ -370,9 +371,6 @@ const SOON: Duration = Duration::from_millis(500);
 const TUCK: f64 = 3.0;
 /// Those buttons.
 pub(crate) const SIDES: [&str; 2] = ["page previous", "page next"];
-
-/// How long lyrics stay where they were scrolled to by hand before they follow the song again.
-const READING: Duration = Duration::from_secs(4);
 
 /// Pages kept loaded: the ones on the way back, nearest first. One page is a list of names, and
 /// this many of them are a few megabytes with ten thousand songs in one.
@@ -430,6 +428,8 @@ pub struct App {
     pub(crate) shine: crate::shine::Shine,
     /// The word that is sung, a little over the others.
     pub(crate) rising: crate::rising::Rising,
+    /// The light that runs through the letters of the line that is sung.
+    pub(crate) sweep: RefCell<crate::sweep::Sweep>,
     /// The lines of words on their way to their next place.
     pub(crate) sheet: crate::sheet::Lines,
     pub(crate) flying: crate::flying::Flying,
@@ -508,7 +508,9 @@ pub struct App {
     pub(crate) beat: usize,
     /// The lines that are marked.
     pub(crate) marked: Option<crate::marking::Marked>,
-    pub(crate) read_at: Option<Instant>,
+    pub(crate) in_words: crate::sheet::Reader,
+    /// The same in the queue.
+    pub(crate) in_queue: crate::sheet::Reader,
     /// Whether that was only a moment ago.
     pub(crate) reading: bool,
     /// The seconds until the next words, while nothing is sung for a while and that is seen.
@@ -637,6 +639,7 @@ impl App {
             swelling: crate::swell::Swelling::default(),
             shine: crate::shine::Shine::default(),
             rising: crate::rising::Rising::default(),
+            sweep: RefCell::default(),
             sheet: crate::sheet::Lines::default(),
             flying: crate::flying::Flying::default(),
             weather: crate::season::Weather::default(),
@@ -679,7 +682,8 @@ impl App {
             line: None,
             beat: 0,
             marked: None,
-            read_at: None,
+            in_words: crate::sheet::Reader::default(),
+            in_queue: crate::sheet::Reader::default(),
             reading: false,
             silence: None,
             dragged: None,
@@ -815,6 +819,9 @@ impl App {
         self.wave(clock, SWELL, tx);
         self.unroll(clock, SHEET, tx);
         self.rise(clock, at, RISE, tx);
+        if !self.mini.open {
+            self.sweep_on(clock, at, SWEEP, tx);
+        }
         self.glow(clock, at, SHINE, tx);
         // Meanwhile the mini player looks at the clock, see `poll_mini`.
         changed |= !self.mini.open && self.run_clock(at, self.words_move(at), tx);
@@ -866,6 +873,7 @@ impl App {
     pub(crate) fn poll_mini(&mut self, clock: f64, tx: &mut Tx) -> bool {
         let at = self.transport.show(&self.now.player, Instant::now());
         self.wave(clock, SWELL, tx);
+        self.sweep_on(clock, at, SWEEP, tx);
         self.animate(clock, FILM, tx) | self.run_clock(at, false, tx)
     }
 
@@ -882,7 +890,7 @@ impl App {
         let other = new.player.track.as_ref().map(|track| &track.id)
             != old.player.track.as_ref().map(|track| &track.id);
         if other {
-            self.read_at = None;
+            self.in_words.leave();
         }
         if new.settings.glass != old.settings.glass {
             self.level.settle(f32::from(new.settings.glass));
@@ -922,7 +930,8 @@ impl App {
         self.settle_tuning(other);
         self.settle_tone();
         self.settle_sounds();
-        if other || !Arc::ptr_eq(&self.now.lyrics, &old.lyrics) {
+        // The same words may have got finer times.
+        if other || !crate::verses::are_same(&self.now.lyrics, &old.lyrics) {
             // They were lines of other words.
             self.marked = None;
             self.sheet.borrow_mut().settle();
@@ -945,14 +954,11 @@ impl App {
         let words = crate::verses::words(self);
         let line = words.and_then(|words| words.line_at(at));
         let sung = line.and_then(|line| words?.lines.get(line));
-        let beat = sung.filter(|_| shown && self.now.settings.finds.looks.by_word);
+        let beat = sung.filter(|_| shown && self.lights_words());
         let beat = beat.map_or(0, |line| line.beats_at(at));
         let left = words.filter(|_| shown).and_then(|words| words.gap_at(at));
         let silence = left.map(|left| left.as_secs() + u64::from(left.subsec_nanos() > 0));
-        let left = self
-            .read_at
-            .and_then(|when| READING.checked_sub(now - when))
-            .filter(|left| !left.is_zero());
+        let left = self.in_words.left(now);
         let reading = left.is_some();
         // Lines that were sung, or are far away, are there while somebody reads, and go again after
         // that.
@@ -988,9 +994,10 @@ impl App {
 
     /// Whether something in the lyrics moves often enough for the handle of the song to go along.
     fn words_move(&self, at: Duration) -> bool {
-        let by_word = self.now.settings.finds.looks.by_word || self.rises();
+        let by_word = self.lights_words() || self.rises();
         let soon = |left: Duration| left < SOON;
-        self.shine.wakes() || (by_word && self.until_line(at).is_some_and(soon))
+        let swept = self.sweep.borrow().moves();
+        swept || self.shine.wakes() || (by_word && self.until_line(at).is_some_and(soon))
     }
 
     /// How long until the next line begins, or the count of the seconds before it goes on.
@@ -1002,7 +1009,7 @@ impl App {
             return None;
         };
         let next = lyrics.lines.iter().filter_map(|line| line.start);
-        let (by_word, rises) = (self.now.settings.finds.looks.by_word, self.rises());
+        let (by_word, rises) = (self.lights_words(), self.rises());
         let sung = lyrics.line_at(at).and_then(|line| lyrics.lines.get(line));
         let each = sung.filter(|_| by_word || rises).into_iter();
         let beats = each.flat_map(|line| line.beats.iter());

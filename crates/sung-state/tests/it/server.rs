@@ -172,7 +172,8 @@ fn whole(stream: &mut TcpStream, body: &str) -> std::io::Result<()> {
     )
 }
 
-/// lrclib.net, which knows one song, and by a search two sets of words for it.
+/// lrclib.net, which knows one song, and by a search two sets of words for it, and the time of each
+/// word for others.
 fn lyrics(stream: &mut TcpStream, path: &str) -> std::io::Result<()> {
     let known = path.starts_with("/api/get") && path.contains("track_name=Lrc");
     let (status, body) = if known {
@@ -186,6 +187,16 @@ fn lyrics(stream: &mut TcpStream, path: &str) -> std::io::Result<()> {
             "instrumental":false,"plainLyrics":null,"syncedLyrics":"[00:01.00]one"},
             {"trackName":"Lrc-1","artistName":"Tester","duration":3,"instrumental":false,
             "plainLyrics":null,"syncedLyrics":"[00:02.00]<00:02.00>Да <00:02.50>нет"}]"#;
+        ("200 OK", body)
+    } else if path.contains("track_name=Timed") && !path.contains("Timed-none") {
+        // A time for each word, of the catalogue's words or of others.
+        let body = if path.contains("Timed-1&") {
+            r#"[{"trackName":"Timed-1","artistName":"Tester","duration":3,"hasWordSync":true,
+            "lyricsfile":"lines:\n- text: one two\n  start_ms: 1100\n  words:\n  - text: one\n    start_ms: 1100\n  - text: ' two'\n    start_ms: 1500\n"}]"#
+        } else {
+            r#"[{"trackName":"Timed-other","artistName":"Tester","duration":3,"hasWordSync":true,
+            "lyricsfile":"lines:\n- text: a b\n  start_ms: 1100\n  words:\n  - text: a\n    start_ms: 1100\n  - text: ' b'\n    start_ms: 1500\n"}]"#
+        };
         ("200 OK", body)
     } else {
         ("200 OK", "[]")

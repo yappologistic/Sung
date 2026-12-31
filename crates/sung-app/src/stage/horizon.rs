@@ -6,10 +6,9 @@
 
 use std::sync::LazyLock;
 
-use rune::{Color, El, ElementShader, Live, Pixels, ShaderSpec, SurfaceFit, col, el};
+use rune::{Color, El, ElementShader, Live, Pixels, ShaderSpec, SurfaceFit, el};
 use sung_model::{BANDS, Scene, Track};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
-use sung_ui::line;
 
 use super::tints::{Shades, mix};
 use super::{Place, beat, ease, flying};
@@ -235,18 +234,13 @@ pub(super) fn view(app: &App, t: &Theme, track: &Track) -> El {
             0.0
         })
         .child(sun());
-    let words = col()
+    let styles = [type_scale::TITLE_LARGE, type_scale::BODY_LARGE];
+    let words = super::names(t, track, styles)
         .key(format!("horizon words {}", track.id.0))
         .transition(motion::through())
         .absolute(space::HUGE, metrics::HEADER + space::S)
         .w(layout.width - 2.0 * space::HUGE - beside)
-        .items_center()
-        .child(line(&*track.title, type_scale::TITLE_LARGE, t.on_surface))
-        .child(line(
-            track.artist_line(),
-            type_scale::BODY_LARGE,
-            t.on_surface_variant,
-        ));
+        .items_center();
     el().w_full()
         .h_full()
         .children(picture)

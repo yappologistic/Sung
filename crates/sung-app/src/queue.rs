@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rune::{
-    Anim, Drag, DragAutoScroll, El, HasPopup, Key, KeyEvent, Phase, PointerPress, ScrollPos, Tx,
-    col, el, row,
+    Anim, Drag, DragAutoScroll, El, HasPopup, Key, KeyEvent, Phase, PointerPress, ScrollPos,
+    ScrollSource, Tx, col, el, row,
 };
 use sung_assets::{CLOSE, MORE, REMOVE};
 use sung_language::{mark, tr, trn};
@@ -180,6 +180,9 @@ pub(crate) fn content(app: &App, t: &Theme, full: bool, room: Room) -> El {
         let list = room.around(key, list).scroll_drag_auto_scroll(drags);
         app.lively(
             list.on_scroll_offset_state(move |app: &mut App, at: ScrollPos, tx: &mut Tx| {
+                if at.source == ScrollSource::Direct {
+                    app.in_queue.touch(Instant::now());
+                }
                 app.queue_scrolled(at.offset[1], full, tx);
             }),
         )
@@ -607,12 +610,49 @@ impl App {
                 return;
             }
         }
-        let queue = &self.now.queue;
+        let queue = Arc::clone(&self.now.queue);
         // Rune lets a list grow and shrink on a spring only while something in it is to stay
         // where it is. That is the song that plays.
-        if let Some(item) = queue.current.and_then(|at| queue.items.get(at)) {
-            tx.keep_on_screen(key(item.key, self.full.is_some()));
+        let full = self.full.is_some();
+        let Some(at) = queue.current else {
+            return;
+        };
+        let on = queue.items.get(at).map(|item| item.key);
+        if let Some(row) = on {
+            tx.keep_on_screen(key(row, full));
         }
+        let was = old.current.and_then(|at| old.items.get(at));
+        if on != was.map(|item| item.key) && self.queue_is_free(full, tx) {
+            let plan = Plan::of(&queue.items, queue.current, self.tall_row().high);
+            tx.scroll_to(scroll_key(full), 0.0, plan.top(at) + above(full));
+        }
+    }
+
+    /// Whether the queue is seen and nobody is at work in it: it goes along with the music then, as
+    /// the words do.
+    fn queue_is_free(&mut self, full: bool, tx: &Tx) -> bool {
+        let shown = if full {
+            self.full == Some(Face::Queue)
+        } else {
+            self.side_shown() == Some(Side::Queue)
+        };
+        let is_held = self.dragged.is_some()
+            || self.swept.is_some_and(|swept| swept.until.is_none())
+            || self.requeued.is_some()
+            || self.chosen.is_some()
+            || self.overlay.is_some();
+        let by_keys = tx.focus_visible() && tx.focus_within(scroll_key(full));
+        shown && !is_held && !by_keys && !self.in_queue.is_there(Instant::now())
+    }
+}
+
+/// How far down the list its first row begins, less what is to stay free above the one that is on
+/// when the list is opened: on the page the facts scroll with the rows.
+fn above(full: bool) -> f32 {
+    if full {
+        metrics::TARGET - metrics::HEADER
+    } else {
+        0.0
     }
 }
 

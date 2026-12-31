@@ -30,6 +30,7 @@ pub(crate) fn dress(app: &App, cx: &mut Cx<App>) -> bool {
     }
     let dark = app.dark(cx.system_dark());
     app.look_at_stage(cx);
+    app.look_at_sweep(cx);
     app.see_window(cx.is_full_screen());
     // Whoever draws a seek bar says so again.
     app.swelling.seen.set(false);

@@ -3,6 +3,7 @@
 import contextlib
 import os
 import time
+from types import SimpleNamespace
 
 CALLS = {}
 
@@ -124,4 +125,7 @@ class YTMusic:
     def get_lyrics(self, name, timestamps):
         if name.startswith("sung"):
             return {"lyrics": "from the catalogue\nwithout times"}
+        if name.startswith("timed"):
+            line = SimpleNamespace(text="One, two", start_time=1000, end_time=2500)
+            return {"lyrics": [line], "hasTimestamps": True}
         return None

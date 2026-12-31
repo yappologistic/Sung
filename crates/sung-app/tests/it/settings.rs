@@ -249,7 +249,7 @@ fn a_setting_is_found_by_its_name_its_words_its_choices_and_its_group() {
                     "set Hide lines that were sung",
                     "set Latin letters underneath",
                     "set Light on the sung line",
-                    "set Light up word by word",
+                    "set Light up",
                     "set Lines follow one another",
                     "set Poster style",
                     "set Second voices underneath",
@@ -399,7 +399,7 @@ fn what_the_desktop_decides_is_said_and_cannot_be_changed() {
 #[test]
 fn every_switch_asks_for_its_setting_and_shows_it() {
     type Make = fn(bool) -> Setting;
-    let switches: [(&str, Make); 40] = [
+    let switches: [(&str, Make); 39] = [
         ("Compact rows", Setting::Compact),
         ("High contrast", Setting::HighContrast),
         ("Bold text", |on| Setting::Stage(Staged::BoldText(on))),
@@ -457,9 +457,6 @@ fn every_switch_asks_for_its_setting_and_shows_it() {
         }),
         ("Mark explicit songs", |on| {
             Setting::Desk(DeskChoice::MarkExplicit(on))
-        }),
-        ("Light up word by word", |on| {
-            Setting::Finds(Find::ByWord(on))
         }),
         ("Centre the lines", |on| Setting::Finds(Find::Centred(on))),
         ("Fade lines that are far", |on| {

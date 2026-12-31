@@ -18,11 +18,12 @@ use sung_assets::EXPAND;
 use sung_language::tr;
 use sung_model::{Loadable, MiniShape, Shortcut, Status, Track};
 use sung_theme::{Theme, metrics, motion, shape, space, type_scale};
-use sung_ui::{line, message};
+use sung_ui::{line, message, runs_left, weighed};
 
 use crate::App;
 use crate::parts::{Slot, song_cover};
 use crate::player::{self, Buttons, seek};
+use crate::sweep::{Place, Setting, Which};
 use crate::window::TITLE;
 use crate::words;
 
@@ -374,7 +375,23 @@ fn card(app: &App, t: &Theme, track: &Track) -> El {
     let room = beside - metrics::TARGET - space::S;
     // The place of the sung line is kept, so nothing moves when it comes and goes.
     let sung = sung_line(app).map(|(at, words)| {
-        line(words, type_scale::BODY_MEDIUM, t.on_surface)
+        // Light runs through it here as well. A line that runs left ends at the other side, where
+        // it is cut.
+        let sung = line(words, type_scale::BODY_MEDIUM, t.on_surface);
+        let sung = if app.is_swept(at) && !runs_left(words) {
+            let which = Which {
+                place: Place::Stage,
+                line: at,
+                voice: None,
+            };
+            let style = weighed(type_scale::BODY_MEDIUM);
+            let setting = Setting::whole(words, style, false).unwrapped();
+            let inks = [t.on_surface, t.on_surface_variant];
+            app.swept(which, words, setting, inks, sung.w(beside))
+        } else {
+            sung
+        };
+        el().child(sung)
             .key(format!("mini line {at}"))
             .absolute(0.0, 0.0)
             .w(beside)

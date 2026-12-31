@@ -169,6 +169,34 @@ fn others_are_all_there_are_the_likeliest_first() {
     assert!(asked.contains("track_name=Song&artist_name=A "), "{asked}");
 }
 
+/// The site has a time for each word in a form of its own, beside the words with a time per line.
+#[test]
+fn a_time_for_each_word_is_taken_where_the_site_has_one() {
+    let file = "lines:\\n- text: one two\\n  start_ms: 1000\\n  end_ms: 3000\\n  words:\\n\
+                \x20 - text: 'one '\\n    start_ms: 1000\\n  - text: two\\n    start_ms: 1500\\n";
+    let rough = entry("Song", "A", 200, Some("[00:01.00]one two"));
+    let fine = rough.replace("202.0", "201.0").replacen(
+        "\"instrumental\"",
+        &format!("\"hasWordSync\":true,\"lyricsfile\":\"{file}\",\"instrumental\""),
+        1,
+    );
+    let (site, _paths) = site(vec![
+        ("404 Not Found", String::new()),
+        ("200 OK", format!("[{rough},{fine}]")),
+    ]);
+    let found = site
+        .find(&song("Song", "A"), &Cancel::new())
+        .unwrap()
+        .unwrap();
+    let beats: Vec<(u128, usize)> = found.lines[0]
+        .beats
+        .iter()
+        .map(|beat| (beat.start.as_millis(), beat.end))
+        .collect();
+    assert_eq!(beats, [(1000, 4), (1500, 7)]);
+    assert_eq!(found.lines[0].beats[1].stop, Some(Duration::from_secs(3)));
+}
+
 #[test]
 fn others_are_none_for_a_song_nobody_sings() {
     let (site, paths) = site(Vec::new());
@@ -176,4 +204,23 @@ fn others_are_none_for_a_song_nobody_sings() {
     song.artists.clear();
     assert_eq!(site.others(&song, &Cancel::new()).unwrap(), []);
     assert!(paths.try_recv().is_err(), "nobody is asked");
+}
+
+/// Only words with a time for each are of use to who has the others already. The site is asked no
+/// more often than it wants, whichever of the two is asked for.
+#[test]
+fn finer_times_are_asked_for_as_considerately_as_words() {
+    let rough = entry("Song", "A", 200, Some("[00:01.00]one two"));
+    let (site, paths) = site(vec![
+        ("200 OK", rough.clone()),
+        ("200 OK", format!("[{rough}]")),
+        ("429 Too Many Requests\r\nRetry-After: 60", String::new()),
+    ]);
+    let track = song("Song", "A");
+    let ask = || site.find_by_word(&track, &Cancel::new());
+    assert_eq!(ask().unwrap(), None, "it has none");
+    assert!(ask().is_err(), "it asks for quiet");
+    assert_eq!(ask().unwrap(), None);
+    assert_eq!(site.find(&track, &Cancel::new()).unwrap(), None);
+    assert_eq!(paths.try_iter().count(), 3);
 }

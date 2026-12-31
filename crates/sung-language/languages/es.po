@@ -3839,8 +3839,8 @@ msgid "Lines"
 msgstr "Líneas"
 
 #: crates/sung-app/src/verses.rs
-msgid "Light up word by word"
-msgstr "Iluminar palabra por palabra"
+msgid "Light up"
+msgstr "Iluminar"
 
 #: crates/sung-app/src/verses.rs
 msgid "Centre the lines"
@@ -3879,8 +3879,20 @@ msgid "Space between lines"
 msgstr "Espacio entre líneas"
 
 #: crates/sung-app/src/verses.rs
-msgid "Asks lrclib.net when a song brings none"
-msgstr "Consulta lrclib.net cuando una canción no trae letra"
+msgid "Asks lrclib.net for lyrics and for the time of each word"
+msgstr "Pide a lrclib.net la letra y el momento de cada palabra"
+
+#: crates/sung-app/src/verses.rs
+msgid "Each letter"
+msgstr "Letras"
+
+#: crates/sung-app/src/verses.rs
+msgid "Each word"
+msgstr "Palabras"
+
+#: crates/sung-app/src/verses.rs
+msgid "Whole line"
+msgstr "Líneas"
 
 #: crates/sung-app/src/verses.rs
 msgid "For Korean, Russian, Greek and Japanese without kanji"
@@ -4742,6 +4754,10 @@ msgstr "Altavoces pequeños"
 #: crates/sung-model/src/sound.rs
 msgid "Lively"
 msgstr "Animado"
+
+#: crates/sung-model/src/stage.rs
+msgid "Flow"
+msgstr "Flujo"
 
 #: crates/sung-model/src/stage.rs
 msgid "Horizon"

@@ -145,7 +145,7 @@ pub(crate) const TITLED: rune::Chrome = rune::Chrome {
 /// What is made while the window rests, so that no frame waits for it. Windows takes 0.4 s for each
 /// of the scenes.
 fn shaders() -> Vec<rune::ShaderSpec> {
-    let mut shaders = vec![sung_ui::cut_shader()];
+    let mut shaders = vec![sung_ui::cut_shader(), crate::sweep::shader()];
     if cfg!(windows) {
         shaders.extend(crate::stage::shaders());
     }
