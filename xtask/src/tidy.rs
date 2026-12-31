@@ -22,6 +22,8 @@
 //! 10. Nothing here leads to where somebody works on it: everybody can read it.
 //! 11. The catalogue of every language has all the words that are marked in the source, with the same
 //!     parts to fill in, and no others. `cargo xtask languages` brings them there.
+//! 12. What the checks on GitHub take from others is named by its commit. A tag can be moved to
+//!     another one, which would then build what people install.
 //!
 //! Each rule is a function over file contents, so the tests can feed it violations.
 
@@ -191,6 +193,11 @@ pub(crate) fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         if let Some(line) = private(&text) {
             problems.push(format!("{file}:{line}: leads to somebody's own session"));
         }
+        if file.starts_with(".github/")
+            && let Some(line) = movable(&text)
+        {
+            problems.push(format!("{file}:{line}: an action without its commit"));
+        }
     }
     crate::languages::check(root, &mut problems)?;
     Ok(problems)
@@ -226,6 +233,21 @@ fn private(text: &str) -> Option<usize> {
     ];
     let is_private = |line: &str| signs.iter().any(|sign| line.contains(sign));
     Some(text.lines().position(is_private)? + 1)
+}
+
+/// Rule 12: the first line with an action that could become another one.
+fn movable(text: &str) -> Option<usize> {
+    let is_movable = |line: &str| {
+        let action = line.trim_start_matches([' ', '-']).strip_prefix("uses:");
+        action.is_some_and(|action| {
+            let action = action.split('#').next().unwrap_or_default().trim();
+            let commit = action.split_once('@').map_or("", |(_, commit)| commit);
+            let is_commit =
+                commit.len() == 40 && commit.bytes().all(|sign| sign.is_ascii_hexdigit());
+            !is_commit && !action.starts_with("./")
+        })
+    };
+    Some(text.lines().position(is_movable)? + 1)
 }
 
 pub(crate) fn shown(root: &Path, path: &Path) -> String {
@@ -546,6 +568,20 @@ mod tests {
         let address = concat!("https://claude.ai/", "code/x");
         assert_eq!(private(&format!("a\nsee {address}\n")), Some(2));
         assert_eq!(private("https://claude.ai\nsession_state"), None);
+    }
+
+    #[test]
+    fn an_action_is_named_by_its_commit() {
+        let commit = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+        for (action, expected) in [
+            ("a/b@v7", Some(2)),
+            ("a/b@main # v7", Some(2)),
+            ("a/b", Some(2)),
+            (&*format!("a/b@{commit} # v7.0.1"), None),
+            ("./.github/own", None),
+        ] {
+            assert_eq!(movable(&format!("steps:\n  - uses: {action}\n")), expected);
+        }
     }
 
     #[test]

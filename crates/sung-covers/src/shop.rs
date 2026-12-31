@@ -3,13 +3,12 @@
 //! The search is described at <https://performance-partners.apple.com/search-api>. The film of an
 //! album is only on its page, in the data that the page brings along for itself.
 
-use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde_json::Value;
 use sung_model::{Art, Track};
-use sung_net::{Cancel, Client, Download, Error, Limits};
+use sung_net::{Cancel, Client, Download, Error, Limits, escaped};
 
 use crate::{names, stream};
 
@@ -203,7 +202,7 @@ impl Shop {
         let items = self.songs(
             &format!(
                 "search?term={}&media=music&entity=song&limit=40&country=us",
-                encode(&words)
+                escaped(&words)
             ),
             cancel,
         )?;
@@ -239,7 +238,7 @@ impl Shop {
         });
         let mut ids: Vec<u64> = albums(found).iter().map(|album| album.id).collect();
         if ids.is_empty() {
-            let words = encode(&format!("{} {album}", song.artist));
+            let words = escaped(&format!("{} {album}", song.artist));
             let question =
                 format!("search?term={words}&media=music&entity=album&limit=20&country=us");
             for value in self.ask(&question, cancel)? {
@@ -456,19 +455,6 @@ fn is_day(text: &str) -> bool {
             4 | 7 => byte == b'-',
             _ => byte.is_ascii_digit(),
         })
-}
-
-/// Percent-encodes everything a query value may not hold (RFC 3986, section 2.3).
-fn encode(text: &str) -> String {
-    let mut encoded = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            let _ = write!(encoded, "%{byte:02X}");
-        }
-    }
-    encoded
 }
 
 #[cfg(test)]

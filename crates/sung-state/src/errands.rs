@@ -183,7 +183,9 @@ fn read_songs(
                         break;
                     };
                     let id = sung_files::track_id(path);
-                    if let Some(song) = known.iter().find(|song| song.id == id) {
+                    // They are by id, and there may be a hundred thousand for each line.
+                    let place = known.binary_search_by(|song| song.id.cmp(&id));
+                    if let Some(song) = place.ok().and_then(|place| known.get(place)) {
                         found.lock().push((at, Arc::clone(song), None));
                     } else if let Ok(Some(song)) = sung_files::read(path, stop) {
                         found

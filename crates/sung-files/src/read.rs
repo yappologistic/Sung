@@ -1,13 +1,12 @@
 //! A file as a song.
 
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sha2::{Digest as _, Sha256};
 use sung_audio::{About, Error};
-use sung_model::{AlbumRef, Art, ArtistRef, Sound, Source, Tags, Track, TrackId};
+use sung_model::{AlbumRef, Art, ArtistRef, Sound, Source, Tags, Track, TrackId, hex};
 use sung_process::Stop;
 
 use crate::walk::{File, single, time};
@@ -28,12 +27,8 @@ pub struct Found {
 /// The id that the song in a file gets. It goes by the path alone, so that a file whose tags were
 /// changed is still the same song.
 pub fn track_id(path: &Path) -> TrackId {
-    let mut id = String::from("local_");
-    for byte in Sha256::digest(path.as_os_str().as_encoded_bytes()) {
-        // Writing into a text cannot fail.
-        let _ = write!(id, "{byte:02x}");
-    }
-    TrackId(id.into())
+    let digest = Sha256::digest(path.as_os_str().as_encoded_bytes());
+    TrackId(format!("local_{}", hex(&digest)).into())
 }
 
 /// Reads a single file. `None` if it is not music, or its name is no text.

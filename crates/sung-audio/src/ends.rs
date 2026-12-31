@@ -4,26 +4,22 @@
 //! sound is without that. `FFmpeg` 6.1 plays the filling too, which is a gap of up to 21 ms before
 //! the next song, so it is told where to stop. Newer versions stop there by themselves.
 //!
-//! An MP4 file is a tree of boxes, each a length, a name of four letters and what it holds
-//! (ISO/IEC 14496-12). Read here are, in the first track of sound, the length of the track (`mdhd`)
+//! Read here are, in the first track of sound, the length of the track (`mdhd`)
 //! and how much of its beginning is left out (`elst`).
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, Seek};
 use std::ops::Range;
 use std::path::Path;
 use std::time::Duration;
 
-/// The most boxes that are looked at. A song has some twenty.
-const BOXES: usize = 256;
+use crate::about::Boxes;
 
 /// How long the sound in this file is, if it is an MP4 file that says so.
 pub(crate) fn length(path: &Path) -> Option<Duration> {
-    let mut boxes = Boxes {
-        file: File::open(path).ok()?,
-        left: BOXES,
-    };
-    let whole = 0..boxes.file.metadata().ok()?.len();
+    let file = File::open(path).ok()?;
+    let whole = 0..file.metadata().ok()?.len();
+    let mut boxes = Boxes::new(file, whole.end);
     let start: [u8; 8] = boxes.read(0)?;
     if !start.ends_with(b"ftyp") {
         return None;
@@ -39,54 +35,16 @@ pub(crate) fn length(path: &Path) -> Option<Duration> {
     }
 }
 
-struct Boxes<F> {
-    file: F,
-    /// Boxes that may still be looked at.
-    left: usize,
-}
-
 impl<F: Read + Seek> Boxes<F> {
-    fn read<const N: usize>(&mut self, at: u64) -> Option<[u8; N]> {
-        let mut bytes = [0; N];
-        self.file.seek(SeekFrom::Start(at)).ok()?;
-        self.file.read_exact(&mut bytes).ok()?;
-        Some(bytes)
-    }
-
-    fn number(&mut self, at: u64) -> Option<u32> {
-        self.read(at).map(u32::from_be_bytes)
-    }
-
-    /// What the first box with this name in `within` holds.
-    fn find(&mut self, within: Range<u64>, name: [u8; 4]) -> Option<Range<u64>> {
-        let mut at = within.start;
-        while at < within.end {
-            self.left = self.left.checked_sub(1)?;
-            let mut length = u64::from(self.number(at)?);
-            let mut head = 8;
-            if length == 1 {
-                // It did not fit, and follows the name.
-                length = self.read(at + 8).map(u64::from_be_bytes)?;
-                head = 16;
-            }
-            let end = at.checked_add(length).filter(|_| length >= head)?;
-            if self.read(at + 4)? == name {
-                return Some(at + head..end.min(within.end));
-            }
-            at = end;
-        }
-        None
-    }
-
     /// Whether a track is one of sound, and not a picture or a list of chapters.
-    fn is_sound(&mut self, track: Range<u64>) -> Option<bool> {
+    pub(crate) fn is_sound(&mut self, track: Range<u64>) -> Option<bool> {
         let media = self.find(track, *b"mdia")?;
         let kind = self.find(media, *b"hdlr")?.start + 8;
         Some(self.read(kind)? == *b"soun")
     }
 
     /// The length that a track says it has.
-    fn told(&mut self, track: Range<u64>) -> Option<Duration> {
+    pub(crate) fn told(&mut self, track: Range<u64>) -> Option<Duration> {
         let media = self.find(track.clone(), *b"mdia")?;
         let edits = self.find(track, *b"edts")?;
         let edits = self.find(edits, *b"elst")?.start;
@@ -133,10 +91,7 @@ mod tests {
 
     /// Whether it is a track of sound, and how long it says it is.
     fn told(track: &[u8]) -> (Option<bool>, Option<Duration>) {
-        let mut boxes = Boxes {
-            file: Cursor::new(track),
-            left: BOXES,
-        };
+        let mut boxes = Boxes::new(Cursor::new(track), track.len() as u64);
         let Some(inside) = boxes.find(0..track.len() as u64, *b"trak") else {
             return (None, None);
         };

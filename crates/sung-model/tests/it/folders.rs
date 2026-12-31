@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use sung_model::{Folder, FolderEdit};
+use sung_testkit::Dice;
 
 fn names(all: &[Folder]) -> Vec<(&str, Vec<&str>)> {
     all.iter()
@@ -36,13 +37,8 @@ fn a_playlist_is_in_one_folder_and_stays_when_that_goes() {
 /// what was there.
 #[test]
 fn whatever_is_done_the_limits_hold() {
-    let mut seed = 7_u64;
-    let mut random = move |below: u64| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed % below
-    };
+    let mut dice = Dice(7);
+    let mut random = |below: usize| dice.below(below) as u64;
     let mut all = Vec::new();
     for _ in 0..20_000 {
         let list: Arc<str> = format!("list {}", random(3_000)).into();

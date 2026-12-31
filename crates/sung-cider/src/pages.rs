@@ -7,9 +7,9 @@ use sung_model::{
     Album, Artist, ArtistRef, Collection, CollectionKind, More, PageBody, PageRequest, Playlist,
     SearchFilter, SearchResults, Shelf, Track, View,
 };
-use sung_net::Cancel;
+use sung_net::{Cancel, escaped};
 
-use crate::connection::{Api, Connection, Trouble, escaped};
+use crate::connection::{Api, Connection, Trouble};
 use crate::rows::{Row, Rows, is_own, remote};
 
 /// The most rows of one collection. Apple gives a hundred at a time.

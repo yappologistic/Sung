@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import math
+import random
 import re
 import struct
 import sys
@@ -58,6 +59,8 @@ LIKED, RATED, QUEUE, LOG, REPORTS, SALTS = ["s0-1"], {}, {}, [], [], set()
 FAULTS = {"away": False, "refuse": False, "slow": 0.0, "words": False}
 # A row without its name in every playlist, numbers at their ends, and so many songs in "Mine".
 FAULTS |= {"hole": False, "ends": False, "long": 0}
+# The number that chance begins with when answers are damaged.
+FAULTS |= {"odd": 0}
 END = 2**63 - 1
 NEXT = [100]
 
@@ -125,6 +128,29 @@ def in_folder(folder):
 
 def album_of(song):
     return ALBUMS[SONGS[song]["album"]]
+
+
+ODD = [None, True, -1, 0, 7, END, 2**64, -1.5e300, "", " ", "x", "é" * 300, "\0/../?&", [], [[]], {}]
+
+
+def odd(said, rate=0.06):
+    """The same answer with a few values replaced, left out or repeated."""
+    if random.random() < rate:
+        return random.choice(ODD)
+    if isinstance(said, dict):
+        return {name: odd(value) for name, value in said.items() if random.random() > 0.03}
+    if isinstance(said, list):
+        return [odd(row) for row in said for _ in range(random.choice([1] * 18 + [0, 2]))]
+    return said
+
+
+def written(said, inner=None):
+    """An answer as it is sent. What is `inner` in it says whether it worked, and stays."""
+    if FAULTS["odd"]:
+        random.seed(FAULTS["odd"] + len(LOG))
+        said = {inner: {**odd(said[inner], 0), "status": "ok"}} if inner else odd(said)
+        return json.dumps(said).encode()[: None if random.random() > 0.03 else random.randrange(99)]
+    return json.dumps(said).encode()
 
 
 class Subsonic:
@@ -341,7 +367,7 @@ class Subsonic:
         except Failed as error:
             code = self.CODES.get(error.args[0], 0)
             answer = {**head, "status": "failed", "error": {"code": code, "message": "no"}}
-        return handler.send(200, json.dumps({"subsonic-response": answer}).encode())
+        return handler.send(200, written({"subsonic-response": answer}, "subsonic-response"))
 
 
 class Jellyfin:
@@ -530,7 +556,7 @@ class Jellyfin:
             start, count = int(one.get("StartIndex", 0)), int(one.get("Limit", 100_000))
             rows = found[start : start + count]
             found = {"Items": rows, "TotalRecordCount": len(found), "StartIndex": start}
-        return handler.send(200, json.dumps(found).encode())
+        return handler.send(200, written(found))
 
 
 class Handler(BaseHTTPRequestHandler):

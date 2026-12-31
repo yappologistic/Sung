@@ -230,13 +230,41 @@ fn the_folders_of_the_old_library_are_looked_through() {
     rig.until(|now| now.sources.files.songs == 1 && now.library.albums.len() == 1);
 }
 
+/// Somebody who names a song has one in a folder in mind before one from anywhere.
+#[test]
+fn words_play_a_song_of_a_folder_before_one_from_the_search() {
+    let (mut rig, _) = with_folder(&[("a.flac", "Alpha")]);
+    let find = |words: &str| Command::PlayFound {
+        words: words.into(),
+        queue: false,
+    };
+    rig.send(find("alpha ann"));
+    let playing = |now: &Snapshot, title: &str| {
+        let track = now.player.track.as_ref();
+        track.is_some_and(|track| &*track.title == title)
+    };
+    rig.until(|now| playing(now, "Alpha"));
+    rig.send(find("long-7 long-8"));
+    rig.until_playing("long-7");
+}
+
 #[test]
 fn stopping_keeps_what_was_read() {
     let mut rig = Rig::new();
     let music = rig.home.join("music");
-    song(&music.join("0.flac"), "Song");
+    // Of a kind that is asked about with a program, which takes a while.
+    fs::create_dir_all(&music).unwrap();
+    let sound = [
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=440:d=2",
+        "-metadata",
+        "title=Song",
+    ];
+    ffmpeg(&sound, &music.join("0.wav"));
     for copy in 1..200 {
-        fs::hard_link(music.join("0.flac"), music.join(format!("{copy}.flac"))).unwrap();
+        fs::hard_link(music.join("0.wav"), music.join(format!("{copy}.wav"))).unwrap();
     }
     rig.send(Command::AddFolder(music));
     // It says how many songs it has read before it hands them over.

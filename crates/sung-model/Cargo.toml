@@ -13,6 +13,7 @@ sung-language.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+sung-testkit.workspace = true
 
 [lints]
 workspace = true

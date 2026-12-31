@@ -480,6 +480,7 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use sung_model::{Source, TrackId};
+    use sung_testkit::Dice;
 
     use super::*;
 
@@ -742,13 +743,8 @@ mod tests {
     /// in order; and a pause is never undone by an old reading.
     #[test]
     fn it_always_comes_to_agree_with_cider() {
-        let mut dice = 0x2545_f491_4f6c_dd1d_u64;
-        let mut roll = |end: u64| {
-            dice ^= dice << 13;
-            dice ^= dice >> 7;
-            dice ^= dice << 17;
-            dice % end
-        };
+        let mut dice = Dice(1);
+        let mut roll = |end: usize| dice.below(end);
         for round in 0..400 {
             let mut room = Room::new(TENTH * u32::try_from(roll(25)).unwrap());
             let mut key = 0;

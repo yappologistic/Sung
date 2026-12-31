@@ -1,7 +1,6 @@
 //! Which server there is, whether it answers, and what can be asked of it.
 
 use std::collections::HashSet;
-use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -158,20 +157,6 @@ pub fn address(typed: &str) -> Option<Arc<str>> {
     let fits =
         matches!(&*scheme, "http" | "https") && (!host.is_empty() || is_v6) && !rest.contains(odd);
     fits.then(|| format!("{scheme}://{rest}").into())
-}
-
-/// Text inside an address.
-pub(crate) fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            // Writing to a string cannot fail.
-            let _ = write!(out, "%{byte:02X}");
-        }
-    }
-    out
 }
 
 /// A page and where it goes on.

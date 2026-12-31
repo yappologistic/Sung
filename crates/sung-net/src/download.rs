@@ -105,7 +105,9 @@ impl Client {
         progress: &mut impl FnMut(Progress),
     ) -> Result<bool, Error> {
         let last = state.have + state.range - 1;
-        let last = state.total.map_or(last, |total| last.min(total - 1));
+        let last = state
+            .total
+            .map_or(last, |total| last.min(total.saturating_sub(1)));
         let range = format!("bytes={}-{last}", state.have);
         let mut headers: Vec<(&str, &str)> = what
             .headers

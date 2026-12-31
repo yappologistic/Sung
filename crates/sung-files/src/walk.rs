@@ -163,7 +163,9 @@ impl Walk {
                 // Links to folders are not followed: they lead round in circles.
                 Ok(kind) if kind.is_dir() && !is_closed(&entry) => folders.push(path),
                 Ok(kind) if kind.is_dir() => {}
-                Ok(_) if is_music(&path) && !is_closed(&entry) => music.push(path),
+                Ok(kind) if is_music(&path) && !is_closed(&entry) => {
+                    music.push((path, kind.is_symlink()));
+                }
                 // Also a hidden one: Windows' own player hides the covers it saves.
                 Ok(_) if is_picture(&path) => pictures.push(path),
                 Ok(_) => {}
@@ -173,9 +175,15 @@ impl Walk {
         let beside = Beside::new(pictures);
         // The same order every time, whatever the disk says.
         music.sort();
-        for path in music {
+        // Asking for the one name of a file looks at every folder above it. Windows may also have a
+        // short form for it.
+        let named = canonical(folder).ok().filter(|_| !cfg!(windows));
+        for (path, is_link) in music {
+            let plain = named.as_ref().filter(|_| !is_link);
+            let plain = plain.and_then(|folder| Some(folder.join(path.file_name()?)));
             // A link stands for what it leads to.
-            match canonical(&path).and_then(|path| file(path, &beside)) {
+            let path = plain.map_or_else(|| canonical(&path), Ok);
+            match path.and_then(|path| file(path, &beside)) {
                 Ok(Some(file)) => self.files.push(file),
                 Ok(None) => {}
                 // It went away in this moment, or leads nowhere.
@@ -234,12 +242,25 @@ impl Beside {
 
 /// A single file, if it is music.
 pub(crate) fn single(path: &Path) -> io::Result<Option<File>> {
-    let path = canonical(path)?;
-    if !is_music(&path) || path.to_str().is_none() {
-        return Ok(None);
+    Singles::default().file(path)
+}
+
+/// Files that are asked for one by one. Many are often of one folder, which is read once for its
+/// pictures.
+#[derive(Default)]
+pub(crate) struct Singles(HashMap<PathBuf, Beside>);
+
+impl Singles {
+    /// One of them, if it is music.
+    pub(crate) fn file(&mut self, path: &Path) -> io::Result<Option<File>> {
+        let path = canonical(path)?;
+        if !is_music(&path) || path.to_str().is_none() {
+            return Ok(None);
+        }
+        let folder = path.parent().unwrap_or(&path).to_owned();
+        let beside = self.0.entry(folder).or_insert_with(|| Beside::of(&path));
+        file(path, beside)
     }
-    let beside = Beside::of(&path);
-    file(path, &beside)
 }
 
 /// `None` if it is a pipe or the like, which nobody should open.
