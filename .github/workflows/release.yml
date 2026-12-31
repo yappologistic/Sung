@@ -132,9 +132,11 @@ jobs:
           name: sung-next-linux-${{ matrix.machine }}
           path: built
       - name: System packages
+        # The last one lets flatpak-builder read the icon, which is an SVG.
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends elfutils flatpak flatpak-builder
+          sudo apt-get install -y --no-install-recommends \
+            elfutils flatpak flatpak-builder librsvg2-common
       - run: packaging/flatpak.sh dist built/*.tar.gz
       - uses: actions/upload-artifact@v7
         with:
