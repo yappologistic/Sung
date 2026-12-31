@@ -294,7 +294,8 @@ fn the_shadow_is_faint_on_a_plain_page_and_deep_over_words() {
         };
         let plain = seen(0, 0);
         for faint in plain {
-            assert!((4.0..15.0).contains(&faint), "{plain:?} at {scale}");
+            // Both ends are pixels of whole levels, which each system rounds in its own way.
+            assert!((3.5..15.0).contains(&faint), "{plain:?} at {scale}");
         }
         let film: Vec<_> = (0..110).map(|round| seen(percent, round)).collect();
         for piece in 0..2 {

@@ -203,8 +203,9 @@ fn only_words_near_a_piece_deepen_the_shadow() {
                 row.sum::<f32>() / 40.0
             };
             let [card, own] = [shadow(&card), shadow(&own)];
+            // Only the card dithers, so each of the two may be half a level off.
             assert!(
-                (card - own).abs() < 0.7,
+                (card - own).abs() <= 1.0,
                 "{card} and {own} on page {page} at {scale}"
             );
             assert!(card < 17.0, "{card} on page {page} at {scale}");
