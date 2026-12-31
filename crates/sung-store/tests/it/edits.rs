@@ -9,6 +9,7 @@ use sung_model::{
     Rules, Track, TrackId,
 };
 use sung_store::{Edited, Event, Store, What};
+use sung_testkit::Dice;
 
 use crate::{next, next_library, open, song};
 
@@ -76,16 +77,6 @@ fn contents(list: Playlist) -> (String, Option<String>, Vec<String>) {
 fn rows(state: &(String, Option<String>, Vec<String>), which: &[usize]) -> Vec<(usize, TrackId)> {
     let id = |index: &usize| TrackId(state.2.get(*index).map_or("none", |id| &**id).into());
     which.iter().map(|index| (*index, id(index))).collect()
-}
-
-/// A small generator with a fixed start, so that a failure can be repeated.
-pub(crate) struct Dice(pub(crate) u64);
-
-impl Dice {
-    pub(crate) fn below(&mut self, most: usize) -> usize {
-        self.0 = self.0.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(11);
-        usize::try_from(self.0 >> 33).unwrap() % most
-    }
 }
 
 /// Whatever is done to a playlist, taking all of it back in the reverse order goes through the

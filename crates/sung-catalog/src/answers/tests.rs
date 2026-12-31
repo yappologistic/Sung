@@ -4,23 +4,12 @@
 use std::collections::HashSet;
 use std::fs;
 
-use sung_model::{Collection, CollectionKind, Track};
+use sung_model::{Art, Collection, CollectionKind, Track};
+use sung_testkit::Dice;
 
 use serde_json::json;
 
 use super::*;
-
-/// Numbers that look like chance and are the same every time (George Marsaglia, "Xorshift RNGs").
-struct Dice(u64);
-
-impl Dice {
-    fn below(&mut self, end: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 >> 1).unwrap() % end.max(1)
-    }
-}
 
 /// The real answers in `tests/answers`, by name.
 fn real() -> Vec<(String, Value)> {
@@ -65,7 +54,7 @@ fn places(value: &Value, place: &mut String, all: &mut Vec<String>) {
 
 /// Something of another kind, or almost the same.
 fn odd(dice: &mut Dice, was: &Value) -> Value {
-    match dice.below(12) {
+    match dice.below(13) {
         0 => Value::Null,
         1 => Value::Bool(true),
         2 => json!(-1),
@@ -77,6 +66,7 @@ fn odd(dice: &mut Dice, was: &Value) -> Value {
         8 => json!({}),
         9 => json!([was]),
         10 => json!({"runs": [{"text": was}]}),
+        11 => json!("/somebody/a.png"),
         _ => json!("MPRE\u{1f3b5}"),
     }
 }
@@ -124,6 +114,12 @@ fn texts<'a>(value: &'a Value, all: &mut HashSet<&'a str>) {
 struct Said<'a>(HashSet<&'a str>);
 
 impl Said<'_> {
+    /// A picture is one that the site named, and never a file on this computer.
+    fn has_art(&self, art: Option<&Art>) {
+        let is_theirs = |art: &Art| art.0.starts_with("http") && self.0.contains(&*art.0);
+        assert!(art.is_none_or(is_theirs), "{art:?}");
+    }
+
     fn has_songs(&self, songs: &[Arc<Track>]) {
         for song in songs {
             assert!(self.0.contains(&*song.id.0) && self.0.contains(&*song.title));
@@ -131,7 +127,7 @@ impl Said<'_> {
                 assert!(self.0.contains(&*artist.name), "{artist:?}");
                 assert!(artist.id.as_ref().is_none_or(|id| self.0.contains(&**id)));
             }
-            assert!(song.art.as_ref().is_none_or(|art| self.0.contains(&*art.0)));
+            self.has_art(song.art.as_ref());
         }
     }
 
@@ -139,6 +135,7 @@ impl Said<'_> {
         for group in groups {
             let id = &*group.id.id;
             assert!(!id.is_empty() && self.0.contains(&*group.title));
+            self.has_art(group.art.as_ref());
             match group.id.kind {
                 CollectionKind::Album => assert!(id.starts_with("MPRE") && self.0.contains(id)),
                 CollectionKind::Artist => assert!(self.0.contains(id)),

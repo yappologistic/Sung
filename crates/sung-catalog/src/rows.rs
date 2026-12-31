@@ -143,7 +143,9 @@ pub(crate) fn line(runs: &[Value], is_mixed: bool) -> Line {
 /// The largest of the pictures at a place.
 pub(crate) fn art(from: &Value, place: &str) -> Option<Art> {
     let largest = list(from, place).last()?;
-    text(largest, "url").map(|url| Art(url.into()))
+    // Anything else would be the path of a file here.
+    let url = text(largest, "url").filter(|url| url.starts_with("http"))?;
+    Some(Art(url.into()))
 }
 
 fn is_explicit(row: &Value, badges: &str) -> bool {
