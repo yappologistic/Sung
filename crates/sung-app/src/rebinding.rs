@@ -222,9 +222,13 @@ fn cap(t: &Theme, words: &str) -> El {
 
 /// The keys of a row, or that it has none.
 fn caps(t: &Theme, chords: &[Chord]) -> El {
-    let none = chords
-        .is_empty()
-        .then(|| line("No key", type_scale::LABEL_MEDIUM, t.on_surface_variant));
+    let none = chords.is_empty().then(|| {
+        line(
+            tr!("No key"),
+            type_scale::LABEL_MEDIUM,
+            t.on_surface_variant,
+        )
+    });
     row()
         .shrink_by(0.0)
         .gap(space::XS)

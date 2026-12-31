@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use rune::{Drag, El, HasPopup, Phase, Tx};
 use sung_assets::{CHECK, COLUMNS};
-use sung_language::{tr, trn};
+use sung_language::{Language, tr, trn};
 use sung_model::{
     Column, Columns, Command, Fact, Known, Layout, Question, Setting, Table, Track, time_of,
 };
@@ -32,12 +32,18 @@ pub(crate) struct Cells([f32; Column::ALL.len()]);
 
 /// The least a column takes, so that a word can still be read in it and its name beside the arrow.
 fn least(column: Column) -> f32 {
+    // "Plays" and "3 weeks ago" are longer in other languages.
+    let more = match sung_language::now() {
+        Language::English => 0.0,
+        _ => space::XL,
+    };
     match column {
         Column::Title => 120.0,
         Column::Artist | Column::Album => 80.0,
-        Column::Added | Column::Heard => 96.0,
+        Column::Added | Column::Heard => 96.0 + more,
         Column::Genre | Column::Source => 72.0,
-        Column::Year | Column::Plays | Column::Stars => 64.0,
+        Column::Year | Column::Stars => 64.0,
+        Column::Plays => 64.0 + more,
         Column::Length => 0.0,
     }
 }

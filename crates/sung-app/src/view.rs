@@ -128,7 +128,7 @@ pub(crate) fn view(app: &App, cx: &mut Cx<App>) -> El {
             let side_pane = pane(app, &layout, place, content)
                 .key("side")
                 .role("complementary")
-                .label(name);
+                .label(tr(name));
             let both = el()
                 .key("side place")
                 .absolute(span.x, 0.0)

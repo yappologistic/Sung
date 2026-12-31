@@ -263,15 +263,11 @@ fn month(date: Date) -> &'static str {
 fn date_words(date: Date, weekday: Option<&str>) -> String {
     let Date { year, day, .. } = date;
     let month = month(date);
-    match weekday {
-        Some(weekday) => tr!(
-            "{weekday} {day} {month} {year}",
-            weekday = tr(weekday),
-            day,
-            month,
-            year
-        ),
-        None => tr!("{day} {month} {year}", day, month, year),
+    if let Some(weekday) = weekday {
+        let weekday = tr(weekday);
+        tr!("{weekday} {day} {month} {year}", weekday, day, month, year)
+    } else {
+        tr!("{day} {month} {year}", day, month, year)
     }
 }
 

@@ -15,7 +15,9 @@ use rune::{Anim, El, HasPopup, TextStyle, Tx, el, icon, row, text};
 use rusty_glass::{Edge, Glass, Selection, scroll_edge};
 use sung_assets::{BACK, CLOSE, MORE, PLUS, SEARCH, SETTINGS, SHUFFLE, TRASH};
 use sung_language::{mark, tr, trn};
-use sung_model::{CollectionId, CollectionKind, Loadable, PageBody, PageRequest, Source, View};
+use sung_model::{
+    CollectionId, CollectionKind, Loadable, PageBody, PageRequest, SearchFilter, Source, View,
+};
 use sung_theme::{Theme, metrics, motion, space, state, type_scale};
 use sung_ui::{Field, IconButton, heading, weighed};
 
@@ -649,12 +651,14 @@ fn library_choice(
     };
     let in_line = layout.list.is_none() && choice_in_line(app);
     let tabs = tabs(app);
-    let cell = if in_line {
+    let room = span.width - 2.0 * margin;
+    let each = if in_line {
         metrics::CHOICE
     } else {
-        cell(span.width - 2.0 * margin, tabs.len())
+        cell(room, tabs.len())
     };
-    let choices: Vec<_> = tabs.iter().map(|(_, name)| (tr(name), cell)).collect();
+    let names: Vec<_> = tabs.iter().map(|(_, name)| tr(name)).collect();
+    let choices = cells(room, each, &names);
     let chosen = tabs.iter().position(|(tab, _)| *tab == app.tab);
     let marks = marks(
         app,
@@ -696,8 +700,9 @@ fn source_choice(
 ) -> El {
     let views = sources::views(source);
     let shown = source_shown(app.nav.page());
-    let each = cell(width - 2.0 * app.layout.get().class.margin(), views.len());
-    let choices: Vec<(&str, f32)> = views.iter().map(|(_, name)| (tr(name), each)).collect();
+    let room = width - 2.0 * app.layout.get().class.margin();
+    let names: Vec<_> = views.iter().map(|(_, name)| tr(name)).collect();
+    let choices = cells(room, cell(room, views.len()), &names);
     let chosen = shown.and_then(|(_, view)| views.iter().position(|(kind, _)| *kind == view));
     let key = format!("source kinds {}", views.len());
     let marks = marks(
@@ -767,22 +772,13 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
         .quick()
         .child(field)
         .el();
-    let filters = app.search.filters_in(room - 2.0 * space::XS);
-    let each = cell(room, filters.len());
-    let choices: Vec<_> = if each < NARROW {
-        // The longest but one has a short name that says as much beside the others.
-        let short = |name| {
-            if name == "Playlists" {
-                tr!("Lists")
-            } else {
-                tr(name)
-            }
-        };
-        let names = filters.iter().map(|(_, name)| short(*name));
-        shared(room, &names.collect::<Vec<_>>())
-    } else {
-        filters.iter().map(|(_, name)| (tr(name), each)).collect()
-    };
+    let mut filters = app.search.filters_in(room - 2.0 * space::XS);
+    let mut choices = filter_cells(room, &filters);
+    // The words of another language may be longer than there is room for.
+    if marks_width(&choices) > room {
+        app.search.leave_one_out(&mut filters);
+        choices = filter_cells(room, &filters);
+    }
     let chosen = filters
         .iter()
         .position(|(filter, _)| *filter == app.search.filter);
@@ -813,9 +809,57 @@ fn search(app: &App, group: &mut rusty_glass::Group, width: f32, glass: Glass) -
 
 // ---- A choice on glass ---------------------------------------------------------------------
 
-/// Under this the longest word, "Podcasts", does not fit in the larger style: it is 63.1 wide, and
-/// 66.2 as bold text.
+/// The cells for the kinds to search for.
+fn filter_cells(room: f32, filters: &[(SearchFilter, &'static str)]) -> Vec<(&'static str, f32)> {
+    let each = cell(room, filters.len());
+    let names: Vec<_> = filters.iter().map(|(_, name)| tr(name)).collect();
+    if names.iter().all(|name| each >= roomy(name)) {
+        return names.into_iter().map(|name| (name, each)).collect();
+    }
+    // The longest but one has a short name that says as much beside the others.
+    let short = |name| {
+        if name == "Playlists" {
+            tr!("Lists")
+        } else {
+            tr(name)
+        }
+    };
+    let names: Vec<_> = filters.iter().map(|(_, name)| short(*name)).collect();
+    shared(room, &names)
+}
+
+/// Under this the longest word in English, "Podcasts", does not fit in the larger style: it is 63.1
+/// wide, and 66.2 as bold text.
 const NARROW: f32 = 68.0;
+
+/// How long a word is, in letters of the usual width.
+fn letters(name: &str) -> f32 {
+    let wide = |c| match c {
+        'i' | 'l' | 't' => 0.5,
+        'm' => 1.5,
+        _ => 1.0,
+    };
+    name.chars().map(wide).sum()
+}
+
+/// What a word needs in the larger style.
+fn roomy(name: &str) -> f32 {
+    /// The width of a usual letter in it, as bold text.
+    const LETTER: f32 = 9.0;
+    NARROW.max(letters(name) * LETTER)
+}
+
+/// Equal cells for these names, or some that go by the words where the longest would not fit even in
+/// the smallest style. In English they all do.
+fn cells(room: f32, each: f32, names: &[&'static str]) -> Vec<(&'static str, f32)> {
+    /// The width of a usual letter in it.
+    const LETTER: f32 = 6.8;
+    if names.iter().all(|name| letters(name) * LETTER <= each) {
+        names.iter().map(|name| (*name, each)).collect()
+    } else {
+        shared(room, names)
+    }
+}
 
 /// How wide one of `count` cells is where `room` is left for them and their padding.
 #[expect(clippy::cast_precision_loss, reason = "a handful")]
@@ -828,26 +872,23 @@ pub(crate) fn cell(room: f32, count: usize) -> f32 {
 /// Cells for these names where equal ones would be too small for the longest: as wide as the word
 /// with as much beside each as there is room for, and never too small to hit.
 fn shared(room: f32, names: &[&'static str]) -> Vec<(&'static str, f32)> {
-    /// The width of a usual letter in the smaller style.
-    const LETTER: f32 = 8.0;
-    let wide = |name: &str, beside: f32| {
-        let letters = name.chars().map(|c| match c {
-            'i' | 'l' | 't' => 0.5,
-            'm' => 1.5,
-            _ => 1.0,
-        });
-        (letters.sum::<f32>() * LETTER + beside).max(metrics::TARGET)
+    /// The width of a usual letter in the smaller style, and of one with nothing to spare.
+    const LETTER: [f32; 2] = [8.0, 7.3];
+    let with = |letter: f32, beside: u8| {
+        names.iter().map(move |name| {
+            let wide = letters(name) * letter + f32::from(beside);
+            (*name, wide.max(metrics::TARGET))
+        })
     };
-    let with = |beside: u8| {
-        names
-            .iter()
-            .map(move |name| (*name, wide(name, beside.into())))
-    };
-    let fits = |beside: &u8| {
-        let whole: f32 = with(*beside).map(|(_, wide)| wide).sum();
+    let fits = |letter: f32, beside: u8| {
+        let whole: f32 = with(letter, beside).map(|(_, wide)| wide).sum();
         whole <= room - 2.0 * space::XS
     };
-    with((0..=32).rev().find(fits).unwrap_or(0)).collect()
+    let [usual, least] = LETTER;
+    match (0..=32).rev().find(|beside| fits(usual, *beside)) {
+        Some(beside) => with(usual, beside).collect(),
+        None => with(least, 0).collect(),
+    }
 }
 
 /// The width of the piece that holds these cells.
@@ -885,7 +926,7 @@ pub(crate) fn marks(
         } else {
             weighed(style)
         }
-    } else if least < NARROW {
+    } else if cells.iter().any(|(name, wide)| *wide < roomy(name)) {
         weighed(type_scale::LABEL_MEDIUM)
     } else {
         weighed(type_scale::LABEL_LARGE)

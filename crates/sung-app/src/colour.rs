@@ -175,7 +175,7 @@ pub(crate) fn setting(app: &App) -> Entry {
     Entry::new(
         mark!("Colour"),
         Some(now),
-        sung_ui::setting_over(t, mark!("Colour"), None, body).key(row_key(mark!("Colour"))),
+        sung_ui::setting_over(t, tr!("Colour"), None, body).key(row_key(mark!("Colour"))),
     )
     .with(&[tr!("Any colour")])
 }

@@ -45,8 +45,10 @@ pub(crate) fn main(app: &App) -> El {
             None => library(app, width),
         },
         Page::Root(Destination::Discover) => crate::discover::discover(app, width),
-        Page::Explore { what, title } => crate::discover::whole(app, what, title, width),
-        Page::Shelf { from, title } => whole_shelf(app, from, title, width),
+        Page::Explore { what, title } => {
+            crate::discover::whole(app, what, words::shelf(title), width)
+        }
+        Page::Shelf { from, title } => whole_shelf(app, from, words::shelf(title), width),
         Page::Collection(id) => collection(app, id, width),
         Page::Following => following::following(app, width),
         Page::Statistics => crate::statistics::statistics(app),

@@ -45,3 +45,34 @@ pub fn decimal(value: f64, digits: usize) -> String {
         number.replacen('.', point, 1)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Language, choose, follow_system, now};
+
+    /// One test for all that a program says once: a language is spoken by all of it.
+    #[test]
+    fn numbers_are_written_as_the_language_does() {
+        for (tags, language) in [
+            (&["es_MX.UTF-8"][..], Language::Spanish),
+            (&["fr-FR", "ES", "en"], Language::Spanish),
+            (&["en-GB", "es"], Language::English),
+            (&["C", "POSIX", "system", ""], Language::English),
+            (&[], Language::English),
+        ] {
+            follow_system(tags);
+            assert_eq!(now(), language, "{tags:?}");
+        }
+        assert_eq!(grouped(812), "812");
+        assert_eq!(grouped(1234), "1,234");
+        assert_eq!(grouped(1_234_567), "1,234,567");
+        assert_eq!(decimal(1.5, 1), "1.5");
+        choose(Language::Spanish);
+        assert_eq!(grouped(1234), "1234");
+        assert_eq!(grouped(1_234_567), "1\u{202f}234\u{202f}567");
+        assert_eq!(decimal(1.5, 1), "1,5");
+        choose(Language::System);
+        assert_eq!(now(), Language::English);
+    }
+}

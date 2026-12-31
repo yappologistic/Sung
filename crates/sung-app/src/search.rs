@@ -95,15 +95,17 @@ impl Search {
         #[expect(clippy::cast_precision_loss, reason = "a handful")]
         let needed = filters.len() as f32 * metrics::TARGET;
         if needed > room {
-            let last = filters.len() - 1;
-            let away = if self.filter == SearchFilter::Podcasts {
-                last.saturating_sub(1)
-            } else {
-                last
-            };
-            filters.remove(away);
+            self.leave_one_out(&mut filters);
         }
         filters
+    }
+
+    /// Takes the last one away that is not shown.
+    pub(crate) fn leave_one_out(&self, filters: &mut Vec<(SearchFilter, &'static str)>) {
+        let is_shown = |(filter, _): &(SearchFilter, _)| *filter == self.filter;
+        if let Some(away) = filters.iter().rposition(|one| !is_shown(one)) {
+            filters.remove(away);
+        }
     }
 
     /// Looks in another place for the same words.

@@ -207,7 +207,8 @@ pub(crate) fn dialog_of(app: &App, form: &Form) -> El {
         .key(if *link == Link::Ready { "is" } else { "asks" })
         .w_full()
         .child(body);
-    dialog(t, "dialog", kind.title(), body, buttons).modal(true, |app: &mut App| app.overlay = None)
+    dialog(t, "dialog", tr(kind.title()), body, buttons)
+        .modal(true, |app: &mut App| app.overlay = None)
 }
 
 impl Form {

@@ -271,7 +271,7 @@ pub(crate) fn dialog_of(app: &App, form: &Ruling) -> El {
         (true, mark!("Any of these")),
     ];
     let all = of(t, mark!("Songs have"), form.any, &all, |form, any| {
-        form.any = any
+        form.any = any;
     });
     let unheard = [
         (Unheard::Any, mark!("Any")),

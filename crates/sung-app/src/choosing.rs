@@ -506,19 +506,28 @@ pub(crate) fn piece(app: &App, group: &mut Group) -> Option<El> {
     #[expect(clippy::cast_precision_loss, reason = "at most four")]
     let targets = (last.deeds.len() + 1) as f32 * metrics::TARGET;
     let around = 2.0 * (space::XS + space::S);
+    let says = words::songs(last.count);
     let (long, short) = metrics::CHOSEN_COUNT;
+    // In another language the words may be longer.
+    #[expect(clippy::cast_precision_loss, reason = "a few letters")]
+    let long = match last.count {
+        ..1000 => long.max(says.chars().count() as f32 * metrics::CHOSEN_LETTER),
+        _ => long,
+    };
     let words = stand.most() - targets - around >= long;
     let count = if words { long } else { short };
     let width = targets + around + count;
     let Span { x, .. } = stand.place(width);
-    let says = words::songs(last.count);
     let shown = if words && last.count < 1000 {
         says.clone()
     } else {
         words::grouped(last.count)
     };
     let says = text(shown)
-        .key(format!("chosen {says}"))
+        .key(match last.count {
+            1 => "chosen 1 song".to_owned(),
+            count => format!("chosen {count} songs"),
+        })
         .label(says)
         .font(weighed(type_scale::tabular(type_scale::LABEL_LARGE)))
         .color(t.on_surface)

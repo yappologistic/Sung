@@ -185,9 +185,10 @@ fn arrow(t: &Theme, open: bool) -> El {
 }
 
 fn count(lists: usize) -> String {
-    match lists {
-        0 => tr!("Empty").to_owned(),
-        _ => trn!(lists, "1 playlist", "{count} playlists"),
+    if lists == 0 {
+        tr!("Empty").to_owned()
+    } else {
+        trn!(lists, "1 playlist", "{count} playlists")
     }
 }
 

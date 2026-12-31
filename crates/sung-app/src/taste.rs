@@ -31,14 +31,15 @@ pub(crate) const TITLES: [&str; 3] = [STARS, EXPLICIT, UNWANTED];
 /// The settings for it.
 pub(crate) fn settings(app: &App) -> [Entry; 3] {
     let left_out = app.now.library.unwanted.list().len();
-    let detail = match left_out {
-        0 => tr!("Songs and artists you leave out never play by themselves").to_owned(),
-        _ => trn!(
+    let detail = if left_out == 0 {
+        tr!("Songs and artists you leave out never play by themselves").to_owned()
+    } else {
+        trn!(
             left_out,
             "1 song or artist is left out",
             "{count} songs and artists are left out",
             count = words::grouped(left_out)
-        ),
+        )
     };
     let show = Button::new(&app.theme(), "show unwanted", tr!("Show"), Look::Tonal)
         .enabled(left_out > 0)
@@ -74,7 +75,7 @@ fn line(app: &App, what: Unwanted) -> (Item, Act) {
     let item = if out {
         Item::new("menu unwanted", &CHECK, tr!("Let it play by itself again"))
     } else {
-        Item::new("menu unwanted", &NOT_FOR_ME, UNWANTED)
+        Item::new("menu unwanted", &NOT_FOR_ME, tr(UNWANTED))
     };
     (item, Act::Send(Command::Edit(Edit::Avoid(what, !out))))
 }
@@ -193,7 +194,7 @@ pub(crate) fn dialog_of(app: &App) -> El {
         let ids = list.iter().map(Unwanted::key);
         let list = rows(
             "unwanted",
-            UNWANTED,
+            tr(UNWANTED),
             Rows {
                 count: list.len(),
                 height: metrics::ROW,
@@ -223,7 +224,8 @@ pub(crate) fn dialog_of(app: &App) -> El {
         .build()
         .autofocus()
         .on_press(|app: &mut App| app.overlay = None);
-    dialog(t, "dialog", UNWANTED, body, vec![done]).modal(true, |app: &mut App| app.overlay = None)
+    dialog(t, "dialog", tr(UNWANTED), body, vec![done])
+        .modal(true, |app: &mut App| app.overlay = None)
 }
 
 fn key_of(one: Option<&Unwanted>) -> String {

@@ -118,7 +118,7 @@ enum Token {
 
 /// The marked words of one file.
 fn marks(name: &str, source: &str, problems: &mut Vec<String>) -> Vec<Marked> {
-    let tokens = without_tests(tokens(source));
+    let tokens = without_tests(&tokens(source));
     let mut found = Vec::new();
     let mut notes = Vec::new();
     let mut at = 0;
@@ -145,17 +145,18 @@ fn marks(name: &str, source: &str, problems: &mut Vec<String>) -> Vec<Marked> {
                 text: text.clone(),
                 ..Marked::default()
             },
-            ("trn", inside) => match after_comma(inside) {
-                [Token::Text(one), Token::Sign(','), Token::Text(many), ..] => Marked {
+            ("trn", inside) => {
+                let texts = after_comma(inside);
+                let [Token::Text(one), Token::Sign(','), Token::Text(many), ..] = texts else {
+                    problems.push(format!("{name}: a `trn!` without its two texts"));
+                    continue;
+                };
+                Marked {
                     text: one.clone(),
                     many: Some(many.clone()),
                     ..Marked::default()
-                },
-                _ => {
-                    problems.push(format!("{name}: a `trn!` without its two texts"));
-                    continue;
                 }
-            },
+            }
             ("tr" | "mark", _) => {
                 problems.push(format!("{name}: a `{word}!` without a text"));
                 continue;
@@ -188,7 +189,7 @@ fn after_comma(tokens: &[Token]) -> &[Token] {
 }
 
 /// Leaves out every item that is only there for tests.
-fn without_tests(tokens: Vec<Token>) -> Vec<Token> {
+fn without_tests(tokens: &[Token]) -> Vec<Token> {
     let mut kept = Vec::with_capacity(tokens.len());
     let mut at = 0;
     while let Some(token) = tokens.get(at) {

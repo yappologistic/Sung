@@ -237,7 +237,7 @@ impl Core {
             },
             Work::SendQueue(_) => match answer {
                 Ok(added) => {
-                    self.say_done(tr!("Queue saved on the music server").to_owned(), &added)
+                    self.say_done(tr!("Queue saved on the music server").to_owned(), &added);
                 }
                 Err(trouble) => {
                     self.say_problem(tr!("Could not save the queue: {why}", why = trouble));

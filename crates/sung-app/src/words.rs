@@ -325,7 +325,7 @@ pub(crate) fn tenths(value: f32) -> String {
 
 /// The name of a shelf. The site names its own, and those stay as they are.
 pub(crate) fn shelf(title: &str) -> &str {
-    const OWN: [&str; 9] = [
+    const OWN: [&str; 11] = [
         mark!("Albums"),
         mark!("Singles and EPs"),
         mark!("Featured on"),
@@ -335,6 +335,8 @@ pub(crate) fn shelf(title: &str) -> &str {
         mark!("Podcasts"),
         mark!("Playlists"),
         mark!("Artists"),
+        mark!("New albums and singles"),
+        mark!("New videos"),
     ];
     let own = OWN.contains(&title) || crate::home::SHELVES.contains(&title);
     if own || title == crate::about::VERSIONS {

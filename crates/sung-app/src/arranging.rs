@@ -72,7 +72,7 @@ impl Orders {
 /// The name a list has among the layouts that are remembered.
 pub(crate) fn name(list: &List) -> Option<String> {
     match list {
-        List::Liked => Some(tr!("Liked").to_owned()),
+        List::Liked => Some("Liked".to_owned()),
         List::Played => Some("Played".to_owned()),
         List::Page(PageRequest::Collection(id)) => Some(id_key(id)),
         List::Page(PageRequest::Browse { source, view }) => {

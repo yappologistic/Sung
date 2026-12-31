@@ -83,6 +83,6 @@ pub(crate) fn following(app: &App, width: f32) -> El {
     }
     page(
         app,
-        grid(app, "following", NAME, &Arc::clone(groups), width),
+        grid(app, "following", tr(NAME), &Arc::clone(groups), width),
     )
 }

@@ -433,7 +433,7 @@ impl Buttons<'_> {
         } else {
             &transport.volume
         };
-        Slider::new(self.t, self.key(tr!("volume level")), tr!("Volume"), width)
+        Slider::new(self.t, self.key("volume level"), tr!("Volume"), width)
             .spoken(tr!(
                 "{percent} percent",
                 percent = format!("{:.0}", place.value() * 100.0)

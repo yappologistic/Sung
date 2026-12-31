@@ -20,6 +20,7 @@ Dependencies point one way. `cargo xtask tidy` holds the allowed graph and check
 | Crate | What it does |
 |---|---|
 | `sung-model` | The words the others share: songs, `Command`, `Snapshot`, `Settings`. No I/O. |
+| `sung-language` | The words on the screen in each language, and how code marks them |
 | `sung-native` | The few calls to Windows and macOS that no other crate offers. The only place where `unsafe` may stand |
 | `sung-process` | Child processes, ended together with their owner, and where the helper programs are found |
 | `sung-net` | HTTP: small answers, ranged downloads, cancelling |
@@ -65,6 +66,8 @@ pictures of it.
 - What cannot be read is never overwritten. It is renamed, and the person is told.
 - Unknown is unknown: a song without a length has `None`, not zero.
 - Glass is for controls that float over moving content. Text to read is on solid surfaces.
+- Words for the screen are marked with `tr!` where they stand. Keys of elements, files, logs and the
+  command line are English in every language, and names are never translated.
 - Light and dark are neutral. Covers bring the colour.
 
 ## Checking a change

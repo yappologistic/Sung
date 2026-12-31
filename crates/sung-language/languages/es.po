@@ -215,7 +215,7 @@ msgstr "Buscando"
 #: crates/sung-app/src/overlays.rs
 #: crates/sung-app/src/sounds.rs
 msgid "On"
-msgstr "Activado"
+msgstr "Sí"
 
 #: crates/sung-app/src/animated.rs
 #: crates/sung-app/src/overlays.rs
@@ -225,7 +225,7 @@ msgstr "Activado"
 #: crates/sung-app/src/tuning.rs
 #: crates/sung-model/src/stage.rs
 msgid "Off"
-msgstr "Desactivado"
+msgstr "No"
 
 #: crates/sung-app/src/animated.rs
 msgid "File missing"
@@ -238,7 +238,7 @@ msgstr "Portada animada"
 
 #: crates/sung-app/src/animated.rs
 msgid "None found"
-msgstr "No se encontró ninguna"
+msgstr "No hay"
 
 #: crates/sung-app/src/animated.rs
 msgid "Beside the music"
@@ -256,13 +256,6 @@ msgstr "Automática"
 #: crates/sung-app/src/verses.rs
 msgid "Choose a file"
 msgstr "Elegir un archivo"
-
-#: crates/sung-app/src/arranging.rs
-#: crates/sung-app/src/pages.rs
-#: crates/sung-app/src/player.rs
-#: crates/sung-app/src/welcome.rs
-msgid "Liked"
-msgstr "Favoritas"
 
 #: crates/sung-app/src/arranging.rs
 msgid "Find in this list"
@@ -584,7 +577,7 @@ msgstr "Ajustes…"
 #: crates/sung-app/src/overlays.rs
 #: crates/sung-app/src/rebinding.rs
 msgid "Play next"
-msgstr "Reproducir a continuación"
+msgstr "Reproducir después"
 
 #: crates/sung-app/src/choosing.rs
 #: crates/sung-app/src/overlays.rs
@@ -596,7 +589,7 @@ msgstr "Añadir a la cola"
 #: crates/sung-app/src/inside.rs
 #: crates/sung-app/src/overlays.rs
 msgid "Add to playlist"
-msgstr "Añadir a una lista de reproducción"
+msgstr "Añadir a una lista"
 
 #: crates/sung-app/src/choosing.rs
 #: crates/sung-app/src/overlays.rs
@@ -865,11 +858,11 @@ msgstr "Zoom"
 
 #: crates/sung-app/src/density.rs
 msgid "Show as list"
-msgstr "Mostrar como lista"
+msgstr "Ver como lista"
 
 #: crates/sung-app/src/density.rs
 msgid "Show as covers"
-msgstr "Mostrar como portadas"
+msgstr "Ver como portadas"
 
 #: crates/sung-app/src/desktop.rs
 msgid "{name} did not start"
@@ -920,7 +913,7 @@ msgstr "Tasa de bits"
 
 #: crates/sung-app/src/details.rs
 msgid "Sample rate"
-msgstr "Frecuencia de muestreo"
+msgstr "Muestreo"
 
 #: crates/sung-app/src/details.rs
 msgid "Depth"
@@ -942,7 +935,7 @@ msgstr "Sonoridad"
 #: crates/sung-app/src/details.rs
 #: crates/sung-app/src/tuning.rs
 msgid "Song volume"
-msgstr "Volumen de la canción"
+msgstr "Volumen propio"
 
 #: crates/sung-app/src/details.rs
 msgid "{times}, last {last}"
@@ -983,6 +976,7 @@ msgid "Charts of"
 msgstr "Éxitos de"
 
 #: crates/sung-app/src/discover.rs
+#: crates/sung-app/src/words.rs
 msgid "New albums and singles"
 msgstr "Álbumes y sencillos nuevos"
 
@@ -995,6 +989,7 @@ msgid "Moods and genres"
 msgstr "Estados de ánimo y géneros"
 
 #: crates/sung-app/src/discover.rs
+#: crates/sung-app/src/words.rs
 msgid "New videos"
 msgstr "Videos nuevos"
 
@@ -1060,7 +1055,7 @@ msgstr "Todos los ajustes como de costumbre"
 
 #: crates/sung-app/src/earlier.rs
 msgid "Export settings with the library"
-msgstr "Exportar los ajustes con la biblioteca"
+msgstr "Exportar también los ajustes"
 
 #: crates/sung-app/src/earlier.rs
 #: crates/sung-app/src/pages.rs
@@ -1089,12 +1084,12 @@ msgstr "Importar biblioteca"
 
 #: crates/sung-app/src/files.rs
 msgid "Export playlist"
-msgstr "Exportar lista de reproducción"
+msgstr "Exportar lista"
 
 #: crates/sung-app/src/files.rs
 #: crates/sung-app/src/overlays.rs
 msgid "Import playlist"
-msgstr "Importar lista de reproducción"
+msgstr "Importar lista"
 
 #: crates/sung-app/src/files.rs
 msgid "Add a music folder"
@@ -1200,7 +1195,7 @@ msgstr[1] "{count} listas de reproducción"
 #: crates/sung-app/src/view.rs
 #: crates/sung-app/src/words.rs
 msgid "Playlists"
-msgstr "Listas de reproducción"
+msgstr "Listas"
 
 #: crates/sung-app/src/filing.rs
 msgid "Kept in the rail"
@@ -1212,7 +1207,7 @@ msgstr "Quitar de la barra lateral"
 
 #: crates/sung-app/src/filing.rs
 msgid "Keep in the rail"
-msgstr "Mantener en la barra lateral"
+msgstr "Fijar en la barra lateral"
 
 #: crates/sung-app/src/filing.rs
 msgid "Move to folder"
@@ -1434,12 +1429,12 @@ msgstr "Vidrio líquido"
 
 #: crates/sung-app/src/lifting.rs
 msgid "Lift covers under the pointer"
-msgstr "Elevar las portadas bajo el puntero"
+msgstr "Elevar portadas al señalarlas"
 
 #: crates/sung-app/src/lyrics.rs
 #: crates/sung-app/src/verses.rs
 msgid "No lyrics for this song"
-msgstr "No hay letra para esta canción"
+msgstr "Esta canción no tiene letra"
 
 #: crates/sung-app/src/lyrics.rs
 msgid "Pause in the singing"
@@ -1623,7 +1618,7 @@ msgstr "Salida"
 #: crates/sung-app/src/resting.rs
 #: crates/sung-app/src/tuning.rs
 msgid "Sleep timer"
-msgstr "Temporizador de apagado"
+msgstr "Temporizador"
 
 #: crates/sung-app/src/overlays.rs
 #: crates/sung-app/src/settings.rs
@@ -1714,7 +1709,7 @@ msgstr "Vaciar lo que sigue"
 
 #: crates/sung-app/src/overlays.rs
 msgid "Save as playlist"
-msgstr "Guardar como lista de reproducción"
+msgstr "Guardar como lista"
 
 #: crates/sung-app/src/overlays.rs
 msgid "Spread artists"
@@ -1725,7 +1720,7 @@ msgstr "Separar artistas"
 #: crates/sung-app/src/sources.rs
 #: crates/sung-app/src/tops.rs
 msgid "New playlist"
-msgstr "Nueva lista de reproducción"
+msgstr "Nueva lista"
 
 #: crates/sung-app/src/overlays.rs
 #: crates/sung-app/src/rules.rs
@@ -1738,9 +1733,8 @@ msgid "Statistics"
 msgstr "Estadísticas"
 
 #: crates/sung-app/src/overlays.rs
-#: crates/sung-app/src/speaking.rs
 msgid "System default"
-msgstr "Predeterminado del sistema"
+msgstr "Del sistema"
 
 #: crates/sung-app/src/overlays.rs
 msgid "New on {name}"
@@ -1917,6 +1911,12 @@ msgid "No playlists yet"
 msgstr "Todavía no hay listas de reproducción"
 
 #: crates/sung-app/src/pages.rs
+#: crates/sung-app/src/player.rs
+#: crates/sung-app/src/welcome.rs
+msgid "Liked"
+msgstr "Favoritas"
+
+#: crates/sung-app/src/pages.rs
 msgctxt "of songs"
 msgid "Played"
 msgstr "Escuchadas"
@@ -2056,10 +2056,6 @@ msgid "Unmute"
 msgstr "Activar el sonido"
 
 #: crates/sung-app/src/player.rs
-msgid "volume level"
-msgstr "nivel de volumen"
-
-#: crates/sung-app/src/player.rs
 msgid "{at} of {all}"
 msgstr "{at} de {all}"
 
@@ -2167,11 +2163,11 @@ msgstr "Añadidas para ti"
 
 #: crates/sung-app/src/rebinding.rs
 msgid "Shift+Space, Shift+Up, Down"
-msgstr "Mayús+Espacio, Mayús+Arriba, Abajo"
+msgstr "Mayús+Espacio o flechas"
 
 #: crates/sung-app/src/rebinding.rs
 msgid "Ctrl+Space, Shift+Up, Down"
-msgstr "Ctrl+Espacio, Mayús+Arriba, Abajo"
+msgstr "Ctrl+Espacio, Mayús+flechas"
 
 #: crates/sung-app/src/rebinding.rs
 msgid "Go to a tenth of the song"
@@ -2191,7 +2187,7 @@ msgstr "Recorrer los discos y reproducir uno"
 
 #: crates/sung-app/src/rebinding.rs
 msgid "Left, Right, Enter"
-msgstr "Izquierda, Derecha, Enter"
+msgstr "Flechas, Enter"
 
 #: crates/sung-app/src/rebinding.rs
 msgid "Go to a title in a list"
@@ -2374,11 +2370,11 @@ msgstr "Palabras del género"
 
 #: crates/sung-app/src/rules.rs
 msgid "Played at least"
-msgstr "Mínimo de reproducciones"
+msgstr "Mínimo de escuchas"
 
 #: crates/sung-app/src/rules.rs
 msgid "Played at most"
-msgstr "Máximo de reproducciones"
+msgstr "Máximo de escuchas"
 
 #: crates/sung-app/src/rules.rs
 msgid "At most so many songs"
@@ -2754,7 +2750,7 @@ msgstr "Copiar del Sung anterior"
 #: crates/sung-app/src/settings.rs
 #: crates/sung-app/src/storage.rs
 msgid "Keep songs for playing offline"
-msgstr "Guardar canciones para escuchar sin conexión"
+msgstr "Canciones sin conexión"
 
 #: crates/sung-app/src/settings.rs
 #: crates/sung-app/src/storage.rs
@@ -2803,7 +2799,7 @@ msgstr "Máxima"
 
 #: crates/sung-app/src/settings.rs
 msgid "Data saver"
-msgstr "Ahorro de datos"
+msgstr "Ahorro"
 
 #: crates/sung-app/src/settings.rs
 #: crates/sung-app/src/sounds.rs
@@ -3230,6 +3226,11 @@ msgid "Language"
 msgstr "Idioma"
 
 #: crates/sung-app/src/speaking.rs
+msgctxt "a language"
+msgid "System default"
+msgstr "Del sistema"
+
+#: crates/sung-app/src/speaking.rs
 msgid "Cut"
 msgstr "Cortar"
 
@@ -3620,7 +3621,7 @@ msgstr "Dejar que {name} vuelva a sonar por sí solo"
 
 #: crates/sung-app/src/tending.rs
 msgid "In the playlist already"
-msgstr "Ya está en la lista de reproducción"
+msgstr "Ya está en la lista"
 
 #: crates/sung-app/src/tending.rs
 msgid "No song is there twice, and no file is missing."
@@ -3745,7 +3746,7 @@ msgstr "Otro tiempo"
 #: crates/sung-app/src/tuning.rs
 #: crates/sung-app/src/verses.rs
 msgid "Timing"
-msgstr "Sincronización"
+msgstr "Desfase"
 
 #: crates/sung-app/src/tuning.rs
 msgid "Speeds"
@@ -4729,7 +4730,7 @@ msgstr "Negro"
 
 #: crates/sung-model/src/stage.rs
 msgid "By season"
-msgstr "Según la estación"
+msgstr "Estacional"
 
 #: crates/sung-model/src/stage.rs
 msgid "Snow"
@@ -4765,11 +4766,11 @@ msgstr "Añadida"
 
 #: crates/sung-model/src/table.rs
 msgid "Plays"
-msgstr "Reproducciones"
+msgstr "Escuchas"
 
 #: crates/sung-model/src/table.rs
 msgid "Last heard"
-msgstr "Última escucha"
+msgstr "Última vez"
 
 #: crates/sung-model/src/table.rs
 msgid "Stars"

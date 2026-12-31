@@ -7,7 +7,7 @@ use sung_assets::{
     CHECK, DISC, EDIT, EXPAND, FOLDER, Glyph, HEART, HEART_OUTLINE, HISTORY, PIN, PIN_OUTLINE,
     PLAY, PLAY_NEXT, PLUS, QUEUE, RADIO, REMOVE, SETTINGS, SHUFFLE, SPEAKER, TRASH, TUNE, VOLUME,
 };
-use sung_language::tr;
+use sung_language::{mark, tr};
 use sung_model::{
     Art, Collection, CollectionId, CollectionKind, Command, Edit, FolderEdit, Loadable, PageBody,
     PageRequest, Setting, Shape, Source, Track,
@@ -520,7 +520,7 @@ pub(crate) fn group(app: &App, id: &CollectionId) -> Collection {
     from_page.unwrap_or_else(|| Collection {
         id: id.clone(),
         title: if id.kind == CollectionKind::Liked {
-            tr!("Liked songs").into()
+            mark!("Liked songs").into()
         } else {
             words::kind_name(id.kind).into()
         },

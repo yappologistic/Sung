@@ -482,7 +482,7 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
             .gap(GAP)
             .flex_wrap()
             .role("radiogroup")
-            .label(label)
+            .label(tr(label))
             .focus_group()
             .children(cards)
     };
