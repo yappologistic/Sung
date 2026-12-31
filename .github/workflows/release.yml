@@ -113,6 +113,61 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  flatpak:
+    name: Flatpak on ${{ matrix.machine }}
+    needs: linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      matrix:
+        include:
+          - { machine: x86_64, runner: ubuntu-24.04 }
+          - { machine: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: sung-next-linux-${{ matrix.machine }}
+          path: built
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends elfutils flatpak flatpak-builder
+      - run: packaging/flatpak.sh dist built/*.tar.gz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sung-next-flatpak-${{ matrix.machine }}
+          path: dist/*
+          if-no-files-found: error
+
+  # On another computer, which has neither the runtime nor anything else of what built it.
+  try-flatpak:
+    name: Try the Flatpak on ${{ matrix.machine }}
+    needs: flatpak
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { machine: x86_64, runner: ubuntu-24.04 }
+          - { machine: aarch64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: sung-next-flatpak-${{ matrix.machine }}
+          path: dist
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon flatpak weston
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- .github/try/flatpak.sh dist/*.flatpak "$version"
+
   others:
     name: Build for ${{ matrix.system }} on ${{ matrix.machine }}
     needs: helpers
@@ -266,7 +321,7 @@ jobs:
   publish:
     name: Put it on the release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [try, music]
+    needs: [try, try-flatpak, music]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

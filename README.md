@@ -57,14 +57,15 @@ written in Rust on the [Rune](https://github.com/anomalyco/rune) toolkit, with n
 
 Take the file for your computer from the
 [latest release](https://github.com/yappologistic/Sung/releases/latest). There is nothing else to
-install on Windows and macOS.
+install on Windows and macOS, nor with the Flatpak.
 
 | System | File |
 |---|---|
 | Windows 10 and 11 | `windows-x86_64-setup.exe`, or `windows-aarch64-setup.exe` for ARM |
 | Windows, without installing | `windows-x86_64.zip` or `windows-aarch64.zip`; start `Sung.exe` in it |
 | macOS 13 and later | `macos-aarch64.dmg` for Apple silicon, `macos-x86_64.dmg` for Intel |
-| Linux | `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`, see [below](#linux) |
+| Linux, with everything it needs | `linux-x86_64.flatpak` or `linux-aarch64.flatpak`, see [Flatpak](#flatpak) |
+| Linux, with the programs of the system | `linux-x86_64.tar.gz` or `linux-aarch64.tar.gz`, see [below](#linux) |
 
 Windows and macOS are new here and still a beta. Sung is signed by nobody whom Microsoft or Apple
 know, so both warn before its first start:
@@ -118,6 +119,28 @@ To install a file you already have instead:
     tar -xf sung-next-*-linux-x86_64.tar.gz
     ./sung-next-*/install.sh
 
+### Flatpak
+
+Any distribution with [Flatpak](https://flatpak.org/setup/) can run this one. In the folder of the
+file:
+
+    flatpak install --user ./sung-next-*-linux-x86_64.flatpak
+
+It fetches the runtime from Flathub, which brings ffmpeg and Python, and has `yt-dlp`, `ytmusicapi`
+and a JavaScript runtime in it. Open **Sung** from the menu, or run
+`flatpak run io.github.yappologistic.sung-next`, which takes the [words](#from-bars-and-scripts) for
+bars and scripts too.
+
+- **It does not update itself**, and neither does `flatpak update`: install the file of the next
+  release the same way. *Update* beside *Reading YouTube* works, and so does the update of the runtime.
+- It sees your Music folder, and other folders once you have added them in Sung. It writes to neither.
+- What it keeps is under `~/.var/app/io.github.yappologistic.sung-next`, apart from that of a Sung
+  installed otherwise. The library of the [old Sung](#coming-from-the-old-sung) can be copied.
+- Covers that move and are WebP files stand still until the runtime has ffmpeg 9.0.
+
+`flatpak uninstall io.github.yappologistic.sung-next` takes it away again; with `--delete-data` your
+library goes too.
+
 ### Built here
 
 For Arch there is a `PKGBUILD` in `packaging/arch`; run `makepkg -si` there. Anywhere else:
@@ -165,6 +188,9 @@ state of the old code has the tag [`v0.12.0`](https://github.com/yappologistic/S
 | Settings, and the last seven of earlier | `~/.config/sung-next` | `%APPDATA%\Sung` | `~/Library/Application Support/Sung` |
 | Library, passwords and tokens | `~/.local/share/sung-next` | `%APPDATA%\Sung` | `~/Library/Application Support/Sung` |
 | Kept songs and pictures, can be deleted | `~/.cache/sung-next` | `%LOCALAPPDATA%\Sung` | `~/Library/Caches/Sung` |
+
+In the Flatpak these are `config`, `data` and `cache` in `~/.var/app/io.github.yappologistic.sung-next`,
+each with `sung-next` in it.
 
 A password in the address of a proxy is in those files too, so leave them out if you share your
 settings. The programs that Sung starts are told it as well. If what the settings name as the proxy

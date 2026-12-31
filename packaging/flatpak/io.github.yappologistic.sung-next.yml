@@ -1,0 +1,93 @@
+# Sung for Flatpak, made of the files that were built for Linux. packaging/flatpak.sh lays those and
+# the other files named here beside this one, and builds it.
+id: io.github.yappologistic.sung-next
+# It has ffmpeg, Python and the libraries for PipeWire, ALSA and Vulkan.
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+branch: stable
+command: sung-next
+
+finish-args:
+  # The window. X11 is only for a desktop without Wayland, and needs `ipc` to be quick.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Sound, and which outputs there are. A flatpak may look at PipeWire's outputs and play into them.
+  - --filesystem=xdg-run/pipewire-0
+  # For a computer without PipeWire. ALSA hands the sound over to it.
+  - --socket=pulseaudio
+  # YouTube Music, and servers.
+  - --share=network
+  # Folders elsewhere are chosen in the dialog of the desktop, which lets Sung read them.
+  - --filesystem=xdg-music:ro
+  # What the first start offers to copy: the library of the C++ version.
+  - --filesystem=xdg-data/Sung:ro
+  # Noctalia's palette. The file is made anew each time, and only the folder shows the new one.
+  - --filesystem=xdg-data/color-schemes:ro
+  # Media keys, the controls of the desktop, and commands such as `--status`.
+  - --own-name=org.mpris.MediaPlayer2.sung_next
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Whether the computer runs on its battery.
+  - --system-talk-name=org.freedesktop.UPower
+  # Left out: org.freedesktop.login1, which could also turn the computer off. The portal of the
+  # desktop keeps it awake. And Discord's socket, xdg-run/discord-ipc-0, as long as Sung is released
+  # without a Discord application of its own.
+
+build-options:
+  no-debuginfo: true
+
+modules:
+  # The JavaScript that yt-dlp cannot do without. The same commit as in packaging/helpers.sh.
+  - name: quickjs
+    buildsystem: cmake-ninja
+    builddir: true
+    build-options:
+      strip: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+    post-install:
+      - install -Dm644 ../LICENSE /app/share/licenses/quickjs/LICENSE
+    sources:
+      - type: git
+        url: https://github.com/quickjs-ng/quickjs.git
+        commit: 1be9d97be830a174ac53ff64fa3d819d264c62df
+        disable-submodules: true
+    cleanup:
+      - /bin/qjsc
+      - /include
+      - /lib*
+      - /share/doc
+      - /share/man
+
+  # yt-dlp and ytmusicapi. The list names the only files that pip may take from the network.
+  - name: python
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+    build-commands:
+      - >-
+        python3 -m pip install --quiet --prefix=/app --no-compile --no-deps --only-binary :all:
+        --require-hashes --requirement python.txt
+      # Compiled, it starts faster. Flatpak sets the time of every file, so that is not looked at.
+      - python3 -m compileall -q -f -j 0 --invalidation-mode unchecked-hash /app/lib/python3*
+    sources:
+      - type: file
+        path: python.txt
+    cleanup:
+      - /bin
+      - /share
+
+  - name: sung
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 bin/sung-next /app/bin/sung-next
+      - cp -r share /app
+      # It names the place that the tarball was made for.
+      - sed -i 's|^Exec=[^ ]*sung-next|Exec=sung-next|' /app/share/applications/*.desktop
+    sources:
+      - type: dir
+        path: sung
