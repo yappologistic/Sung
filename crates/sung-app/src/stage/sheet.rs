@@ -141,6 +141,7 @@ pub(crate) fn panel(app: &App, group: &mut Group, glass: Glass, t: &Theme) -> El
         )
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.set_scene(to);
+            app.bring_words(to, tx);
             tx.animated();
         })
     });
@@ -271,6 +272,14 @@ fn scene_sketch(t: &Theme, scene: Scene, size: [f32; 2]) -> El {
             at(size, [0.6, 0.28, 0.28, 0.07], mid, PILL),
             at(size, [0.6, 0.45, 0.22, 0.07], quiet, PILL),
             at(size, [0.6, 0.62, 0.26, 0.07], quiet, PILL),
+        ],
+        Scene::Flow => vec![
+            at(size, [0.0, 0.0, 1.0, 1.0], loud.alpha(0.35), 0.0),
+            at(size, [0.12, 0.2, 0.28, 0.45], loud, 3.0),
+            at(size, [0.12, 0.7, 0.2, 0.06], mid, PILL),
+            at(size, [0.5, 0.26, 0.38, 0.1], mid, PILL),
+            at(size, [0.5, 0.44, 0.3, 0.1], quiet, PILL),
+            at(size, [0.5, 0.62, 0.34, 0.1], quiet, PILL),
         ],
         Scene::Records => vec![
             at(size, [0.06, 0.3, 0.1, 0.34], quiet, 1.0),

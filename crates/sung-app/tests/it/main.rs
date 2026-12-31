@@ -77,6 +77,7 @@ mod sources;
 mod staged;
 mod still;
 mod strips;
+mod sweep;
 mod taste;
 mod telling;
 mod tops;

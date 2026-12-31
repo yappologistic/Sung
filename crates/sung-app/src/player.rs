@@ -723,7 +723,7 @@ impl App {
         let now = Instant::now();
         self.transport.ask(to, &self.now.player, now);
         self.transport.show(&self.now.player, now);
-        self.read_at = None;
+        self.in_words.leave();
         self.send(Command::Seek(to));
         tx.request_poll();
     }
@@ -844,7 +844,8 @@ impl App {
     /// Puts the queue or the lyrics, which are just coming on screen, at the song or the line that
     /// is on. They are there from the start: what they stand on moves already.
     pub(crate) fn reveal(&mut self, side: Side, tx: &mut Tx) {
-        self.read_at = None;
+        self.in_words.leave();
+        self.in_queue.leave();
         match side {
             Side::Lyrics => {
                 if let Some(line) = self.line {

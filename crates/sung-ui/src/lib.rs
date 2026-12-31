@@ -58,4 +58,4 @@ pub use slider::{Place, REST, Slider, Swell, value_at};
 pub use swatch::swatch;
 pub use weight::{set_bolder, weighed};
 pub use wheel::Wheel;
-pub use words::{blank, heading, line, message, paragraph};
+pub use words::{blank, heading, line, message, paragraph, runs_left};

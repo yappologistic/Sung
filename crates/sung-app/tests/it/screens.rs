@@ -9,8 +9,8 @@ use rune::tooling::{HeadlessStepper, HeadlessStepperConfig, RgbaFrame};
 use rune::{Color, ElementInfo, Key, KeyEvent, Mods, WheelEvent};
 use sung_app::{App, Bell};
 use sung_model::{
-    Appearance, Command, Crop, Edit, MovingChoice, Origin, Question, Setting, Source, Track,
-    TrackId,
+    Appearance, Command, Crop, Edit, LightUp, MovingChoice, Origin, Question, Setting, Source,
+    Track, TrackId,
 };
 use sung_state::{Engine, Parts, Paths, Tape};
 use sung_theme::contrast;
@@ -730,9 +730,9 @@ fn the_wave_is_what_it_was_until_it_follows_the_sound() {
 fn the_words_of_the_stage_light_up_in_turn() {
     let mut drawn = loaded("words-by-word", true);
     // "Say my name between the stations" begins at 84 s, a word every 600 ms.
-    let mut bright = |seconds: u64, by_word: bool| {
+    let mut bright = |seconds: u64, how: LightUp| {
         drawn.engine.change(|now| {
-            Arc::make_mut(&mut now.settings).finds.looks.by_word = by_word;
+            Arc::make_mut(&mut now.settings).finds.looks.light_up = how;
             let player = Arc::make_mut(&mut now.player);
             player.clock.at = Duration::from_millis(seconds);
             player.clock.rate = 0.0;
@@ -753,8 +753,8 @@ fn the_words_of_the_stage_light_up_in_turn() {
         };
         (top..bottom).map(lit).sum::<usize>()
     };
-    let [one, four, all] = [84_100, 86_000, 87_500].map(|at| bright(at, true));
-    let whole = bright(84_100, false);
+    let [one, four, all] = [84_100, 86_000, 87_500].map(|at| bright(at, LightUp::Words));
+    let whole = bright(84_100, LightUp::Lines);
     assert!(
         one > 0 && four > one * 2 && all > four,
         "{one}, {four}, {all}"
@@ -838,4 +838,38 @@ fn the_sign_on_play_has_its_ink_again_after_a_wait() {
     }
     let far = apart(&before, &drawn.picture(), sign);
     assert!(far < 10, "{far} apart");
+}
+
+/// Whatever the cover is and wherever the currents have carried its colours, words can be read on
+/// them: no pixel is outside of the band that has the contrast for the quieter of the two inks.
+#[test]
+fn words_can_be_read_on_the_colours_that_flow() {
+    for dark in [false, true] {
+        let t = sung_theme::Theme::neutral(dark, false);
+        let ink = contrast::luminance(t.on_surface_variant);
+        let mut drawn = loaded("flow", dark);
+        let mut worst = f32::INFINITY;
+        for song in 0..8 {
+            drawn.engine.change(|now| {
+                let player = Arc::make_mut(&mut now.player);
+                player.track = Some(sung_testkit::track(song));
+                Arc::make_mut(&mut now.settings).stage.strength = 100;
+            });
+            for _ in 0..4 {
+                std::thread::park_timeout(Duration::from_millis(20));
+                drawn.wait(1.0);
+                let picture = drawn.picture();
+                // A side of the page where nothing but the colours is.
+                for at in 0..3_000 {
+                    let [r, g, b] = pixel(&picture, 20 + at % 60, 100 + at / 60 * 9);
+                    let ground = Color::srgb(u32::from_be_bytes([0, r, g, b]));
+                    let ground = contrast::luminance(ground);
+                    let (high, low) = (ink.max(ground), ink.min(ground));
+                    worst = worst.min((high + 0.05) / (low + 0.05));
+                }
+            }
+        }
+        // A byte has a step, and the grain is one.
+        assert!(worst >= contrast::TEXT - 0.1, "{worst:.2}, dark {dark}");
+    }
 }

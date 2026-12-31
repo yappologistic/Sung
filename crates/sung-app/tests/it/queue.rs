@@ -8,7 +8,7 @@ use sung_app::Engine as _;
 use sung_model::{Command, Edit, Origin, Repeat, Status};
 use sung_testkit::State;
 
-use crate::rig::{FRAME, NARROW, Rig, WIDE};
+use crate::rig::{FRAME, NARROW, Rig, Screen, WIDE};
 
 /// Presses row 5, pulls it `by` to the right in ten steps and returns where the row ended.
 fn pull(rig: &mut Rig, by: f32, every: f64) -> (f32, f32) {
@@ -177,6 +177,98 @@ fn the_song_that_is_on_is_seen_when_the_queue_opens() {
                 assert!(rig.find("page queue more").rect[1] >= 64.0, "{class}");
             }
         }
+    }
+}
+
+/// Another song of the queue comes on, by itself.
+fn comes_on(rig: &mut Rig, at: usize) -> u64 {
+    rig.engine.change(|now| {
+        let mut queue = (*now.queue).clone();
+        queue.current = Some(at);
+        let mut player = (*now.player).clone();
+        player.track = Some(Arc::clone(&queue.items[at].track));
+        (now.queue, now.player) = (queue.into(), player.into());
+    });
+    rig.wait(FRAME);
+    rig.engine.snapshot().queue.items[at].key
+}
+
+/// The queue with twice as many songs, so that it can be scrolled in every window, and the third
+/// of them on.
+fn long_queue(screen: Screen, full: bool) -> Rig {
+    let mut rig = Rig::new(State::Playing, screen);
+    rig.engine.change(|now| {
+        let mut queue = (*now.queue).clone();
+        let more = queue.items.iter().map(|item| sung_model::QueueItem {
+            key: item.key + 1000,
+            ..item.clone()
+        });
+        queue.items = queue.items.iter().cloned().chain(more).collect();
+        queue.current = Some(2);
+        now.queue = queue.into();
+    });
+    if full {
+        rig.key(Key::Function(11));
+        rig.wait(1.0);
+    }
+    rig.ctrl(Key::Command('l'));
+    rig.wait(1.0);
+    rig
+}
+
+/// Where the row of a song is, from the top of the window.
+fn row_at(rig: &mut Rig, full: bool, key: u64) -> f32 {
+    let page = if full { "page " } else { "" };
+    rig.find(&format!("{page}queue {key}")).rect[1]
+}
+
+/// The song that comes on glides to where the one before it stood, and where it is when the queue
+/// is opened.
+#[test]
+fn the_queue_goes_along_with_the_music() {
+    for (screen, full) in [(WIDE, false), (WIDE, true), (NARROW, true)] {
+        let mut rig = long_queue(screen, full);
+        let first = rig.engine.snapshot().queue.items[2].key;
+        let stands = row_at(&mut rig, full, first);
+        let next = rig.engine.snapshot().queue.items[3].key;
+        let from = row_at(&mut rig, full, next);
+        assert!(from > stands + 30.0, "{full}: {from} {stands}");
+        comes_on(&mut rig, 3);
+        let mut film = vec![from];
+        for _ in 0..90 {
+            film.push(row_at(&mut rig, full, next));
+            rig.wait(FRAME);
+        }
+        let largest = film.windows(2).map(|pair| (pair[0] - pair[1]).abs());
+        let largest = largest.fold(0.0, f32::max);
+        assert!(largest < (from - stands) * 0.5, "it jumps: {film:?}");
+        let there = film[film.len() - 1];
+        assert!((there - stands).abs() < 1.5, "{full}: {there} for {stands}");
+    }
+}
+
+/// Whoever is at work in the queue keeps it where it is.
+#[test]
+fn the_queue_stays_with_who_is_at_work_in_it() {
+    let wheel = |rig: &mut Rig| {
+        let [x, y, w, h] = rig.find("queue 5").rect;
+        rig.runtime().wheel(x + w * 0.5, y + h * 0.5, -90.0);
+        rig.wait(1.0);
+    };
+    let keys = |rig: &mut Rig| rig.hold("queue 5");
+    let drags = |rig: &mut Rig| {
+        pull(rig, 12.0, FRAME);
+    };
+    let works: [(&str, &dyn Fn(&mut Rig)); 3] =
+        [("wheel", &wheel), ("keys", &keys), ("drag", &drags)];
+    for (name, work) in works {
+        let mut rig = long_queue(WIDE, false);
+        work(&mut rig);
+        let before = row_at(&mut rig, false, 5);
+        comes_on(&mut rig, 6);
+        rig.wait(1.0);
+        let after = row_at(&mut rig, false, 5);
+        assert!((after - before).abs() < 1.5, "{name}: {before} {after}");
     }
 }
 

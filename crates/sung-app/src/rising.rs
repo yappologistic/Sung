@@ -86,9 +86,9 @@ fn stands_alone(letter: char) -> bool {
 }
 
 /// Whether letters have to be set together: they run from right to left, or nobody here can say
-/// where one of their words ends.
+/// where one of their words ends. So do lines with another beneath them.
 fn is_whole(letter: char) -> bool {
-    matches!(letter, '\u{590}'..='\u{8ff}' | '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}'
+    matches!(letter, '\n' | '\u{590}'..='\u{8ff}' | '\u{e00}'..='\u{eff}' | '\u{1000}'..='\u{109f}'
         | '\u{1780}'..='\u{17ff}' | '\u{200f}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}')
 }
 
@@ -309,6 +309,7 @@ mod tests {
     fn line(text: &str, ends: &[usize]) -> LyricLine {
         let beats = (0..).zip(ends).map(|(n, end)| Beat {
             start: Duration::from_secs(n),
+            stop: None,
             end: *end,
         });
         LyricLine {

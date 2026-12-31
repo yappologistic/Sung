@@ -15,8 +15,8 @@ use crate::ring::Pose;
 
 static DRIFT: LazyLock<ShaderSpec> = LazyLock::new(|| ShaderSpec::new(include_str!("drift.wgsl")));
 
-/// How fast the fields wander: the slowest is round in four minutes.
-const PACE: f32 = 0.09;
+/// How fast the currents go: the quickest is round in half a minute, and all of them together never.
+const PACE: f32 = 0.3;
 /// As many of the lowest bands are the beat: up to about 160 Hz.
 const LOW: usize = 5;
 /// How long the wandering takes to begin and to end, in seconds.
@@ -229,10 +229,11 @@ pub(crate) fn background(app: &App, t: &Theme) -> Option<El> {
             .transition(motion::over(motion::SLOW_EFFECTS))
     };
     let mut drawn = app.scenery.drawn.borrow_mut();
-    if stage.backdrop != Backdrop::Picture || stage.softness == 0 {
+    let chosen = app.backdrop();
+    if chosen != Backdrop::Picture || stage.softness == 0 {
         drawn.softened = Softened::default();
     }
-    match stage.backdrop {
+    match chosen {
         Backdrop::Quiet => None,
         Backdrop::Black => Some(full("backdrop black".to_owned()).fill(Color::BLACK)),
         Backdrop::Picture => {
@@ -276,10 +277,7 @@ pub(crate) fn background(app: &App, t: &Theme) -> Option<El> {
                 return None;
             }
             let (from, _) = drawn.from.as_ref()?;
-            let mut shader = ElementShader::new(&*DRIFT);
-            for Color { r, g, b, .. } in drawn.fields? {
-                shader = shader.uniform_vec4([r, g, b, 1.0]);
-            }
+            let shader = ElementShader::new(&*DRIFT).texture(drawn.soft.as_ref()?);
             let rest = Live::new(0.0);
             let drift = app.scenery.drift.as_ref();
             let [way, swell] = drift.map_or([&rest, &rest], |drift| [&drift.way, &drift.swell]);

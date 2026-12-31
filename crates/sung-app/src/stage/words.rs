@@ -8,6 +8,7 @@ use sung_model::Track;
 use sung_theme::{Theme, metrics, motion, space};
 
 use crate::App;
+use crate::sweep::{Place, Setting, Which};
 
 /// The sizes a line can have, in points. Between two of them nobody would tell the difference, and
 /// each new one has all its letters drawn.
@@ -222,11 +223,13 @@ pub(crate) fn sung(app: &App, t: &Theme, track: &Track, area: &Area) -> El {
     }
 
     // What is lit of the line that is sung, for who wants its words to light up one by one.
-    let by_word = app.now.settings.finds.looks.by_word && app.silence.is_none();
+    let by_word = app.lights_words() && app.silence.is_none();
     let lit = app.line.and_then(line).filter(|_| by_word).map(|line| {
         let before = line.text.len() - line.text.trim_start().len();
         line.sung(app.beat).saturating_sub(before)
     });
+    let swept = app.line.filter(|_| app.silence.is_none());
+    let swept = swept.filter(|line| app.is_swept(*line));
 
     let now = shown.iter().find(|(_, _, stands)| *stands == Stands::Now);
     let now = now.map_or(0.0, |(_, words, _)| fit(words, [width, most]).1);
@@ -248,13 +251,27 @@ pub(crate) fn sung(app: &App, t: &Theme, track: &Track, area: &Area) -> El {
         let still = lit.filter(|lit| stands == Stands::Now && *lit < words.len());
         let still = still.map(|lit| Span::new(lit, words.len()).color(t.on_surface_variant));
         let tall = (size * LEADING).round();
-        let line = text(words)
+        let style = TextStyle::new(size, WEIGHT).lh(tall).tracking(0.0);
+        let line = text(words.clone())
             .spans(still.into_iter().collect::<Vec<_>>())
-            .font(TextStyle::new(size, WEIGHT).lh(tall).tracking(0.0))
+            .font(style)
             .color(ink)
             .wrap()
             .max_lines(as_many(most, tall))
             .w(width);
+        let line = match swept.filter(|_| stands == Stands::Now) {
+            Some(line_at) => {
+                let which = Which {
+                    place: Place::Stage,
+                    line: line_at,
+                    voice: None,
+                };
+                let setting = Setting::whole(&words, style, false);
+                let inks = [t.on_surface, t.on_surface_variant];
+                app.swept(which, &words, setting, inks, line)
+            }
+            None => line,
+        };
         let line = el()
             .key(format!("stage {key}"))
             .absolute(area.left, y)

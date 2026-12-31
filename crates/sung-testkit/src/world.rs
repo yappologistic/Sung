@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 
 use sung_model::{
     Album, AlbumRef, Cider, Clock, Collection, CollectionId, CollectionKind, Colour, Command,
-    Device, Edit, Files, Folder, Follows, Library, Link, Listens, Loadable, LyricLine, Lyrics,
-    LyricsSource, More, Moving, MusicFolder, Notice, NoticeKind, Offer, Origin, Outlet, OwnColours,
-    Page, PageBody, PageRequest, Player, Playlist, Problem, Queue, QueueItem, Repeat, Scan,
-    SearchFilter, SearchResults, Server, ServerFolder, Setting, Settings, Shades, Shelf, Sleep,
-    Snapshot, Source, Sources, StartPage, Status, Track, TrackId, Video, View,
+    Device, Edit, Files, Folder, Follows, Library, LightUp, Link, Listens, Loadable, LyricLine,
+    Lyrics, LyricsSource, More, Moving, MusicFolder, Notice, NoticeKind, Offer, Origin, Outlet,
+    OwnColours, Page, PageBody, PageRequest, Player, Playlist, Problem, Queue, QueueItem, Repeat,
+    Scan, SearchFilter, SearchResults, Server, ServerFolder, Setting, Settings, Shades, Shelf,
+    Sleep, Snapshot, Source, Sources, StartPage, Status, Track, TrackId, Video, View,
 };
 
 use crate::songs::{album, artist, collection, playlist, track, tracks};
@@ -332,7 +332,9 @@ fn settings(state: State) -> Settings {
         }
         State::Ending => settings.autoplay = false,
         State::New | State::Bare => settings.welcomed = false,
-        State::WordByWord | State::TwoVoices => settings.finds.looks.by_word = true,
+        State::WordByWord | State::TwoVoices => {
+            settings.finds.looks.light_up = LightUp::Words;
+        }
         State::DesktopColour => settings.apply(Setting::Colour(Colour::Desktop)),
         State::OwnColours => settings.apply(Setting::Colour(Colour::File)),
         State::Dressed => {

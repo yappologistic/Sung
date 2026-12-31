@@ -244,7 +244,8 @@ fn a_stage_costs_nothing_while_it_rests() {
             choose(&rig, Staged::Backdrop(backdrop));
             rig.wait(1.0);
             // A video from edge to edge leaves nothing of the backdrop to be seen.
-            let drifts = backdrop == Backdrop::Drift && *scene != Scene::Film;
+            let flows = backdrop == Backdrop::Drift || *scene == Scene::Flow;
+            let drifts = flows && *scene != Scene::Film;
             let listens = *scene == Scene::Horizon || drifts;
             assert_eq!(heard(&mut rig) > 20, listens, "{scene:?} {backdrop:?}");
             pause(&rig);
@@ -287,7 +288,7 @@ fn a_stage_stands_still_for_who_asked_for_that() {
 /// new one without a jump.
 #[test]
 fn the_cover_flies_from_one_stage_to_the_next() {
-    let with_cover = [Scene::Cover, Scene::Records, Scene::Horizon];
+    let with_cover = [Scene::Cover, Scene::Flow, Scene::Records, Scene::Horizon];
     for screen in [WIDE, NARROW] {
         for from in with_cover {
             for to in with_cover.into_iter().filter(|to| *to != from) {

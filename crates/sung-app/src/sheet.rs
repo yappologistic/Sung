@@ -22,6 +22,37 @@ use crate::App;
 use crate::app::SHEET;
 use crate::ring::Pose;
 
+/// Whoever scrolls a list that goes along with the music has it to themselves for so long.
+const READING: Duration = Duration::from_secs(4);
+
+/// Somebody who looks somewhere else in a list that goes along with the music.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Reader(Option<Instant>);
+
+impl Reader {
+    /// The list was scrolled by hand.
+    pub(crate) fn touch(&mut self, now: Instant) {
+        self.0 = Some(now);
+    }
+
+    /// The list belongs to the music again. Returns whether somebody was there since it did the
+    /// last time.
+    pub(crate) fn leave(&mut self) -> bool {
+        self.0.take().is_some()
+    }
+
+    /// How long it is still theirs. `None` while nobody is there.
+    pub(crate) fn left(self, now: Instant) -> Option<Duration> {
+        let left = READING.checked_sub(now.saturating_duration_since(self.0?))?;
+        (!left.is_zero()).then_some(left)
+    }
+
+    /// Whether somebody is there.
+    pub(crate) fn is_there(self, now: Instant) -> bool {
+        self.left(now).is_some()
+    }
+}
+
 /// How much later than the line over it a line sets out, in seconds.
 const APART: f64 = 0.03;
 /// So many lines set out one after the other. Those further down go with the last of them, so that
@@ -207,7 +238,7 @@ impl App {
         let full = self.full.is_some();
         let key = crate::lyrics::key(line, full);
         // Whoever has read somewhere else sees the way back to the song.
-        let there = self.read_at.take().is_none();
+        let there = !self.in_words.leave();
         let next = there && was.is_some_and(|was| was.abs_diff(line) <= STEPS);
         if next && self.follows() && tx.window_visible() {
             self.sheet.borrow_mut().due = Some(Due {

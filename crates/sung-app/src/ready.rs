@@ -169,7 +169,7 @@ fn ask_as_window(words: &[&str], deadline: Instant) {
 
 /// What a window sets its words with: it goes on without a font it does not have, and `woken` is
 /// called when that has come.
-fn like_window(woken: impl Fn() + Send + Sync + 'static) -> TextSystem {
+pub(crate) fn like_window(woken: impl Fn() + Send + Sync + 'static) -> TextSystem {
     let mut window = TextSystem::new(&[FONT], (FONT_FAMILY, "ui-monospace"));
     window.set_async_fallback_waker(Some(Arc::new(woken)));
     window

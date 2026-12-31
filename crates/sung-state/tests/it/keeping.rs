@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use sung_model::{
     Appearance, Backdrop, Clearing, CollectionId, Colour, Command, Crossfeed, Desk, DeskChoice,
-    Edit, Fact, Finds, Fitted, FolderEdit, Keys, Layout, LineSpace, Loadable, Looks, Loudness,
-    MiniShape, Need, NoticeKind, OwnTone, PageBody, PageRequest, Quality, Question, Room, Rules,
-    Scene, Season, ServerQuality, Setting, Settings, Shaping, Shortcut, Snapshot, Span, Staged,
-    Staging, StartPage, Status, Unwanted,
+    Edit, Fact, Finds, Fitted, FolderEdit, Keys, Layout, LightUp, LineSpace, Loadable, Looks,
+    Loudness, MiniShape, Need, NoticeKind, OwnTone, PageBody, PageRequest, Quality, Question, Room,
+    Rules, Scene, Season, ServerQuality, Setting, Settings, Shaping, Shortcut, Snapshot, Span,
+    Staged, Staging, StartPage, Status, Unwanted,
 };
 
 use crate::rig::{Rig, current, position, queued, texts, track};
@@ -421,7 +421,7 @@ fn all_chosen() -> Settings {
         finds: Finds {
             country: "JP".into(),
             looks: Looks {
-                by_word: true,
+                light_up: LightUp::Words,
                 centred: true,
                 fade: true,
                 times: true,

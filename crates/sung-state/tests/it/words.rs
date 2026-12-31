@@ -4,8 +4,8 @@ use std::fs;
 use std::time::Duration;
 
 use sung_model::{
-    Command, Fact, Find, Loadable, Lyrics, LyricsSource, NoticeKind, OtherWords, Question, Setting,
-    Snapshot,
+    Command, Fact, Find, LightUp, Loadable, Lyrics, LyricsSource, NoticeKind, OtherWords, Question,
+    Setting, Snapshot,
 };
 
 use crate::rig::{Rig, texts, track};
@@ -213,4 +213,66 @@ fn a_song_can_have_no_words_at_all() {
     assert_eq!(asked(&rig), before);
     rig.send(Command::ForgetLyrics(song.id.clone()));
     rig.until(|now| is_from(now, LyricsSource::Lrclib));
+}
+
+/// How many words of the first line have a time.
+fn beats(now: &Snapshot) -> Option<usize> {
+    Some(words(now)?.lines.first()?.beats.len())
+}
+
+/// The catalogue has times for lines. Where light runs through letters or words, lrclib.net is
+/// asked for finer ones: once for a song, and not where nobody wants them.
+#[test]
+fn a_song_of_the_catalogue_gets_a_time_for_each_word() {
+    let mut rig = Rig::new();
+    rig.play(&["timed-1"]);
+    let now = rig.until(|now| beats(now) == Some(2));
+    // The words are the catalogue's still, and stand where they stood.
+    let found = words(&now).unwrap();
+    assert_eq!(found.source, LyricsSource::YouTube);
+    assert_eq!(&*found.lines[0].text, "One, two");
+    assert_eq!(start(&now), Some(1000));
+    let before = asked(&rig);
+    assert!(before <= 2, "{before} requests");
+    // Other words than the catalogue's change nothing, and neither do none.
+    rig.play(&["timed-other", "timed-none"]);
+    rig.until_playing("timed-other");
+    rig.until(|now| beats(now) == Some(0));
+    while asked(&rig) == before {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    rig.send(Command::Next);
+    rig.until_playing("timed-none");
+    rig.until(|now| beats(now) == Some(0));
+    while asked(&rig) < before + 4 {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let before = asked(&rig);
+    // Known by now, what came of it and that nothing did.
+    rig.play(&["timed-1"]);
+    rig.until_playing("timed-1");
+    rig.until(|now| beats(now) == Some(2));
+    rig.play(&["timed-none"]);
+    rig.until_playing("timed-none");
+    rig.until(|now| beats(now) == Some(0));
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(asked(&rig), before);
+}
+
+#[test]
+fn nobody_is_asked_for_finer_times_that_nobody_wants() {
+    let lines = Setting::Finds(Find::LightUp(LightUp::Lines));
+    for choice in [lines, Setting::OnlineLyrics(false)] {
+        let mut rig = Rig::new();
+        rig.send(Command::Set(choice.clone()));
+        rig.play(&["timed-1"]);
+        rig.until(|now| beats(now) == Some(0));
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(asked(&rig), 0, "{choice:?}");
+        if let Setting::Finds(_) = choice {
+            // It is asked as soon as somebody wants them.
+            rig.send(Command::Set(Setting::Finds(Find::LightUp(LightUp::Words))));
+            rig.until(|now| beats(now) == Some(2));
+        }
+    }
 }

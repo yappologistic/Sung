@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use rune::{Key, Mods};
-use sung_model::{Command, Fact, Find, LineSpace, Loadable, Question, Setting, Settings};
+use sung_model::{Command, Fact, Find, LightUp, LineSpace, Loadable, Question, Setting, Settings};
 use sung_testkit::State;
 
 use crate::lyrics::at;
@@ -49,7 +49,7 @@ fn the_words_of_a_poster_light_up_in_turn() {
     // Whoever does not want that sees whole lines.
     let mut rig = with("lyrics-by-word", |now| {
         now.lyrics_poster = true;
-        now.finds.looks.by_word = false;
+        now.finds.looks.light_up = LightUp::Lines;
     });
     at(&mut rig, 84.1, 0.0);
     rig.wait(1.0);
@@ -468,7 +468,7 @@ fn every_look_is_chosen_in_settings() {
     rig.wait(1.0);
     rig.asked();
     for (name, choice) in [
-        ("set Light up word by word", Find::ByWord(true)),
+        ("set Light up/2", Find::LightUp(LightUp::Lines)),
         ("set Centre the lines", Find::Centred(true)),
         ("set Fade lines that are far", Find::Fade(true)),
         ("set Times beside the pointer", Find::Times(true)),
