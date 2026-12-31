@@ -162,7 +162,8 @@ fn far_edge(picture: &Picture, down: bool, across: f32) -> f32 {
     ((end + 4) as f32 - open) / picture.scale
 }
 
-/// The middle of everything red, in points.
+/// The middle of everything red, in points. `None` once it has faded to less than about a quarter,
+/// of which nobody can tell the middle to a fraction of a pixel.
 fn red(picture: &Picture, down: bool) -> Option<f32> {
     let (mut sum, mut weight) = (0.0_f64, 0.0_f64);
     for y in 0..picture.height {
@@ -173,7 +174,8 @@ fn red(picture: &Picture, down: bool) -> Option<f32> {
             weight += much;
         }
     }
-    (weight > 1e4).then(|| (sum / weight) as f32 / picture.scale)
+    let enough = 2e4 * f64::from(picture.scale).powi(2);
+    (weight > enough).then(|| (sum / weight) as f32 / picture.scale)
 }
 
 /// Text and icons stay where they are on glass that travels, in both directions and at scales that
