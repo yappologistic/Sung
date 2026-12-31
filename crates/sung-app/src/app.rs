@@ -356,7 +356,7 @@ const FLYING: WakeKey = WakeKey::new(23);
 pub(crate) const SHEET: WakeKey = WakeKey::new(29);
 const SHINE: WakeKey = WakeKey::new(27);
 const RISE: WakeKey = WakeKey::new(28);
-const SWEEP: WakeKey = WakeKey::new(31);
+const SWEEP: WakeKey = WakeKey::new(32);
 const FILLING: WakeKey = WakeKey::new(24);
 const TONE: WakeKey = WakeKey::new(25);
 /// The next picture of the video is due.

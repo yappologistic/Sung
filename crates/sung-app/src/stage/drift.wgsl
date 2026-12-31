@@ -2,7 +2,7 @@
 // three pictures of it, each larger than the window and turning another way, run into one another
 // where slow currents carry them.
 //
-// Whatever the currents do, a pixel is a mean of colours of the soft cover, taken in linear light,
+// Whatever the currents do, a pixel is a mean of colours of the soft cover, taken as light,
 // and then goes some way to black on a dark page and to white on a light one, away from the words.
 // So words that can be read on those colours can be read everywhere, at every moment.
 //
@@ -10,10 +10,12 @@
 // dark.
 
 // The cover without an end: past an edge comes its mirror image, and it slows down before it turns
-// round, so there is neither a seam nor a fold with an edge.
+// round, so there is neither a seam nor a fold with an edge. The square of what a screen is told is
+// close to its light, and costs far less than the exact way there and back.
 fn cover_at(at: vec2<f32>) -> vec3<f32> {
-    let turned = 0.5 + 0.5 * sin(at * 3.14159265);
-    return rune_srgb_to_linear(rune_tex0_srgb(turned).rgb);
+    let there = abs(fract(at * 0.5 + 0.25) * 2.0 - 1.0);
+    let light = rune_tex0_srgb(there * there * (3.0 - 2.0 * there)).rgb;
+    return light * light;
 }
 
 fn turned_by(at: vec2<f32>, angle: f32) -> vec2<f32> {
@@ -74,5 +76,5 @@ fn fs_main(in: RuneShaderIn) -> @location(0) vec4<f32> {
     let shaded = mix(mixed, vec3<f32>(1.0 - rune_param(2u)), shade);
     // Noise of one step of a byte, or a slow change of colour would stand in bands.
     let grain = fract(52.9829189 * fract(dot(in.pos.xy, vec2<f32>(0.06711056, 0.00583715)))) - 0.5;
-    return rune_from_srgb(vec4<f32>(rune_linear_to_srgb(shaded) + grain / 255.0, 1.0));
+    return rune_from_srgb(vec4<f32>(sqrt(shaded) + grain / 255.0, 1.0));
 }

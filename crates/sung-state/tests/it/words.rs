@@ -276,3 +276,23 @@ fn nobody_is_asked_for_finer_times_that_nobody_wants() {
         }
     }
 }
+
+/// Only words of the catalogue are asked for again. Others that have times for their lines are what
+/// somebody has chosen or a file has brought, and nobody hears of that song.
+#[test]
+fn words_that_are_not_of_the_catalogue_are_asked_for_nowhere() {
+    let light = |light| Command::Set(Setting::Finds(Find::LightUp(light)));
+    let mut rig = Rig::new();
+    let file = rig.home.join("own words");
+    fs::write(&file, "[00:01.00]One, two").unwrap();
+    rig.send(light(LightUp::Lines));
+    rig.play(&["timed-1"]);
+    rig.until(|now| is_from(now, LyricsSource::YouTube));
+    let track = track("timed-1");
+    rig.send(Command::UseLyrics { track, file });
+    rig.until(|now| is_from(now, LyricsSource::File));
+    rig.send(light(LightUp::Letters));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(asked(&rig), 0);
+    assert_eq!(beats(&rig.now()), Some(0));
+}

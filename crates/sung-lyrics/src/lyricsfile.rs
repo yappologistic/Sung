@@ -45,7 +45,7 @@ pub(crate) fn as_lrc(file: &str) -> Option<String> {
     let mut over: Option<i64> = None;
     for line in &lines {
         let start = line.whole.start?;
-        if let Some(over) = over.filter(|over| start - over >= PAUSE) {
+        if let Some(over) = over.filter(|over| start.saturating_sub(*over) >= PAUSE) {
             stamp(&mut lrc, '[', over);
             lrc.push('\n');
         }
@@ -247,6 +247,18 @@ plain: |-
         // Words that are not those of the line leave it its own.
         let file = "lines:\n- text: one\n  start_ms: 1\n  words:\n  - text: two\n    start_ms: 1\n";
         assert_eq!(as_lrc(file).unwrap(), "[00:00.001]one\n");
+    }
+
+    #[test]
+    fn absurd_times_are_brought_into_what_can_be_written() {
+        let (least, most) = (i64::MIN, i64::MAX);
+        for (over, start) in [(least, most), (most, least), (least, least), (most, most)] {
+            let word =
+                format!("  words:\n  - text: a\n    start_ms: {start}\n    end_ms: {over}\n");
+            let line = format!("- text: a\n  start_ms: {start}\n  end_ms: {over}\n{word}");
+            let lrc = as_lrc(&format!("lines:\n{line}{line}")).unwrap();
+            assert!(!crate::parse(&lrc, None).is_empty(), "{lrc}");
+        }
     }
 
     /// Cut off or with anything changed it never does harm.

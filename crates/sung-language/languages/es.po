@@ -3849,15 +3849,15 @@ msgstr "Pide a lrclib.net la letra y el momento de cada palabra"
 
 #: crates/sung-app/src/verses.rs
 msgid "Each letter"
-msgstr "Cada letra"
+msgstr "Letras"
 
 #: crates/sung-app/src/verses.rs
 msgid "Each word"
-msgstr "Cada palabra"
+msgstr "Palabras"
 
 #: crates/sung-app/src/verses.rs
 msgid "Whole line"
-msgstr "Línea entera"
+msgstr "Líneas"
 
 #: crates/sung-app/src/verses.rs
 msgid "For Korean, Russian, Greek and Japanese without kanji"

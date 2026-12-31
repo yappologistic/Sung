@@ -904,20 +904,22 @@ fn words_can_be_read_on_the_colours_that_flow() {
                 player.track = Some(sung_testkit::track(song));
                 Arc::make_mut(&mut now.settings).stage.strength = 100;
             });
-            for _ in 0..4 {
+            // Few pictures and long steps: each one is drawn by the processor in a test.
+            for _ in 0..6 {
                 std::thread::park_timeout(Duration::from_millis(20));
-                drawn.wait(1.0);
-                let picture = drawn.picture();
-                // A side of the page where nothing but the colours is.
-                for at in 0..3_000 {
-                    let [r, g, b] = pixel(&picture, 20 + at % 60, 100 + at / 60 * 9);
-                    let ground = Color::srgb(u32::from_be_bytes([0, r, g, b]));
-                    let ground = contrast::luminance(ground);
-                    let (high, low) = (ink.max(ground), ink.min(ground));
-                    worst = worst.min((high + 0.05) / (low + 0.05));
-                }
+                drawn.stepper.step_by(0.3).unwrap();
+            }
+            let picture = drawn.picture();
+            // A side of the page where nothing but the colours is.
+            for at in 0..3_000 {
+                let [r, g, b] = pixel(&picture, 20 + at % 60, 100 + at / 60 * 9);
+                let ground = Color::srgb(u32::from_be_bytes([0, r, g, b]));
+                let ground = contrast::luminance(ground);
+                let (high, low) = (ink.max(ground), ink.min(ground));
+                worst = worst.min((high + 0.05) / (low + 0.05));
             }
         }
+        println!("{worst:.2}:1 at worst, dark {dark}");
         // A byte has a step, and the grain is one.
         assert!(worst >= contrast::TEXT - 0.1, "{worst:.2}, dark {dark}");
     }
