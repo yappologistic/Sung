@@ -6,7 +6,7 @@ pkgrel=1
 pkgdesc='Music player for YouTube Music, local files and music servers'
 arch=(x86_64 aarch64)
 url='https://github.com/yappologistic/Sung'
-license=(MIT)
+license=("MIT AND Apache-2.0")
 depends=(
   alsa-lib
   ffmpeg

@@ -186,8 +186,8 @@ If you like Sung, you can [buy me a coffee](https://buymeacoffee.com/e_gurl).
 
 ## Licence
 
-MIT, see [`LICENSE`](LICENSE). The font is Google Sans Flex (SIL Open Font License 1.1), the icons are
-Lucide (ISC License). The licences of all parts are in every package, on Linux in
-`share/licenses/sung-next`.
+MIT, see [`LICENSE`](LICENSE), with Apache License 2.0 for the colour rules and shadows of the glass. The
+font is Google Sans Flex (SIL Open Font License 1.1), the icons are Lucide (ISC License). The licences of
+all parts are in every package, on Linux in `share/licenses/sung-next`.
 
 Sung is an independent project and is not affiliated with Google, YouTube, Apple or Cider.
