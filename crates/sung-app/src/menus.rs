@@ -210,6 +210,7 @@ impl Overlay {
             | Self::Resting(_)
             | Self::Earlier
             | Self::Proxy(_)
+            | Self::Fonts(_)
             | Self::File(_)
             | Self::Name { .. }
             | Self::Tune(_)

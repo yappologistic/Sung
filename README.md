@@ -41,8 +41,8 @@ written in Rust on the [Rune](https://github.com/anomalyco/rune) toolkit, with n
   blended by how they end and begin, and played songs can be kept for later. A tone for each output,
   rooms, slowed and sped up songs, a quieter singer, and headphones that sound like loudspeakers.
 - **Looks**: light and dark, any colour you like, from the cover, from Noctalia or from
-  [a file of your own](#colours-of-your-own), covers that move, a visualiser and a mini player in four
-  shapes, whose cover can move too.
+  [a file of your own](#colours-of-your-own), any font that is installed, covers that move, a
+  visualiser and a mini player in four shapes, whose cover can move too.
 - **Stages**: the playing page as one cover, as records to leaf through, as a horizon, as words,
   across the whole window or as the video of the song, before a backdrop you choose, as strong or as
   soft as you like, and behind every page if you want. It can fill the screen, and its controls go
