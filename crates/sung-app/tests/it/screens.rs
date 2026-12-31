@@ -194,7 +194,7 @@ fn light_goes_through_the_letters_of_a_word() {
     let mut light = |seconds: f64, row: usize| -> Vec<u8> {
         drawn.engine.change(|now| {
             let player = Arc::make_mut(&mut now.player);
-            player.status = sung_model::Status::Paused;
+            player.status = Status::Paused;
             player.clock = sung_model::Clock {
                 at: Duration::from_secs_f64(seconds),
                 taken: Instant::now(),
