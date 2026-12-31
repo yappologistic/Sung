@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use std::sync::mpsc::{Receiver, channel};
 
 use rune::{Color, El, ElementShader, Live, Pixels, ShaderSpec, el};
-use sung_model::{Art, BANDS, Backdrop};
+use sung_model::{Art, BANDS, Backdrop, Scene};
 use sung_theme::fields::{self, FIELDS};
 use sung_theme::wash::{self, Strength};
 use sung_theme::{Theme, metrics, motion};
@@ -171,7 +171,7 @@ impl Drawn {
 
     /// Follows the cover of the song. Until it is there the last one's colours stay.
     fn follow(&mut self, app: &App, art: &Art, dark: bool) -> bool {
-        let strength = app.now.settings.stage.strength;
+        let strength = app.vividness();
         let alike = self.strength == strength;
         let same = |(from, was): &(String, bool)| alike && *from == *art.0 && *was == dark;
         if self.from.as_ref().is_some_and(same) {
@@ -278,13 +278,14 @@ pub(crate) fn background(app: &App, t: &Theme) -> Option<El> {
             }
             let (from, _) = drawn.from.as_ref()?;
             let shader = ElementShader::new(&*DRIFT).texture(drawn.soft.as_ref()?);
+            let is_dark = if t.dark { 1.0 } else { 0.0 };
             let rest = Live::new(0.0);
             let drift = app.scenery.drift.as_ref();
             let [way, swell] = drift.map_or([&rest, &rest], |drift| [&drift.way, &drift.swell]);
             Some(
                 full(format!("drift {from} {}", t.dark))
                     .fill(t.surface)
-                    .shader(shader.live_f32(way).live_f32(swell)),
+                    .shader(shader.live_f32(way).live_f32(swell).uniform_f32(is_dark)),
             )
         }
         Backdrop::Cover => {
@@ -302,6 +303,17 @@ pub(crate) fn background(app: &App, t: &Theme) -> Option<El> {
 }
 
 impl App {
+    /// How strong the colours behind the page are, in percent. The stage that is made of them has
+    /// them half way nearer to vivid.
+    fn vividness(&self) -> u8 {
+        let chosen = self.now.settings.stage.strength.min(100);
+        if self.full.is_some() && self.scene() == Scene::Flow {
+            50 + chosen / 2
+        } else {
+            chosen
+        }
+    }
+
     /// The most common colour of the cover, held to what words can be read on, and the colour it is
     /// known by, as a light. A cover without one gives the accent of the window.
     pub(super) fn field(&self, art: Option<&Art>, dark: bool) -> [Color; 2] {

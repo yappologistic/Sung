@@ -127,6 +127,8 @@ fn rows_of_the_queue_go_next_together() {
         now.queue = Arc::new(queue);
     });
     rig.wait(0.5);
+    // The list has gone along with the music, and somebody goes back.
+    rig.reach("queue 2");
     let keys: Vec<u64> = {
         let queue = Arc::clone(&rig.engine.now().queue);
         queue.items.iter().map(|item| item.key).collect()

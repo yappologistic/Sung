@@ -482,7 +482,7 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
         let wide = ((room - 2.0 * space::L - (count - 1.0) * GAP) / count).floor();
         [wide.min(CARD[0]), CARD[1]]
     };
-    let (size, of_six) = (size(5.0), size(6.0));
+    let (size, of_six, of_seven) = (size(5.0), size(6.0), size(7.0));
     let holder = |label: &'static str, cards: Vec<El>| {
         row()
             .key(format!("set {label}"))
@@ -502,8 +502,8 @@ pub(crate) fn rows(app: &App, room: f32) -> Vec<Entry> {
             "choose Stage",
             to.name(),
             to == stage.scene,
-            of_six,
-            scene_sketch(t, to, of_six),
+            of_seven,
+            scene_sketch(t, to, of_seven),
         )
         .on_press(move |app: &mut App| app.set_scene(to))
     });

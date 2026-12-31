@@ -389,6 +389,11 @@ fn a_pause_that_is_not_written_down_has_its_place() {
 #[test]
 fn lines_come_in_time_at_every_speed() {
     let mut rig = Rig::named("lyrics", WIDE);
+    // The light that runs through them has times of its own.
+    rig.engine.change(|now| {
+        let looks = &mut Arc::make_mut(&mut now.settings).finds.looks;
+        looks.light_up = sung_model::LightUp::Lines;
+    });
     rig.wait(1.0);
     unsteady(&mut rig);
     for (rate, line, second) in [(1.0, 200, 900), (2.0, 100, 450)] {

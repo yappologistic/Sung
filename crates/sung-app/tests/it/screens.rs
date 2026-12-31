@@ -179,6 +179,55 @@ fn a_line_lights_up_from_its_beginning() {
     assert!(all.1 + 30 < one.1, "all of them are in the end: {all:?}");
 }
 
+/// The light is within a word, and goes from row to row as somebody reads: in the last of three rows
+/// it is over the first letters of "stations" while the last ones wait, and a word that is yet to
+/// come has none of it. It goes back with the song as well.
+#[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a place in the window"
+)]
+fn light_goes_through_the_letters_of_a_word() {
+    let mut drawn = Drawn::new("words-by-letter", true);
+    // The brightest pixel of each eighth of a row: the ink itself.
+    let mut light = |seconds: f64, row: usize| -> Vec<u8> {
+        drawn.engine.change(|now| {
+            let player = Arc::make_mut(&mut now.player);
+            player.status = sung_model::Status::Paused;
+            player.clock = sung_model::Clock {
+                at: Duration::from_secs_f64(seconds),
+                taken: Instant::now(),
+                rate: 0.0,
+            };
+        });
+        drawn.wait(1.5);
+        let mut words = drawn.stepper.runtime_mut().elements();
+        words.retain(|el| el.text.as_deref() == Some("Say my name between the stations"));
+        let [x, y, _, h] = words.swap_remove(0).rect.map(|at| at.round() as usize);
+        let picture = drawn.picture();
+        let high = h / 3;
+        let inks = (0..8).map(|part| {
+            let across = x + part * 64..x + (part + 1) * 64;
+            let all =
+                across.flat_map(|x| (y + row * high..y + (row + 1) * high).map(move |y| (x, y)));
+            all.map(|(x, y)| pixel(&picture, x, y)[1]).max().unwrap()
+        });
+        inks.collect()
+    };
+    // The line begins at 84 s and "stations", its sixth word, three seconds later.
+    let (waits, half, done) = (light(86.5, 2), light(87.3, 2), light(92.0, 2));
+    let quiet = waits[0];
+    assert!(waits.iter().all(|ink| ink.abs_diff(quiet) < 3), "{waits:?}");
+    assert!(half[0] > quiet + 40, "{half:?} {waits:?}");
+    assert!(half[7] < quiet + 3, "{half:?} {waits:?}");
+    assert!(half.is_sorted_by(|a, b| *a + 3 >= *b), "{half:?}");
+    assert!(done.iter().all(|ink| *ink > quiet + 40), "{done:?}");
+    assert_eq!(light(86.5, 2), waits, "a song that went back");
+    let first = light(86.5, 0);
+    assert!(first.iter().all(|ink| *ink > quiet + 40), "{first:?}");
+}
+
 /// How far apart the largest and the smallest channel are: 0 for a grey.
 fn colour(pixel: [u8; 3]) -> u8 {
     pixel.iter().max().unwrap() - pixel.iter().min().unwrap()

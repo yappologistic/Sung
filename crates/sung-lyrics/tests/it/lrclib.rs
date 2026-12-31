@@ -205,3 +205,22 @@ fn others_are_none_for_a_song_nobody_sings() {
     assert_eq!(site.others(&song, &Cancel::new()).unwrap(), []);
     assert!(paths.try_recv().is_err(), "nobody is asked");
 }
+
+/// Only words with a time for each are of use to who has the others already. The site is asked no
+/// more often than it wants, whichever of the two is asked for.
+#[test]
+fn finer_times_are_asked_for_as_considerately_as_words() {
+    let rough = entry("Song", "A", 200, Some("[00:01.00]one two"));
+    let (site, paths) = site(vec![
+        ("200 OK", rough.clone()),
+        ("200 OK", format!("[{rough}]")),
+        ("429 Too Many Requests\r\nRetry-After: 60", String::new()),
+    ]);
+    let track = song("Song", "A");
+    let ask = || site.find_by_word(&track, &Cancel::new());
+    assert_eq!(ask().unwrap(), None, "it has none");
+    assert!(ask().is_err(), "it asks for quiet");
+    assert_eq!(ask().unwrap(), None);
+    assert_eq!(site.find(&track, &Cancel::new()).unwrap(), None);
+    assert_eq!(paths.try_iter().count(), 3);
+}
