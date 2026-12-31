@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rusqlite::{Connection, params};
 use sung_model::{Edit, Known, Tags, TrackId};
 use sung_store::{Play, Store};
+use sung_testkit::Dice;
 
 use crate::files::file;
 use crate::{next_library, open, song};
@@ -29,11 +30,10 @@ fn plays_are_counted_for_every_song() {
     let home = tempfile::tempdir().unwrap();
     let (store, _, inbox) = open(home.path());
     let mut wanted: HashMap<String, (u32, u64)> = HashMap::new();
-    let (mut seed, start) = (3_u64, now() - 300 * DAY);
+    let (mut dice, start) = (Dice(3), now() - 300 * DAY);
     for round in 0..200_u64 {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        let id = format!("s{}", (seed >> 33) % 9);
-        let at = start + (seed >> 40) % (200 * DAY) + round;
+        let id = format!("s{}", dice.below(9));
+        let at = start + dice.any() % (200 * DAY) + round;
         store.played(Play {
             track: song(&id, &id, "Ann", None),
             at: UNIX_EPOCH + Duration::from_millis(at),

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use sung_catalog::{Catalog, Config, Error, IDLE, Sound, Want};
 use sung_model::SearchFilter;
 use sung_net::{Cancel, Client, Download};
+use sung_testkit::Dice;
 
 use crate::{Answer, PATIENCE, begin, modules, wait};
 
@@ -674,21 +675,15 @@ fn an_answer_that_is_damaged_is_no_answer() {
     let site = Site::open();
     let catalog = open(dir.path(), &site, false);
     let whole = song("song1", &[offer("good", 130)]).to_string();
-    let mut random = 7_u64;
-    let mut next = |below: usize| {
-        random = random
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1_442_695_040_888_963_407);
-        usize::try_from(random >> 33).unwrap() % below
-    };
+    let mut dice = Dice(7);
     for round in 0..300 {
         let mut damaged = whole.clone().into_bytes();
         if round % 2 == 0 {
-            damaged.truncate(next(whole.len()));
+            damaged.truncate(dice.below(whole.len()));
         } else {
             for _ in 0..3 {
-                let at = next(whole.len());
-                damaged[at] = b"0\"{}[],:x"[next(9)];
+                let at = dice.below(whole.len());
+                damaged[at] = *dice.one(b"0\"{}[],:x");
             }
         }
         let shown = String::from_utf8_lossy(&damaged).into_owned();

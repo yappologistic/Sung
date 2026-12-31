@@ -2338,6 +2338,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sung-language",
+ "sung-testkit",
 ]
 
 [[package]]

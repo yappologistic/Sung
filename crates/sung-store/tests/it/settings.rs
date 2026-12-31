@@ -8,6 +8,7 @@ use sung_model::{
     Appearance, Chord, Colour, DeskChoice, Layout, Setting, Settings, Shortcut, Sort, SortBy,
 };
 use sung_store::{Event, Store, Way, proxy};
+use sung_testkit::Dice;
 
 use crate::{next, open};
 
@@ -201,10 +202,9 @@ fn settings_of_earlier_can_be_gone_back_to() {
     let (mut store, saved, mut inbox) = open(home.path());
     let mut wanted: Vec<Settings> = Vec::new();
     let mut settings = saved.settings;
-    let mut seed = 5_u64;
+    let mut dice = Dice(5);
     for round in 0..60 {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-        match (seed >> 33) % 4 {
+        match dice.below(4) {
             0 => settings.apply(Setting::Colour(Colour::Cover)),
             1 => settings.apply(Setting::Colour(Colour::Desktop)),
             2 => settings.desk.awake = !settings.desk.awake,

@@ -10,6 +10,7 @@ use sung_model::{
     SearchFilter, SearchResults, Source, Tags, Track, TrackId, View, fold, has_words,
 };
 use sung_store::{Event, Marks, OwnFile, Store, StoreError};
+use sung_testkit::Dice;
 
 use crate::{open, titles};
 
@@ -342,13 +343,8 @@ fn looked_for(all: &[Arc<Track>], words: &str, most: usize) -> Vec<String> {
 fn a_search_is_the_same_as_looking_at_every_file() {
     // Few letters, so that words are found often, across words and at the ends of both parts.
     const PARTS: [&str; 10] = ["a", "ab", "ba", "Å", "b b", " ", "", "æ", "aa b", "夜"];
-    let mut seed = 11_u64;
-    let mut random = move |below: usize| {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        usize::try_from(seed % below as u64).unwrap_or(0)
-    };
+    let mut dice = Dice(11);
+    let mut random = |below: usize| dice.below(below);
     let home = tempfile::tempdir().unwrap();
     let (store, _, inbox) = open(home.path());
     let (mut found, mut named_ones) = (0, 0);
