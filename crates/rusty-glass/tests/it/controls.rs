@@ -1065,7 +1065,8 @@ fn a_bar_leaves_the_same_room_at_both_ends() {
             .find(|step| violet(picture.at(from + side * step, y + h * 0.5)) > 30)
             .unwrap()
     });
-    assert!((ends[0] - ends[1]).abs() < 0.6, "{ends:?}");
+    // The words are of a font of the system, so the far end may be anywhere within a pixel.
+    assert!((ends[0] - ends[1]).abs() < 1.0, "{ends:?}");
 }
 
 /// A colour says the same on every button of glass, whatever stands on it and lies behind it.
