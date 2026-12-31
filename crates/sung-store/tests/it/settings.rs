@@ -351,3 +351,63 @@ fn a_proxy_of_earlier_counts_if_the_file_is_gone_to_pieces() {
         assert_eq!(proxy(&config), way);
     }
 }
+
+/// Whatever became of the file, there are settings within their bounds, what is chosen then is
+/// there at the next start, and a proxy that the file still names is not lost without a word.
+#[test]
+fn a_file_in_any_state_gives_settings_that_can_be_kept() {
+    let home = tempfile::tempdir().unwrap();
+    let (store, saved, _inbox) = open(home.path());
+    let mut settings = saved.settings;
+    for choice in [
+        Setting::Colour(Colour::Cover),
+        Setting::Speed(150),
+        Setting::Crossfade(7),
+        Setting::Layout(
+            "Liked".into(),
+            Layout {
+                grid: Some(true),
+                ..Layout::default()
+            },
+        ),
+        Setting::Desk(DeskChoice::Proxy(Some("10.0.0.2:80".into()))),
+    ] {
+        settings.apply(choice);
+    }
+    store.set(settings);
+    drop(store);
+    let whole = fs::read(home.path().join("config/settings.toml")).unwrap();
+    let named = "proxy = \"http://10.0.0.2:80\"";
+    assert!(String::from_utf8_lossy(&whole).contains(named));
+    let (mut dice, mut aside) = (Dice(9), 0);
+    for round in 0..250 {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config");
+        fs::create_dir_all(&config).unwrap();
+        let bytes = dice.damage(&whole);
+        fs::write(config.join("settings.toml"), &bytes).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let way = proxy(&config);
+        let (store, saved, _inbox) = open(home.path());
+        assert_eq!(proxy(&config), way, "round {round}\n{text}");
+        assert_eq!(saved.settings, saved.settings.clone().bounded(), "{text}");
+        let is_whole = text.parse::<toml_edit::DocumentMut>().is_ok();
+        if !is_whole {
+            aside += 1;
+            assert_eq!(
+                fs::read(config.join("settings.toml.broken")).unwrap(),
+                bytes
+            );
+            let is_named = text.lines().any(|line| line.trim() == named);
+            assert!(!is_named || way != Way::Straight, "{text}");
+        }
+        let mut chosen = saved.settings;
+        chosen.apply(Setting::Crossfade(3));
+        store.set(chosen.clone());
+        drop(store);
+        let (_store, saved, _inbox) = open(home.path());
+        assert_eq!(saved.settings, chosen, "round {round}\n{text}");
+        assert_eq!(proxy(&config), way, "{text}");
+    }
+    assert!((50..250).contains(&aside), "{aside}");
+}
