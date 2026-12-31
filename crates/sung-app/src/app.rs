@@ -498,6 +498,8 @@ pub struct App {
     pub(crate) stayed: u32,
     /// The colours of everything have changed since the last frame.
     repainted: bool,
+    /// Whether the window is one that the desktop shows through.
+    pub(crate) clear: bool,
     pub(crate) line: Option<usize>,
     /// How many words of that line were sung, where they have times of their own.
     pub(crate) beat: usize,
@@ -667,6 +669,7 @@ impl App {
             flight: None,
             stayed: 0,
             repainted: false,
+            clear: false,
             line: None,
             beat: 0,
             marked: None,
@@ -799,6 +802,7 @@ impl App {
         changed |= self.travel(clock, tx);
         changed |= self.rest_controls(clock, FILLING, tx);
         self.follow_pane(tx);
+        self.follow_clear(tx);
         changed |= self.stage(clock, STAGE, tx);
         changed |= self.blow(clock, WEATHER, tx);
         self.wave(clock, SWELL, tx);
@@ -883,6 +887,7 @@ impl App {
             (
                 settings.appearance,
                 settings.high_contrast,
+                settings.transparency,
                 settings.colour,
                 now.desktop_colour,
                 now.own_colours,

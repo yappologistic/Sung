@@ -155,6 +155,9 @@ pub struct Settings {
     /// How much of a glass there is to the glass, in percent: 0 is a solid surface, 100 the
     /// clearest there is. What stands on it can be read at every value.
     pub glass: u8,
+    /// How much of what is behind the window shows through it, in percent, up to
+    /// [`Settings::CLEAREST`]. 0 is a solid window.
+    pub transparency: u8,
     /// Replace movement with fades, on top of what the desktop asks for.
     pub reduce_motion: bool,
     /// Stronger separation between colours.
@@ -245,6 +248,7 @@ impl Default for Settings {
             finds: Finds::default(),
             appearance: Appearance::System,
             glass: 50,
+            transparency: 0,
             reduce_motion: false,
             high_contrast: false,
             interface_size: None,
@@ -296,6 +300,8 @@ pub enum Setting {
     Appearance(Appearance),
     /// See [`Settings::glass`]. More than 100 is 100.
     Glass(u8),
+    /// See [`Settings::transparency`].
+    Transparency(u8),
     /// See [`Settings::reduce_motion`].
     ReduceMotion(bool),
     /// See [`Settings::high_contrast`].
@@ -377,6 +383,10 @@ pub enum Setting {
 }
 
 impl Settings {
+    /// The most of [`Settings::transparency`]. Titles can be read up to here on a white desktop in
+    /// a dark window and on a black one in a light window.
+    pub const CLEAREST: u8 = 50;
+
     /// Every option as it is where nobody has chosen anything, the keys included. What a person
     /// made or put in here, and what something would be lost with, stays: the way out of their
     /// network, and room for the songs that are kept. The first steps do not come again.
@@ -441,6 +451,7 @@ impl Settings {
     pub fn bounded(mut self) -> Self {
         self.finds = self.finds.bounded();
         self.glass = self.glass.min(100);
+        self.transparency = self.transparency.min(Self::CLEAREST);
         self.interface_size = self.interface_size.map(nearest_interface);
         self.side_width = side_width(self.side_width);
         self.speed = nearest_speed(self.speed);
@@ -470,6 +481,7 @@ impl Settings {
             Setting::Finds(choice) => self.finds.apply(choice),
             Setting::Appearance(value) => self.appearance = value,
             Setting::Glass(value) => self.glass = value.min(100),
+            Setting::Transparency(value) => self.transparency = value.min(Self::CLEAREST),
             Setting::ReduceMotion(value) => self.reduce_motion = value,
             Setting::HighContrast(value) => self.high_contrast = value,
             Setting::InterfaceSize(value) => {

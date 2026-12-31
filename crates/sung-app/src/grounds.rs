@@ -28,8 +28,9 @@ pub(crate) type Grounds = RefCell<VecDeque<(String, Background)>>;
 /// is there, and nothing where contrast comes before colour.
 pub(crate) fn ground(app: &App, art: Option<&Art>, high: f32) -> Option<El> {
     let t = app.theme();
-    // Nor on the backdrop of the whole window, which has the colours of what plays.
-    if app.glass.env().increased_contrast || app.has_veil() {
+    // Nor on the backdrop of the whole window, which has the colours of what plays, or where the
+    // desktop shows through: it would end in a solid surface.
+    if app.glass.env().increased_contrast || app.shines_through() {
         return None;
     }
     let address = &*art?.0;

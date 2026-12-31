@@ -168,3 +168,76 @@ fn its_colours_go_from_soft_to_vivid() {
     set(&mut rig, |now| now.stage.backdrop = Backdrop::Black);
     assert!(!rig.has(NAME));
 }
+
+/// Who wants to see the desktop through the window has it seen through the panes too, and through
+/// more of what is between them. Words stay whole.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_desktop_shows_through_for_who_chose_it() {
+    let mut rig = Rig::new(State::Playing, WIDE);
+    let alpha = |rig: &mut Rig| {
+        rig.wait(2.0);
+        let window = rig.elements().iter().map(|one| one.rect).position(|rect| {
+            let [.., wide, high] = rect;
+            (wide, high) == (WIDE.size.0, WIDE.size.1)
+        });
+        let window = rig.elements().swap_remove(window.unwrap()).fill.a;
+        [window, rig.find("main ground").fill.a]
+    };
+    assert_eq!(alpha(&mut rig), [1.0, 1.0]);
+    set(&mut rig, |now| now.transparency = 40);
+    let [window, pane] = alpha(&mut rig);
+    assert!((window - 0.6).abs() < 0.01 && pane < 1.0, "{window} {pane}");
+    // A backdrop behind every page leaves nothing to see through.
+    set(&mut rig, |now| {
+        (now.stage.backdrop, now.stage.everywhere) = (Backdrop::Cover, true);
+    });
+    assert!(alpha(&mut rig)[0] > 0.99);
+    set(&mut rig, |now| {
+        (now.stage.everywhere, now.high_contrast) = (false, true);
+    });
+    assert_eq!(alpha(&mut rig), [1.0, 1.0], "contrast comes first");
+    set(&mut rig, |now| {
+        (now.high_contrast, now.transparency) = (false, 0);
+    });
+    assert_eq!(alpha(&mut rig), [1.0, 1.0]);
+}
+
+/// The slider asks once, when it is let go, and says why it does nothing on a backdrop.
+#[cfg(target_os = "linux")]
+#[test]
+fn how_much_shows_through_is_chosen_with_a_slider() {
+    const NAME: &str = "set Window transparency";
+    let mut rig = Rig::named("settings", TALL);
+    assert!(rig.says("Off"));
+    let [x, y, w, h] = rig.find(NAME).rect;
+    let y = y + h * 0.5;
+    rig.runtime().pointer_down(x + w * 0.5, y);
+    rig.runtime().pointer_move(x + w - 1.0, y);
+    rig.wait(0.05);
+    assert!(rig.says("50%"));
+    assert_eq!(rig.asked(), []);
+    rig.runtime().pointer_up(x + w - 1.0, y);
+    rig.wait(0.05);
+    let most = Command::Set(Setting::Transparency(Settings::CLEAREST));
+    assert_eq!(rig.asked(), [most]);
+    set(&mut rig, |now| {
+        (now.stage.backdrop, now.stage.everywhere) = (Backdrop::Cover, true);
+    });
+    assert!(rig.says("Not with a backdrop behind every page"));
+}
+
+/// Whatever is on the desktop: in a dark window white is the worst, in a light one black.
+#[test]
+fn titles_can_be_read_on_the_clearest_window() {
+    use sung_theme::{Theme, contrast, wash};
+    let through = f32::from(Settings::CLEAREST) / 100.0;
+    for dark in [true, false] {
+        let t = Theme::neutral(dark, false);
+        let desktop = rune::Color::srgb(if dark { 0xff_ffff } else { 0 });
+        let window = contrast::over(t.canvas.alpha(1.0 - through), desktop);
+        let pane = contrast::over(t.surface.alpha(wash::PANE), window);
+        let ratio = contrast::ratio(t.on_surface, pane);
+        assert!(ratio >= contrast::TEXT, "{dark}: {ratio:.2}");
+    }
+}
