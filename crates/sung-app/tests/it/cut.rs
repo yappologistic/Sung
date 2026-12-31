@@ -30,7 +30,7 @@ fn names(rig: &Rig) -> BTreeSet<String> {
     let own = now.settings.sound.own.iter();
     names.extend(own.map(|own| own.name.to_string()));
     let fonts = rig.engine.fonts().unwrap_or_default();
-    names.extend(fonts.iter().map(|font| font.to_string()));
+    names.extend(fonts.iter().map(ToString::to_string));
     let sessions = now.library.sessions.iter();
     names.extend(sessions.map(|session| session.name.to_string()));
     let new = now.follows.episodes.iter().chain(&*now.follows.releases);
