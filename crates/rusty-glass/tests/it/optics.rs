@@ -220,6 +220,10 @@ fn colours_come_through_as_they_were_measured() {
 /// Two pieces, each in a group of its own: left, top, width, height.
 const LYING: [[f32; 4]; 2] = [[50.0, 60.0, 300.0, 64.0], [176.0, 230.0, 48.0, 48.0]];
 
+/// The font of the words under the glass. How deep the shadow is depends on how heavy they are, and
+/// each system has another font of its own.
+static FONT: &[u8] = include_bytes!("../../../sung-assets/fonts/GoogleSansFlex.ttf");
+
 /// A light page with a bar and a button on it, and words all over where `State::page` is not 0. Then
 /// it is the scale in percent, and `State::round` how far they were scrolled, in pixels. Pale words
 /// (`State::out`) are neither plain nor busy, and there the shadow is the most sensitive.
@@ -230,6 +234,7 @@ fn over_words(state: &State) -> El {
         let words = if index % 9 == 7 { "" } else { words };
         rune::text(words)
             .font(rune::TextStyle::new(14.0, 400.0).lh(24.0))
+            .span_family(0..words.len(), "Google Sans Flex")
             .color(grey(if state.out { 0.6 } else { 0.1 }))
             .absolute(0.0, f32::from(index) * 24.0)
     };
@@ -277,6 +282,7 @@ fn the_shadow_is_faint_on_a_plain_page_and_deep_over_words() {
         (200, 2.0, false),
         (200, 2.0, true),
     ];
+    rune::text::add_static_font(FONT);
     for (percent, scale, pale) in looks {
         let Some(mut rig) = Rig::new(SIZE, scale, |state| {
             (state.view, state.out) = (over_words, pale);
@@ -306,9 +312,8 @@ fn the_shadow_is_faint_on_a_plain_page_and_deep_over_words() {
             };
             let (jolt, change) = (most(1), most(10));
             let least = depth.iter().copied().fold(f32::MAX, f32::min);
-            // The words are of a font of the system, which may be heavier. Nobody sees two of 255.
-            let calm = if cfg!(target_os = "linux") { 1.0 } else { 1.5 };
-            assert!(jolt <= calm, "{jolt} from a pixel to the next, at {scale}");
+            // Nobody sees two of 255.
+            assert!(jolt <= 1.5, "{jolt} from a pixel to the next, at {scale}");
             assert!(change <= 5.0, "{change} over ten pixels, at {scale}");
             assert!(
                 least > if pale { 1.2 } else { 3.0 } * plain[piece],
