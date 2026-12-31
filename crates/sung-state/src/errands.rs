@@ -156,7 +156,7 @@ fn read_list(file: &Path, known: &Songs, stop: &Stop) -> std::io::Result<List> {
     let list = m3u::read(&bytes, folder);
     let name = file.file_stem().map(|name| name.to_string_lossy());
     let title = list.title.as_deref().or(name.as_deref());
-    let (songs, tags) = read_songs(&list.files, known, stop);
+    let (songs, tags) = read_songs(&list.files, folder, known, stop);
     Ok(List {
         title: title.unwrap_or("Playlist").into(),
         left_out: list.others + list.files.len() - songs.len(),
@@ -165,9 +165,11 @@ fn read_list(file: &Path, known: &Songs, stop: &Stop) -> std::io::Result<List> {
     })
 }
 
-/// The songs in some files, in their order, without what is not music. Several are read at once.
+/// The songs in the files that a playlist in `folder` names, in their order, without what is not
+/// music. Several are read at once.
 fn read_songs(
     paths: &[PathBuf],
+    folder: &Path,
     known: &Songs,
     stop: &Stop,
 ) -> (Vec<Arc<Track>>, Vec<(TrackId, Tags)>) {
@@ -187,7 +189,9 @@ fn read_songs(
                     let place = known.binary_search_by(|song| song.id.cmp(&id));
                     if let Some(song) = place.ok().and_then(|place| known.get(place)) {
                         found.lock().push((at, Arc::clone(song), None));
-                    } else if let Ok(Some(song)) = sung_files::read(path, stop) {
+                    } else if !m3u::is_strange(path, folder)
+                        && let Ok(Some(song)) = sung_files::read(path, stop)
+                    {
                         found
                             .lock()
                             .push((at, Arc::new(song.track), Some(song.tags)));
