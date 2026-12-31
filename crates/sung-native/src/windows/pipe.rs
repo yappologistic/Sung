@@ -149,9 +149,18 @@ impl Stream {
     }
 
     pub(crate) fn is_open(&self) -> bool {
-        #[expect(unsafe_code, reason = "a call of the system without pointers")]
-        // SAFETY: the handle is open, and what is not given may be left out.
-        unsafe { PeekNamedPipe(raw(&self.pipe), None, 0, None, None, None) }.is_ok()
+        self.waiting().is_ok()
+    }
+
+    /// How many bytes are there to be read.
+    pub(crate) fn waiting(&self) -> io::Result<u32> {
+        let mut bytes = 0;
+        #[expect(unsafe_code, reason = "a call of the system")]
+        // SAFETY: the handle is open, `bytes` outlives the call, and what is not given may be left
+        // out.
+        unsafe { PeekNamedPipe(raw(&self.pipe), None, 0, None, Some(&raw mut bytes), None) }
+            .map_err(|error| known(&error))?;
+        Ok(bytes)
     }
 
     pub(crate) fn answerer(&self) -> io::Result<Process> {

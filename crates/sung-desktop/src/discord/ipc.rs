@@ -27,8 +27,9 @@ pub(crate) trait Wire: Send {
     fn read(&mut self, into: &mut [u8], until: Instant) -> io::Result<usize>;
     /// Writes all of `bytes`, waiting no longer than `until`.
     fn write(&mut self, bytes: &[u8], until: Instant) -> io::Result<()>;
-    /// Whether the other side is still there. Does not wait.
-    fn alive(&mut self) -> bool;
+    /// Whether something is there to be read, or an error once the other side has gone. Does not
+    /// wait and takes nothing.
+    fn waiting(&mut self) -> io::Result<bool>;
 }
 
 fn late(until: Instant) -> io::Result<()> {
@@ -46,11 +47,13 @@ fn broken(what: &'static str) -> io::Error {
 #[cfg(unix)]
 mod platform {
     use std::io::{ErrorKind, Read as _, Write as _};
+    use std::mem::MaybeUninit;
     use std::os::fd::OwnedFd;
+    use std::os::unix::fs::MetadataExt as _;
     use std::os::unix::net::UnixStream;
     use std::time::Instant;
 
-    use socket2::{Domain, SockAddr, Socket, Type};
+    use socket2::{Domain, SockAddr, SockRef, Socket, Type};
 
     use super::{Path, Wire, io, late};
 
@@ -58,20 +61,10 @@ mod platform {
     #[derive(Debug)]
     pub(crate) struct Pipe {
         stream: UnixStream,
-        /// A byte read while looking whether the connection is still open.
-        held: Option<u8>,
     }
 
     impl Wire for Pipe {
         fn read(&mut self, into: &mut [u8], until: Instant) -> io::Result<usize> {
-            if let Some(byte) = self.held.take() {
-                if let Some(slot) = into.first_mut() {
-                    *slot = byte;
-                    return Ok(1);
-                }
-                self.held = Some(byte);
-                return Ok(0);
-            }
             loop {
                 late(until)?;
                 let left = until.saturating_duration_since(Instant::now());
@@ -99,25 +92,18 @@ mod platform {
             Ok(())
         }
 
-        fn alive(&mut self) -> bool {
-            if self.held.is_some() {
-                return true;
+        fn waiting(&mut self) -> io::Result<bool> {
+            self.stream.set_nonblocking(true)?;
+            let seen = SockRef::from(&self.stream).peek(&mut [MaybeUninit::uninit()]);
+            self.stream.set_nonblocking(false)?;
+            match seen {
+                Ok(0) => Err(ErrorKind::UnexpectedEof.into()),
+                Ok(_) => Ok(true),
+                Err(error) => match error.kind() {
+                    ErrorKind::WouldBlock | ErrorKind::Interrupted => Ok(false),
+                    _ => Err(error),
+                },
             }
-            if self.stream.set_nonblocking(true).is_err() {
-                return false;
-            }
-            let mut byte = [0_u8; 1];
-            let alive = match self.stream.read(&mut byte) {
-                Ok(0) => false,
-                Ok(_) => {
-                    self.held = byte.first().copied();
-                    true
-                }
-                Err(error) if error.kind() == ErrorKind::WouldBlock => true,
-                Err(_) => false,
-            };
-            let _ = self.stream.set_nonblocking(false);
-            alive
         }
     }
 
@@ -127,13 +113,17 @@ mod platform {
         if left.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }
+        // Some of the places are in a folder that everybody on this computer may write to. Only
+        // the person's own Discord is told what they listen to.
+        if std::fs::metadata(path)?.uid() != rustix::process::geteuid().as_raw() {
+            return Err(ErrorKind::PermissionDenied.into());
+        }
         let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
         let address = SockAddr::unix(path)?;
         socket.connect_timeout(&address, left)?;
         let fd: OwnedFd = socket.into();
         Ok(Box::new(Pipe {
             stream: UnixStream::from(fd),
-            held: None,
         }))
     }
 }
@@ -170,8 +160,8 @@ mod platform {
             Ok(())
         }
 
-        fn alive(&mut self) -> bool {
-            self.0.is_open()
+        fn waiting(&mut self) -> io::Result<bool> {
+            self.0.waiting()
         }
     }
 
@@ -343,9 +333,23 @@ impl Link {
         write_frame(self.wire.as_mut(), CLOSE, b"{}", until)
     }
 
-    /// Whether Discord is still there. Does not wait.
-    pub(crate) fn alive(&mut self) -> bool {
-        self.wire.alive()
+    /// Whether Discord is still there. What it said meanwhile is read, and a ping answered, so
+    /// nothing piles up while a long song plays. Waits only for the rest of what has begun to come.
+    pub(crate) fn alive(&mut self, until: Instant) -> bool {
+        self.listen(until).is_ok()
+    }
+
+    fn listen(&mut self, until: Instant) -> io::Result<()> {
+        let mut read = 0;
+        while read < ANSWERS && self.wire.waiting()? {
+            read += 1;
+            match read_frame(self.wire.as_mut(), until)? {
+                (PING, body) => self.pong(&body, until)?,
+                (CLOSE, _) => return Err(broken("Discord closed the connection")),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 }
 
@@ -467,9 +471,14 @@ pub(crate) mod mock {
             Ok(())
         }
 
-        fn alive(&mut self) -> bool {
-            !self.input.closed.load(Ordering::Acquire)
-                && !self.output.closed.load(Ordering::Acquire)
+        fn waiting(&mut self) -> io::Result<bool> {
+            if !self.input.bytes.lock().is_empty() {
+                return Ok(true);
+            }
+            if self.input.closed.load(Ordering::Acquire) {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            Ok(false)
         }
     }
 }
@@ -503,8 +512,8 @@ mod tests {
             Ok(())
         }
 
-        fn alive(&mut self) -> bool {
-            true
+        fn waiting(&mut self) -> io::Result<bool> {
+            Ok(!self.0.is_empty())
         }
     }
 
@@ -564,6 +573,45 @@ mod tests {
         let mut link = Link::over(client);
         link.handshake("1234", until).unwrap();
         answering.join().unwrap();
+    }
+
+    /// Over a real socket, as Discord has one.
+    #[cfg(unix)]
+    #[test]
+    fn a_ping_is_answered_while_nothing_changes_and_does_not_hide_the_end() {
+        let home = tempfile::tempdir().unwrap();
+        let place = home.path().join("discord-ipc-0");
+        let listener = std::os::unix::net::UnixListener::bind(&place).unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut link = Link::over(open(&place, until).unwrap());
+        let (mut discord, _) = listener.accept().unwrap();
+        assert!(link.alive(until), "nothing was said yet");
+        let ping = [&PING.to_le_bytes()[..], &2_u32.to_le_bytes(), b"[]"].concat();
+        io::Write::write_all(&mut discord, &ping).unwrap();
+        assert!(link.alive(until));
+        let mut answer = vec![0; ping.len()];
+        io::Read::read_exact(&mut discord, &mut answer).unwrap();
+        assert_eq!(answer, [&PONG.to_le_bytes()[..], &ping[4..]].concat());
+        // It asks once more and is gone before anybody looks.
+        io::Write::write_all(&mut discord, &ping).unwrap();
+        drop(discord);
+        assert!(!link.alive(until));
+    }
+
+    /// Everybody may put a socket into `/tmp`, also one that is called as Discord's.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_socket_of_somebody_else_is_told_nothing() {
+        let until = Instant::now() + Duration::from_secs(5);
+        let mine = rustix::process::geteuid().as_raw();
+        let others = std::fs::read_dir("/proc").unwrap().flatten().find(|one| {
+            use std::os::unix::fs::MetadataExt as _;
+            one.metadata().is_ok_and(|about| about.uid() != mine)
+        });
+        // Where a container has one person only there is nobody else to be.
+        let Some(other) = others else { return };
+        let error = open(&other.path(), until).map(drop).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     }
 
     #[test]

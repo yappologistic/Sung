@@ -112,6 +112,9 @@ struct Keep {
     pending: Option<Instant>,
     /// When the connection was last known to be open.
     checked: Option<Instant>,
+    /// Which place is tried first. One that takes a call and never answers uses up the time, and
+    /// those after it have their turn the next time.
+    first: usize,
 }
 
 impl Keep {
@@ -124,6 +127,7 @@ impl Keep {
             backoff: timing.retry,
             pending: None,
             checked: None,
+            first: 0,
         }
     }
 
@@ -226,7 +230,7 @@ where
                         mail.wait(seen, Some(at - now));
                         continue;
                     }
-                    match connect(discord, &mut open, timing.allow) {
+                    match connect(discord, &mut open, timing.allow, &mut keep.first) {
                         Ok(link) => {
                             keep.link = Some(link);
                             keep.shown = None;
@@ -251,7 +255,8 @@ where
                         mail.wait(seen, Some(due - now));
                         continue;
                     }
-                    if keep.link.as_mut().is_some_and(Link::alive) {
+                    let until = now + timing.allow.io;
+                    if keep.link.as_mut().is_some_and(|link| link.alive(until)) {
                         keep.checked = Some(Instant::now());
                         continue;
                     }
@@ -278,8 +283,11 @@ where
                 };
                 match fresh {
                     Some(fresh) if !keep.shown.as_ref().is_some_and(|old| old.same(&fresh)) => {
+                        let answer = link.set(&fresh, pid, at + timing.allow.io);
+                        // Without an answer it may have arrived all the same. Counted from now,
+                        // it is never forgotten before Discord does.
                         keep.pace.sent(Instant::now());
-                        match link.set(&fresh, pid, at + timing.allow.io) {
+                        match answer {
                             Ok(()) => {
                                 keep.shown = Some(fresh);
                                 keep.pending = None;
@@ -325,17 +333,21 @@ fn finish(link: Option<Link>, shown: Option<&Activity>, pid: u32, allow: Allow) 
     }
 }
 
-/// Tries every place Discord may be, one after the other, until one answers.
-fn connect<F>(discord: &Discord, open: &mut F, allow: Allow) -> io::Result<Link>
+/// Tries every place Discord may be, one after the other from `first` on, until one answers. Where
+/// the time does not suffice for all, `first` is the one to go on with.
+fn connect<F>(discord: &Discord, open: &mut F, allow: Allow, first: &mut usize) -> io::Result<Link>
 where
     F: FnMut(&Path, Instant) -> io::Result<Box<dyn Wire>>,
 {
     let until = Instant::now() + allow.connect;
     let mut last = io::Error::new(io::ErrorKind::NotFound, "Discord is not there");
-    for place in discord.places.iter() {
+    let places = discord.places.iter().enumerate();
+    let (before, after): (Vec<_>, Vec<_>) = places.partition(|(at, _)| at < first);
+    for (at, place) in after.into_iter().chain(before) {
         let now = Instant::now();
         if now >= until {
-            break;
+            *first = at;
+            return Err(last);
         }
         let place_until = (now + allow.place).min(until);
         match open(place, place_until) {
@@ -349,6 +361,7 @@ where
             Err(error) => last = error,
         }
     }
+    *first = 0;
     Err(last)
 }
 
@@ -595,6 +608,35 @@ mod tests {
         worker.join().unwrap();
         first.join().unwrap();
         second.join().unwrap();
+    }
+
+    #[test]
+    fn places_that_never_answer_do_not_hide_the_one_that_does() {
+        let allow = Allow {
+            connect: Duration::from_millis(50),
+            place: Duration::from_millis(20),
+            ..quick().allow
+        };
+        let names = ["mute 1", "mute 2", "mute 3", "mute 4", "mute 5", "good"];
+        let discord = Discord {
+            app: "1234".into(),
+            places: names.iter().map(PathBuf::from).collect(),
+        };
+        let (tell, _seen) = channel();
+        let mut kept = Vec::new();
+        let mut open = |place: &Path, _: Instant| {
+            let (client, server) = mock::pair();
+            if place == Path::new("good") {
+                let tell = tell.clone();
+                std::thread::spawn(move || peer(server, &tell));
+            } else {
+                kept.push(server);
+            }
+            Ok(client)
+        };
+        let mut first = 0;
+        let found = (0..4).any(|_| connect(&discord, &mut open, allow, &mut first).is_ok());
+        assert!(found, "the next would begin with {first}");
     }
 
     #[test]
