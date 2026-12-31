@@ -37,7 +37,7 @@ type Wire = Box<dyn FnOnce(El, String) -> (El, TxHandler, TxHandler)>;
 /// A search bar that floats over what it searches (`SearchBarTokens.kt`): one line to type in on a
 /// pill of glass, a sign before it, and a button that empties it while there is something to empty.
 ///
-/// The words live in a [`TextEdit`](rune::TextEdit) of the app, which has the caret, the selection
+/// The words live in a [`TextEdit`] of the app, which has the caret, the selection
 /// and the history. What they find is the app's to show. A bar is 56 high, as a floating button is,
 /// so the two can stand side by side.
 ///
@@ -110,7 +110,7 @@ impl<'a> SearchBar<'a> {
 
     /// How wide it is where there is room, in points: 360 without this. Material goes to 720. In a
     /// narrower parent it is as wide as that, but never so narrow that its buttons leave less than
-    /// [`TARGET`](super::TARGET) for the words.
+    /// [`TARGET`] for the words.
     #[must_use]
     pub fn width(mut self, points: f32) -> Self {
         self.width = length(points);

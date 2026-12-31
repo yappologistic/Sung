@@ -107,7 +107,7 @@ impl<'a> Segments<'a> {
     }
 
     /// How wide each choice is where there is room for all, in points: 96 without this, and
-    /// [`TARGET`](super::TARGET) at least.
+    /// [`TARGET`] at least.
     ///
     /// In a parent with less room the choices share what there is, as Material's do, down to a
     /// `TARGET` each, and long words end in an ellipsis. In a row with others the group takes what

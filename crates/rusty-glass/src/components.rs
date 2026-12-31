@@ -15,7 +15,7 @@
 //! | [`IconButton`], [`Button`], [`Fab`] | [`IconButton`], [`Button`] in a [`Toolbar`] |
 //! | [`ButtonGroup`], [`SplitButton`], [`SearchBar`] | [`Slider`], [`Switch`] |
 //! | [`Toolbar`], [`NavigationBar`], [`NavigationRail`], [`Segments`] | [`RadioGroup`], [`Checkbox`], [`Progress`] |
-//! | [`Menu`], [`FabMenu`], [`Snackbar`] | [`tooltip`], [`Badge`] |
+//! | [`Menu`], [`FabMenu`], [`Snackbar`] | [`tooltip()`], [`Badge`] |
 //!
 //! [`Dialog`] is neither: an opaque page over a scrim, for what has to be read and answered.
 //!

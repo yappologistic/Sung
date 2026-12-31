@@ -103,7 +103,7 @@ pub(crate) fn line(
     shape.stroke_with(points, false, pen, LineCap::Round, color)
 }
 
-/// The way of the pen for [`line`], and how thick that has to be. `None` where there is nothing.
+/// The way of the pen for [`line()`], and how thick that has to be. `None` where there is nothing.
 ///
 /// The wave is anchored to the beginning of the way, so a line that gets longer shows more of it. One
 /// that is shorter than half a wave is lower: it would only be a dot that hops.

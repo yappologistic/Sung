@@ -182,7 +182,7 @@ impl<'a> ButtonGroup<'a> {
     /// corners toward the others tighter and lights it up. It does not grow, and the others stay
     /// where they are, as in Compose: there is no room for more between two pieces of glass.
     ///
-    /// Each button is as wide as [`TARGET`](super::TARGET) at least. One that is not
+    /// Each button is as wide as [`TARGET`] at least. One that is not
     /// [`shown`](Button::shown) keeps its room, and those beside it are round there. A single
     /// button is an ordinary one.
     ///
