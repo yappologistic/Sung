@@ -261,6 +261,12 @@ fn a_stage_costs_nothing_while_it_rests() {
             assert!(rests, "{scene:?} {backdrop:?}");
         }
     }
+    // Nor does it for a window that nobody sees.
+    let mut rig = staged(Scene::Flow, WIDE);
+    rig.wait(1.0);
+    rig.runtime().set_live_visible(false);
+    rig.wait(1.5);
+    assert_eq!(rig.runtime().next_wake(), None, "hidden");
     let mut rig = staged(Scene::Horizon, WIDE);
     choose(&rig, Staged::Backdrop(Backdrop::Drift));
     rig.key(Key::Escape);
