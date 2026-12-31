@@ -30,8 +30,9 @@ fn tap(at: vec2<f32>) -> vec4<f32> {
     let p = clamp(at, pass_.lo, pass_.hi) / vec2<f32>(textureDimensions(src));
     let s = textureSampleLevel(src, smp, p, 0.0);
     if (pass_.encoded < 0.5) { return s; }
-    let c = s.rgb;
-    return vec4(select(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, c <= vec3(0.04045)), s.a);
+    // The window multiplied the encoded colour by the alpha. Light is what the colour itself stands for.
+    let c = s.rgb / max(s.a, 1e-3);
+    return vec4(select(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, c <= vec3(0.04045)) * s.a, s.a);
 }
 
 @fragment fn down(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
@@ -48,6 +49,8 @@ fn tap(at: vec2<f32>) -> vec4<f32> {
     let near = tap(p + vec2(-0.5, -0.5)) + tap(p + vec2(0.5, -0.5))
         + tap(p + vec2(-0.5, 0.5)) + tap(p + vec2(0.5, 0.5));
     let soft = (far + near * 2.0) / 12.0;
+    // Every step but the deepest: `base` is as large as the target, and would be read for nothing.
+    if (pass_.share >= 1.0) { return soft; }
     let sharp = textureLoad(base, vec2<i32>(pos.xy), 0);
     return mix(sharp, soft, pass_.share);
 }

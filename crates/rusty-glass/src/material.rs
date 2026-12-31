@@ -6,29 +6,37 @@
 //! (<https://developer.apple.com/design/human-interface-guidelines/materials>).
 //!
 //! *Icon* stands between them. It has the colours of regular glass and carries a symbol, which
-//! needs less contrast than text. So it keeps more of the backdrop's range of brightness, and is
-//! denser only in a soft pool toward the middle, under the symbol, as a lens is thicker there.
+//! needs less contrast than text. So it has less of its tone, and keeps more of the backdrop's
+//! range of brightness.
 //!
 //! # Four stages
 //!
 //! Every glass has four looks, at the strengths 0, 0.25, 0.5 and 1: solid, frosted, liquid, and
 //! liquid as far as the contrast allows. The numbers between them go evenly from one to the next.
-//! *Frosted* is a dense tone over a blurred picture. *Liquid* leaves the picture sharp, with a thin
-//! tone over it.
+//! *Frosted* is a dense tone over a blurred picture. *Liquid* is a thin tone over two pictures at
+//! once: a faint sharp one and a haze. That is how Apple's glass looks since the versions 27 of its
+//! systems, where Apple says that it "more effectively diffuses complex content behind it"
+//! (<https://developer.apple.com/videos/play/wwdc2026/102/>, from 22:40 on). Measured there, three
+//! tenths are sharp. At full strength nearly all is.
 //!
 //! # What stands on it can always be read
 //!
-//! For regular and icon glass the backdrop passes three steps, all on encoded sRGB values: its colour is
-//! strengthened, its brightness is moved to the side of the tone, and the tone is laid over it.
-//! No colour ends up nearer to the ink than plain black or plain white does, so one of those is
-//! the worst backdrop, and [`Glass::worst_contrast`] is that number. For frosted glass
+//! For regular and icon glass the backdrop passes three steps, all on encoded sRGB values: its
+//! colour is strengthened, its brightness is moved to the side of the tone, and the tone is laid
+//! over it. No colour ends up nearer to the ink, in contrast, than plain black or plain white does, so one of
+//! those is the worst backdrop, and [`Glass::worst_contrast`] is that number. For frosted glass
 //! [`Glass::regular`] raises the density until the worst case reaches [`BODY_CONTRAST`], and
-//! [`Glass::icon`] until it reaches [`SYMBOL_CONTRAST`] outside the pool. For liquid glass the
+//! [`Glass::icon`] until it reaches [`SYMBOL_CONTRAST`]. For liquid glass the
 //! brightness is moved farther instead: more tone would be a veil.
 //!
-//! Liquid glass moves bright and dark content by different shares. What is far from the ink stays
-//! nearly as it is, and what is close to it is squeezed together. That also makes detail behind a
-//! line of text quieter without blurring it.
+//! # As bright as Apple's
+//!
+//! Light glass maps the page to one even line, and so does Apple's: 144 of 255 over black, white over
+//! white. Dark liquid glass dims a bright page more than a dark one. It is a dark grey over black,
+//! 21 where Apple's is 23 to 26, and flattens toward white, which also makes detail behind a line of
+//! text quieter. A brighter page never makes any glass darker, or a picture would be its own negative
+//! in it (measured in <https://developer.apple.com/videos/play/wwdc2025/219/>, from 14:00 on; the
+//! numbers are in `tests/it/optics.rs`).
 
 use rune::Color;
 
@@ -39,17 +47,20 @@ use crate::env::{FROSTED, TUNED};
 /// body text (<https://www.w3.org/TR/WCAG22/#contrast-minimum>).
 pub const BODY_CONTRAST: f32 = 4.5;
 
-/// Least contrast of a symbol on icon glass and on clear glass over any backdrop: WCAG 2.2 success criterion
-/// 1.4.11 for graphics (<https://www.w3.org/TR/WCAG22/#non-text-contrast>).
+/// Least contrast of a symbol on icon glass and on clear glass over any backdrop: WCAG 2.2 success
+/// criterion 1.4.11 for graphics (<https://www.w3.org/TR/WCAG22/#non-text-contrast>).
 pub const SYMBOL_CONTRAST: f32 = 3.0;
+
+/// The contrast to aim at, as a share of the promise, so that the promise is kept in the pixels.
+/// They are dithered, rounded to 255 levels, and carry the last of the light from the rim. Together
+/// that is up to two and a half levels, which take 4 percent.
+const SPARE: f32 = 1.04;
 
 /// Density of frosted regular glass. About half of the backdrop is enough to see that something
 /// moves behind the glass and which colour it has.
 const REGULAR: f32 = 0.54;
-/// Density of icon glass outside the pool.
+/// Density of icon glass.
 const ICON: f32 = 0.26;
-/// Density that the pool under the symbol adds in its middle.
-const POOL: f32 = 0.12;
 /// Density of prominent glass, which has to read as one solid colour among quiet pieces.
 const PROMINENT: f32 = 0.82;
 /// The same for icon glass, where the colour alone sets it apart.
@@ -57,15 +68,14 @@ const PROMINENT_ICON: f32 = 0.46;
 /// How far the backdrop's brightness is moved toward the side of the tone before the tone is laid
 /// on. Without it, light glass over a dark picture is grey.
 const LIFT: f32 = 0.5;
-/// The same for icon glass, light and dark. Smoke reads as dark glass over anything. Light glass
-/// over a dark picture needs more, or it is grey.
-const ICON_LIFT: [f32; 2] = [0.36, 0.28];
+/// What dark glass has of its own over black, where the lift is half way: it is a dark grey there,
+/// as Apple's is, and no hole. Over white it has none of it, and a full lift takes it away.
+const SMOKE: f32 = 0.12;
 /// Strengthening of the backdrop's colour. It makes up for what lift and tone take away.
 const CHROMA: f32 = 2.8;
 /// Icon glass takes less away.
 const ICON_CHROMA: f32 = 1.9;
 /// Share of the blurred picture in the flat middle, against the sharp one.
-const ICON_SOFT: f32 = 0.25;
 const CLEAR_SOFT: f32 = 0.2;
 /// Clear glass is a thin smoke.
 const CLEAR: f32 = 0.18;
@@ -79,6 +89,7 @@ const DIM: f32 = 0.36;
 const SOLID: f32 = 0.95;
 /// Density of prominent glass at full strength, regular and icon.
 const FULL_PROMINENT: [f32; 2] = [0.55, 0.40];
+
 /// What sets a stage of the material apart from the frosted one. The rest is the same.
 #[derive(Clone, Copy)]
 struct Clearer {
@@ -86,7 +97,7 @@ struct Clearer {
     /// it: as far as the contrast needs.
     density: [f32; 2],
     chroma: [f32; 2],
-    pool: f32,
+    soft: f32,
 }
 
 impl Clearer {
@@ -94,22 +105,22 @@ impl Clearer {
     /// It is there so that a theme's colour is not lost, and so that dark glass is no hole in a
     /// dark page. What takes less of the colour away needs less strengthening.
     const LIQUID: [Self; 3] = [
-        Self::new([0.14, 0.30], [2.0, 2.4], 0.0),
-        Self::new([0.08, 0.18], [2.0, 2.4], 0.06),
+        Self::new([0.14, 0.30], [2.0, 2.4], 0.7),
+        Self::new([0.08, 0.18], [2.0, 2.4], 0.7),
         Self::new([0.09, 0.09], [1.3, 1.3], 0.0),
     ];
     /// The same at full strength.
     const FULL: [Self; 3] = [
-        Self::new([0.08, 0.18], [2.0, 2.6], 0.0),
-        Self::new([0.04, 0.10], [2.0, 2.6], 0.04),
+        Self::new([0.08, 0.18], [2.0, 2.6], 0.1),
+        Self::new([0.04, 0.10], [2.0, 2.6], 0.1),
         Self::new([0.05, 0.05], [1.35, 1.35], 0.0),
     ];
 
-    const fn new(density: [f32; 2], chroma: [f32; 2], pool: f32) -> Self {
+    const fn new(density: [f32; 2], chroma: [f32; 2], soft: f32) -> Self {
         Self {
             density,
             chroma,
-            pool,
+            soft,
         }
     }
 
@@ -122,15 +133,13 @@ impl Clearer {
         }
     }
 
-    /// The frosted look made clearer. The picture is sharp: what is written on it is kept readable
-    /// by contrast, and frost would hide the lens.
+    /// The frosted look made clearer. What is written on it is kept readable by contrast.
     fn apply(self, frosted: Look) -> Look {
         let pick = |[light, dark]: [f32; 2]| if frosted.side() > 0.5 { light } else { dark };
         let mut look = Look {
             density: pick(self.density).min(frosted.density),
             chroma: pick(self.chroma),
-            pool: self.pool,
-            soft: 0.0,
+            soft: self.soft,
             ..frosted
         };
         look.hold();
@@ -139,10 +148,10 @@ impl Clearer {
 }
 
 /// No tone is lighter than this, so that light on the rim still shows against the fill.
-const LIGHTEST: f32 = 0.955;
+pub(crate) const LIGHTEST: f32 = 0.955;
 
 /// How the backdrop is treated.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Variant {
     /// Tinted. Carries text at any size, over anything.
     Regular,
@@ -185,10 +194,31 @@ pub(crate) struct Look {
     pub clear: f32,
     /// Share of the blurred picture in the flat middle.
     pub soft: f32,
-    /// Density added in the middle of the piece.
-    pub pool: f32,
     /// Least contrast of the ink over any backdrop.
     pub floor: f32,
+}
+
+/// A colour that is laid over glass, and how much of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Film {
+    pub colour: Encoded,
+    pub alpha: f32,
+}
+
+impl Film {
+    /// What it makes of an opaque colour: in a window that blends encoded values, as Rune's do,
+    /// and in one that was told to blend light.
+    pub(crate) fn over(&self, under: Encoded) -> [Encoded; 2] {
+        let light = [under, self.colour].map(colour::decode);
+        [
+            colour::mix(under, self.colour, self.alpha),
+            colour::encode(light[0].mix(light[1], self.alpha)),
+        ]
+    }
+
+    pub(crate) fn color(&self) -> Color {
+        colour::decode(self.colour).alpha(self.alpha)
+    }
 }
 
 impl Look {
@@ -204,12 +234,38 @@ impl Look {
         colour::contrast(dark, ink).min(colour::contrast(light, ink))
     }
 
+    /// `color`, moved toward the ink as far as it needs for this contrast over any backdrop. For a
+    /// look on its way to another one: at rest it is as it was chosen.
+    pub(crate) fn readable(&self, color: Color, floor: f32) -> Color {
+        let own = colour::encode(color);
+        if self.worst(own) >= floor {
+            return color;
+        }
+        let (mut short, mut far) = (0.0, 1.0);
+        // An eighth bit is less than what a pixel can show of it.
+        for _ in 0..8 {
+            let middle = f32::midpoint(short, far);
+            if self.worst(colour::mix(own, self.ink, middle)) >= floor {
+                far = middle;
+            } else {
+                short = middle;
+            }
+        }
+        colour::decode(colour::mix(own, self.ink, far))
+    }
+
     /// The look over black and over white.
     pub(crate) fn extremes(&self) -> [Encoded; 2] {
         [0.0, 1.0].map(|backdrop: f32| {
             // The shader's `smoothstep(0.3, 1.0, grey)` is 0 at black and 1 at white.
             let dimmed = backdrop * (1.0 - DIM * self.clear);
-            let lifted = dimmed + (self.side() - dimmed) * self.lift;
+            let smoke = 4.0
+                * SMOKE
+                * self.lift
+                * (1.0 - self.lift)
+                * (1.0 - self.side())
+                * (1.0 - self.clear);
+            let lifted = dimmed + (self.side() - dimmed) * self.lift + smoke * (1.0 - backdrop);
             self.tone
                 .map(|tone| lifted + (tone - lifted) * self.density)
         })
@@ -250,13 +306,14 @@ impl Look {
     /// not the density, because the lift always helps. With a tone that is itself close to the
     /// limit more density helps so little that it would leap from almost none to almost all.
     fn hold(&mut self) {
-        if self.worst(self.ink) >= self.floor {
+        let aim = SPARE * self.floor;
+        if self.worst(self.ink) >= aim {
             return;
         }
         let (mut low, mut high) = (self.lift, 1.0);
         for _ in 0..20 {
             self.lift = f32::midpoint(low, high);
-            if self.worst(self.ink) >= self.floor {
+            if self.worst(self.ink) >= aim {
                 high = self.lift;
             } else {
                 low = self.lift;
@@ -286,7 +343,6 @@ impl Look {
             chroma: part(self.chroma, to.chroma),
             clear: part(self.clear, to.clear),
             soft: part(self.soft, to.soft),
-            pool: part(self.pool, to.pool),
             floor: self.floor,
         };
         look.lift = look.lift.clamp(0.0, 1.0);
@@ -296,13 +352,14 @@ impl Look {
 
     /// The look of the same glass for people who asked for less transparency.
     fn solid(&self) -> Self {
-        Self {
+        let mut look = Self {
             density: self.density.max(SOLID),
             clear: 0.0,
             soft: 1.0,
-            pool: 0.0,
             ..*self
-        }
+        };
+        look.hold();
+        look
     }
 
     /// See [`Glass::fill`].
@@ -317,17 +374,77 @@ impl Look {
         }
     }
 
-    /// See [`Glass::ink_at`]. `fill` is what else than bare glass can lie under the ink.
-    pub(crate) fn ink_at(&self, strength: f32, fill: Option<Encoded>) -> Color {
+    /// See [`Glass::ink_at`]. `others` is what else than bare glass can lie under the ink.
+    ///
+    /// Under the pointer glass takes more of its tone than the look says. So a quiet
+    /// ink has to be read on the tone as well, which can lie nearer to the ink than the lifted
+    /// backdrop does.
+    pub(crate) fn ink_at(&self, strength: f32, others: &[Encoded]) -> Color {
         let mut strength = strength.clamp(0.0, 1.0);
+        let aim = SPARE * self.floor;
         loop {
             let ink = colour::mix(self.tone, self.ink, strength);
-            let filled = fill.is_none_or(|fill| colour::contrast(fill, ink) >= self.floor);
-            if strength >= 1.0 || (filled && self.worst(ink) >= self.floor) {
+            // A strength of 1 is the ink of the glass, whatever room it leaves.
+            let read = |under: &Encoded| colour::contrast(*under, ink) >= aim;
+            let filled = read(&self.tone) && others.iter().all(read);
+            if strength >= 1.0 || (filled && self.worst(ink) >= aim) {
                 return colour::decode(ink);
             }
             strength = (strength + 0.01).min(1.0);
         }
+    }
+
+    /// `share` of the ink, laid over the glass as a film that lets it through, on which `read`
+    /// keeps `floor`.
+    ///
+    /// Where it would not, the film gets some of the tone as well, as little as that needs. With
+    /// all of it, it is the opaque [`fill`](Self::fill). `under` is another film that can lie below
+    /// this one.
+    pub(crate) fn film(
+        &self,
+        share: f32,
+        (read, floor): (Encoded, f32),
+        under: Option<Film>,
+    ) -> Film {
+        let share = share.clamp(0.0, 1.0);
+        let below = self.beneath(under);
+        let film = |alpha: f32| Film {
+            colour: colour::mix(self.tone, self.ink, share / alpha.max(1e-3)),
+            alpha,
+        };
+        let holds = |film: &Film| {
+            let mut found = below.iter().flat_map(|under| film.over(*under));
+            found.all(|under| colour::contrast(under, read) >= floor)
+        };
+        let thin = film(share);
+        if holds(&thin) {
+            return thin;
+        }
+        let mut best = Film {
+            colour: self.fill(share),
+            alpha: 1.0,
+        };
+        // Seven halves are one percent. More of the tone never makes it worse.
+        let (mut low, mut high) = (share, 1.0);
+        for _ in 0..7 {
+            let middle = film(f32::midpoint(low, high));
+            if holds(&middle) {
+                high = middle.alpha;
+                best = middle;
+            } else {
+                low = middle.alpha;
+            }
+        }
+        best
+    }
+
+    /// All that can lie under a thing on the glass with `film` over it: the darkest and the
+    /// lightest, in windows that blend either way.
+    pub(crate) fn beneath(&self, film: Option<Film>) -> [Encoded; 4] {
+        let [dark, light] = self.extremes();
+        let [[a, b], [c, d]] =
+            [dark, light].map(|glass| film.map_or([glass; 2], |film| film.over(glass)));
+        [a, b, c, d]
     }
 
     /// Moves the ink toward black or white until it can be read over anything. For the middle of a
@@ -377,7 +494,6 @@ impl Glass {
             chroma: CHROMA,
             clear: 0.0,
             soft: 1.0,
-            pool: 0.0,
             floor: BODY_CONTRAST,
         };
         // A pair that is too weak for text when opaque is a mistake in the theme, whatever is
@@ -386,18 +502,15 @@ impl Glass {
             look.ink = colour::pole(look.tone);
         }
         if variant == Variant::Icon {
-            let [light, dark] = ICON_LIFT;
             look = Look {
                 density: ICON,
-                lift: if look.side() > 0.5 { light } else { dark },
                 chroma: ICON_CHROMA,
-                soft: ICON_SOFT,
-                pool: POOL,
                 floor: SYMBOL_CONTRAST,
                 ..look
             };
         }
         look.thicken();
+        look.hold();
         Self::between(variant, look)
     }
 
@@ -423,6 +536,16 @@ impl Glass {
         } else {
             self.look
                 .toward(&self.full, (strength - TUNED) / (1.0 - TUNED))
+        }
+    }
+
+    /// The look of a page that has `color` all over and no light in it. The glass is made of that
+    /// colour, so its ink can be read there: a tone too light for glass only helps a dark ink.
+    pub(crate) fn opaque(&self, color: Color) -> Look {
+        Look {
+            tone: colour::encode(color),
+            density: 1.0,
+            ..self.look.solid()
         }
     }
 
@@ -452,7 +575,6 @@ impl Glass {
             chroma: 1.15,
             clear: 1.0,
             soft: CLEAR_SOFT,
-            pool: 0.0,
             floor: SYMBOL_CONTRAST,
         };
         Self::between(Variant::Clear, look)
@@ -469,6 +591,7 @@ impl Glass {
             Variant::Clear => (0.0, 0.0),
         };
         self.frosted.density = self.frosted.density.max(least);
+        self.frosted.hold();
         for (look, least) in [(&mut self.look, least), (&mut self.full, full)] {
             look.density = look.density.max(least);
             // A denser tone needs less of the other step.
@@ -476,6 +599,23 @@ impl Glass {
             look.hold();
         }
         self
+    }
+
+    /// The one of two glasses that suits what is `behind` it: `light` over bright colours and
+    /// `dark` over dark ones.
+    ///
+    /// Apple's small pieces turn by themselves as the page changes under them, and large ones, such
+    /// as menus, never do (<https://developer.apple.com/videos/play/wwdc2025/219/>).
+    /// [`Piece::adapts`](crate::Piece::adapts) does that. Where the application knows its page, as
+    /// with a cover or a page of one colour, it can choose with this in the view: that is right from
+    /// the first frame. The change glides, ink and all.
+    pub fn suited(light: Self, dark: Self, behind: Color) -> Self {
+        // Where black and white are read equally well.
+        if colour::luminance(colour::encode(behind)) > colour::EVEN {
+            light
+        } else {
+            dark
+        }
     }
 
     /// What it was made as.
@@ -503,16 +643,15 @@ impl Glass {
     /// The ink is fitted to glass at an [`Env::strength`](crate::Env::strength) up to 0.5. Where
     /// the strength can be higher, ask [`Env::ink_at`](crate::Env::ink_at).
     pub fn ink_at(&self, strength: f32) -> Color {
-        self.look.ink_at(strength, None)
+        self.look.ink_at(strength, &[])
     }
 
     /// The colour of a surface on the glass, such as the one under a hovered or chosen row: `share`
     /// of the ink mixed into the tone. It is opaque.
     ///
-    /// A thin layer of ink, which does this on an opaque page, cannot be used here. The glass
-    /// already goes as near to its ink as the contrast allows at full strength, and any layer
-    /// more takes the text over the limit. An opaque one has the same contrast over any backdrop
-    /// and at any strength. A share that would bring it too near to the ink is taken back.
+    /// It has the same contrast over any backdrop and at any strength. A share that would bring it
+    /// too near to the ink is taken back. A surface that lets the glass through is an
+    /// [`Env::film`](crate::Env::film).
     ///
     /// [`Env::fill`](crate::Env::fill) gives the same and follows increased contrast.
     pub fn fill(&self, share: f32) -> Color {
