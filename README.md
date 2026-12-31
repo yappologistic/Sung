@@ -130,7 +130,7 @@ Press a row on the page of all keys to give it others.
 
 ## Guides
 
-| | |
+| Guide | What is in it |
 |---|---|
 | [Install on Linux, and build it](docs/install.md) | What it needs, Flatpak, other places, building from the source |
 | [Colours of your own](docs/colours.md) | A file with your colours, or the ones of your wallpaper |
