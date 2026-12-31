@@ -19,7 +19,7 @@ pub(crate) fn speak(language: Language) {
 /// The row in Settings. A language is offered by its own name: whoever looks for it reads that.
 pub(crate) fn row_of(app: &App) -> Entry {
     let name = |language: &Language| match language {
-        Language::System => tr!("System default"; "a language"),
+        Language::System => tr!("System"),
         language => language.name(),
     };
     let names: Vec<&str> = Language::ALL.iter().map(name).collect();

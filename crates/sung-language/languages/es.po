@@ -2848,6 +2848,7 @@ msgid "The system asks for {size}"
 msgstr "El sistema pide {size}"
 
 #: crates/sung-app/src/sizing.rs
+#: crates/sung-app/src/speaking.rs
 #: crates/sung-app/src/themes.rs
 msgid "System"
 msgstr "Sistema"
@@ -3224,11 +3225,6 @@ msgstr "Sin valoración"
 #: crates/sung-app/src/speaking.rs
 msgid "Language"
 msgstr "Idioma"
-
-#: crates/sung-app/src/speaking.rs
-msgctxt "a language"
-msgid "System default"
-msgstr "Del sistema"
 
 #: crates/sung-app/src/speaking.rs
 msgid "Cut"
