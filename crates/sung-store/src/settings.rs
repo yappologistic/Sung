@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use sung_language::tr;
 use sung_model::{Settings, proxy_address};
-use toml_edit::DocumentMut;
+use toml_edit::{DocumentMut, Item, Table, TableLike};
 
 use crate::{StoreError, schema, whole};
 
@@ -49,13 +49,19 @@ pub fn proxy(config: &Path) -> Way {
     let text = String::from_utf8_lossy(&text);
     let settings = match understood(&text) {
         Ok((settings, _)) => settings,
-        Err(_) => rescued(&text, &Earlier(config.join(EARLIER))),
+        Err(_) => rescued(&text, &Earlier(config.join(EARLIER))).0,
     };
     Way::of(&settings)
 }
 
 /// The settings in a file, and the file.
 fn understood(text: &str) -> Result<(Settings, DocumentMut), toml_edit::de::Error> {
+    let document = parsed(text)?;
+    let settings: Settings = toml_edit::de::from_document(document.clone())?;
+    Ok((settings.bounded(), document))
+}
+
+fn parsed(text: &str) -> Result<DocumentMut, toml_edit::TomlError> {
     let mut document = text.parse::<DocumentMut>()?;
     // Before there was more than one colour this was a switch.
     if let Some(old) = document.remove("cover_colour")
@@ -64,20 +70,50 @@ fn understood(text: &str) -> Result<(Settings, DocumentMut), toml_edit::de::Erro
     {
         document.insert("colour", toml_edit::value("cover"));
     }
-    let settings: Settings = toml_edit::de::from_document(document.clone())?;
-    Ok((settings.bounded(), document))
+    Ok(document)
 }
 
-/// The usual settings in place of a file that cannot be understood, with the one thing that would
-/// do harm if it was lost without a word: the proxy. If the file does not name one any more, the
-/// one of the latest settings of earlier counts.
-fn rescued(text: &str, earlier: &Earlier) -> Settings {
-    let mut settings = Settings::default();
-    settings.desk.proxy = named_in(text).map(Into::into).or_else(|| {
-        let mut all = earlier.all().unwrap_or_default().into_iter();
-        all.find_map(|at| earlier.read(at).ok())?.desk.proxy
-    });
-    settings.bounded()
+/// What there is to save of a file that cannot be understood: every setting in it that can, if its
+/// form is whole, and the usual ones in place of the others. One thing would do harm if it was lost
+/// without a word, the proxy. If the file does not name one any more, the one of the latest
+/// settings of earlier counts.
+fn rescued(text: &str, earlier: &Earlier) -> (Settings, Option<DocumentMut>) {
+    let mut document = parsed(text).ok();
+    if let Some(document) = &mut document {
+        drop_strange(document.as_table_mut(), &|table| {
+            toml_edit::de::from_document::<Settings>(DocumentMut::from(table)).is_ok()
+        });
+    }
+    let read = document.clone().map(toml_edit::de::from_document);
+    let mut settings: Settings = read.and_then(Result::ok).unwrap_or_default();
+    if settings.desk.proxy.is_none() {
+        settings.desk.proxy = named_in(text).map(Into::into).or_else(|| {
+            let mut all = earlier.all().unwrap_or_default().into_iter();
+            all.find_map(|at| earlier.read(at).ok())?.desk.proxy
+        });
+    }
+    (settings.bounded(), document)
+}
+
+/// Takes out of a table what does not fit, and nothing beside it. `fits` is asked about a table
+/// with a single entry.
+fn drop_strange(table: &mut dyn TableLike, fits: &dyn Fn(Table) -> bool) {
+    let alone = |name: &str, item: Item| Table::from_iter([(name, item)]);
+    let names: Vec<_> = table.iter().map(|(name, _)| name.to_owned()).collect();
+    for name in names {
+        let Some(item) = table.get_mut(&name) else {
+            continue;
+        };
+        if fits(alone(&name, item.clone())) {
+            continue;
+        }
+        if let Some(inner) = item.as_table_like_mut() {
+            drop_strange(inner, &|inner| fits(alone(&name, Item::Table(inner))));
+        }
+        if !fits(alone(&name, item.clone())) {
+            table.remove(&name);
+        }
+    }
 }
 
 /// What stands behind `proxy =` in a file that is not whole.
@@ -162,8 +198,8 @@ pub(crate) struct SettingsFile {
 }
 
 impl SettingsFile {
-    /// Reads the settings. A file that cannot be understood is renamed and the defaults are used,
-    /// with the proxy that was meant.
+    /// Reads the settings. A file that cannot be understood is renamed, and what can be of it is
+    /// used, with the proxy that was meant.
     pub(crate) fn open(
         path: PathBuf,
         earlier: &Earlier,
@@ -182,17 +218,22 @@ impl SettingsFile {
                     "Unreadable settings are kept as {file}.",
                     file = schema::name_of(&aside)
                 );
-                let settings = rescued(&text, earlier);
-                let document = DocumentMut::new();
+                let (settings, rest) = rescued(&text, earlier);
+                let is_whole = rest.is_some();
+                let document = rest.unwrap_or_default();
                 let mut file = Self { path, document };
-                if settings.desk.proxy.is_some() {
-                    // Kept at once: the next start would find no file and go straight.
+                if is_whole || settings.desk.proxy.is_some() {
+                    // Kept at once: the next start would find no file.
                     if let Err(error) = file.save(&settings) {
                         let _ = fs::rename(&aside, &file.path);
                         return Err(error);
                     }
                     said.push(' ');
-                    said.push_str(tr!("The proxy stays."));
+                    said.push_str(if is_whole {
+                        tr!("All others stay.")
+                    } else {
+                        tr!("The proxy stays.")
+                    });
                 }
                 // Last, for a notice shows two lines and cuts the rest.
                 let _ = write!(said, " ({})", error.message());

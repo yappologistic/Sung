@@ -411,3 +411,90 @@ fn a_file_in_any_state_gives_settings_that_can_be_kept() {
     }
     assert!((50..250).contains(&aside), "{aside}");
 }
+
+/// The names of all entries in a table and in those within it.
+fn entries(table: &toml_edit::Table) -> Vec<Vec<String>> {
+    let mut all = Vec::new();
+    for (name, item) in table {
+        all.push(vec![name.to_owned()]);
+        let inner = item.as_table_like();
+        let inner = inner.map(|inner| inner.iter().map(|(name, item)| (name, item.clone())));
+        let inner = inner.map_or_default(toml_edit::Table::from_iter);
+        for mut path in entries(&inner) {
+            path.insert(0, name.to_owned());
+            all.push(path);
+        }
+    }
+    all
+}
+
+/// One value that means nothing, from a slip of the hand or from a newer version, costs that one.
+#[test]
+fn a_mistake_costs_the_setting_it_is_in_and_no_other() {
+    let mut settings = Settings::default();
+    for choice in [
+        Setting::Colour(Colour::Cover),
+        Setting::Speed(150),
+        Setting::Crossfade(7),
+        Setting::Font(Some("Inter".into())),
+        Setting::Layout(
+            "Liked".into(),
+            Layout {
+                grid: Some(true),
+                ..Layout::default()
+            },
+        ),
+        Setting::Desk(DeskChoice::Proxy(Some("10.0.0.2:80".into()))),
+    ] {
+        settings.apply(choice);
+    }
+    let whole = toml_edit::ser::to_document(&settings).unwrap();
+    let mut found = 0;
+    for path in entries(whole.as_table()) {
+        let (last, folders) = path.split_last().unwrap();
+        // The proxy is not given up with the rest, which has tests of its own.
+        if path[0] == "desk" && (folders.is_empty() || last == "proxy") {
+            continue;
+        }
+        let with = |change: &dyn Fn(&mut dyn toml_edit::TableLike)| {
+            let mut document = whole.clone();
+            let mut table: &mut dyn toml_edit::TableLike = document.as_table_mut();
+            for name in folders {
+                table = table.get_mut(name).unwrap().as_table_like_mut().unwrap();
+            }
+            change(table);
+            document.to_string()
+        };
+        let text = with(&|table| {
+            table.insert(last, toml_edit::value("\u{1}?"));
+        });
+        if toml_edit::de::from_str::<Settings>(&text).is_ok() {
+            continue;
+        }
+        found += 1;
+        let without = with(&|table| {
+            table.remove(last);
+        });
+        // What stands around it may need it.
+        let wanted = toml_edit::de::from_str::<Settings>(&without);
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config");
+        fs::create_dir_all(&config).unwrap();
+        fs::write(config.join("settings.toml"), &text).unwrap();
+        let (store, saved, _inbox) = open(home.path());
+        assert_eq!(saved.trouble.len(), 1, "{path:?}");
+        assert!(saved.trouble[0].contains("All others stay. ("), "{path:?}");
+        if let Ok(wanted) = wanted {
+            assert_eq!(saved.settings, wanted.bounded(), "{path:?}");
+        }
+        assert_eq!(
+            saved.settings.crossfade,
+            if last == "crossfade" { 0 } else { 7 }
+        );
+        drop(store);
+        let (_store, again, _inbox) = open(home.path());
+        assert_eq!(again.trouble, Vec::<String>::new(), "{path:?}");
+        assert_eq!(again.settings, saved.settings, "{path:?}");
+    }
+    assert!(found > 60, "{found}");
+}

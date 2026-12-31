@@ -5518,6 +5518,10 @@ msgid "Unreadable settings are kept as {file}."
 msgstr "Los ajustes ilegibles se conservan como {file}."
 
 #: crates/sung-store/src/settings.rs
+msgid "All others stay."
+msgstr "Todos los demás se quedan como están."
+
+#: crates/sung-store/src/settings.rs
 msgid "The proxy stays."
 msgstr "El proxy se queda como está."
 
