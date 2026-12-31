@@ -909,7 +909,13 @@ pub(crate) fn marks(
     /// Under this it does not fit in the smaller one either, unless its letters stand closer:
     /// "Playlists" is 50.8 wide, and six kinds beside the open rail have 49 each.
     const TIGHT: f32 = 52.0;
-    let (fill, ink) = app.glass.env().chosen(glass, state::SELECTED);
+    let t = app.theme();
+    let (fill, ink) = if t.is_tinted() {
+        // On glass in the colour of a cover, what is chosen has the colour of play.
+        (t.accent, t.on_accent)
+    } else {
+        app.glass.env().chosen(glass, state::SELECTED)
+    };
     let quiet = rune::Live::new(player::quiet_ink(&app.glass.env(), glass));
     let mut marks = Selection::new(&app.glass, key, chosen, &quiet)
         .label(label)

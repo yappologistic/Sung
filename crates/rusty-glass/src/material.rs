@@ -483,6 +483,11 @@ impl Glass {
         self.variant
     }
 
+    /// The colour it is made of.
+    pub fn tone(&self) -> Color {
+        colour::decode(self.look.tone)
+    }
+
     /// The colour for text and icons at full strength.
     pub fn ink(&self) -> Color {
         colour::decode(self.look.ink)

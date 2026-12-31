@@ -504,7 +504,13 @@ fn transport(app: &App, cover: f32) -> El {
     };
     let player = &app.now.player;
     let playing = player.status == Status::Playing;
-    let quiet = Glass::icon(t.surface_container_highest, t.on_surface);
+    let (tone, ink) = t.glass();
+    let quiet = Glass::icon(tone, ink);
+    let quiet = if t.is_tinted() {
+        quiet.prominent()
+    } else {
+        quiet
+    };
     let loud = Glass::icon(t.accent, t.on_accent).prominent();
     let (side_w, side_h) = metrics::SIDE_PAGE;
     let (play_w, play_h) = metrics::PLAY_PAGE;

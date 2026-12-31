@@ -24,6 +24,7 @@ mod density;
 mod desktop;
 mod discover;
 mod discs;
+mod dressed;
 #[cfg(target_os = "linux")]
 mod ending;
 mod fake;

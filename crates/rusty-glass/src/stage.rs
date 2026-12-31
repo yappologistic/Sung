@@ -3,6 +3,8 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use rune::Color;
+
 use crate::env::{Air, Env, Weather};
 use crate::group::Group;
 use crate::material::Glass;
@@ -146,6 +148,17 @@ impl Stage {
         let inner = self.0.borrow();
         let pieces = inner.groups.iter().map(|g| g.pieces.len()).sum();
         (inner.groups.len(), pieces)
+    }
+
+    /// The key of every piece that is shown, and the colour its glass is made of. For tests of what
+    /// an app dresses its glass in.
+    pub fn tones(&self) -> Vec<(String, Color)> {
+        let inner = self.0.borrow();
+        let pieces = inner.groups.iter().flat_map(|group| &group.pieces);
+        pieces
+            .filter(|piece| piece.spec.shown)
+            .map(|piece| (piece.key.to_string(), piece.spec.glass.tone()))
+            .collect()
     }
 
     /// Finds the piece or makes it. Until [`piece`](Self::piece) it stands where it first will.
@@ -453,6 +466,6 @@ impl GroupState {
 }
 
 /// The material a group's own element falls back to when it has too many pieces.
-pub(crate) fn flat(glass: &Glass) -> rune::Color {
+pub(crate) fn flat(glass: &Glass) -> Color {
     crate::colour::decode(glass.look.flat())
 }
