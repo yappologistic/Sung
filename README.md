@@ -109,11 +109,16 @@ have.
 
     curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash
 
-That puts it under `~/.local`. Open **Sung** from the menu of your desktop, or run
-`~/.local/bin/sung-next`. To put it somewhere else, or to take it away again, give that to the
-script: `bash -s -- --prefix /usr/local` or `bash -s -- --remove`. Your library stays.
+That fetches the [latest release](https://github.com/yappologistic/Sung/releases/latest), makes sure
+that it is what the release says it is, and puts it under `~/.local`. Open **Sung** from the menu of
+your desktop, or run `~/.local/bin/sung-next`. The same line brings it up to date. Another place is
+named behind it, and `--remove` takes it away again and leaves the library alone:
 
-To install a file you already have instead:
+    curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash -s -- --prefix /some/place
+    curl -fsSL https://raw.githubusercontent.com/yappologistic/Sung/main/install.sh | bash -s -- --remove
+
+If you would rather not run a script from the internet, take the archive from the release, unpack it
+and install it with the script inside, which knows a place and `--remove` too:
 
     tar -xf sung-next-*-linux-x86_64.tar.gz
     ./sung-next-*/install.sh
