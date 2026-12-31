@@ -26,8 +26,13 @@ use crate::jobs::Jobs;
 
 /// The name of its file among the secrets.
 const NAME: &str = "server";
-/// How soon a server that was not there is looked for again.
+/// How soon a server that was not there is looked for again when a page is opened.
 const AGAIN: Duration = Duration::from_secs(20);
+/// How soon it is looked for by itself. Sung may have started with the computer, before there was a
+/// network or before the server was up.
+const FIRST: Duration = Duration::from_secs(2);
+/// That doubles each time, up to this.
+const SELDOM: Duration = Duration::from_mins(5);
 /// The most changes that wait for a slow server.
 const WAITING: usize = 64;
 /// How long the end of the program waits for a change that was made just before.
@@ -170,6 +175,9 @@ pub(crate) struct Server {
     reaching: Option<CancelOnDrop>,
     /// When it was looked for last.
     tried: Instant,
+    /// When it is looked for by itself, while it is not there, and how long after that once more.
+    again: Option<Instant>,
+    wait: Duration,
     worker: Option<Worker>,
     /// Tells the server what is played, once there was something to tell.
     reports: Option<Reports>,
@@ -209,6 +217,8 @@ impl Server {
             asked: None,
             reaching: None,
             tried: Instant::now(),
+            again: None,
+            wait: FIRST,
             worker: None,
             reports: None,
             jobs: Jobs::default(),
@@ -265,6 +275,7 @@ impl Server {
     /// Connects. How that goes is told as [`Event::Link`].
     pub(crate) fn reach(&mut self) {
         self.tried = Instant::now();
+        self.again = None;
         self.reaching = Some(self.start(|connection, cancel| {
             // It has told already.
             let _ = connection.reach(cancel);
@@ -379,6 +390,16 @@ impl Server {
         // An answer from before it was forgotten, or before another was chosen.
         let is_late = self.kept.is_none() != (link == Link::Off);
         let works = link == Link::Ready && !is_late;
+        match &link {
+            _ if is_late => {}
+            Link::Absent => {
+                self.again = Some(Instant::now() + self.wait);
+                self.wait = (self.wait * 2).min(SELDOM);
+            }
+            Link::Connecting => {}
+            // It works, or time alone changes nothing about it.
+            _ => (self.again, self.wait) = (None, FIRST),
+        }
         if !is_late && !self.is_typed {
             self.view.link = link;
         }
@@ -444,7 +465,19 @@ impl Server {
         true
     }
 
-    /// Whether to look for a server again that was not there.
+    /// When to look for a server that is not there.
+    pub(crate) fn wake_at(&self) -> Option<Instant> {
+        self.again
+    }
+
+    /// Looks for it if it is time.
+    pub(crate) fn tend(&mut self) {
+        if self.again.is_some_and(|at| at <= Instant::now()) {
+            self.reach();
+        }
+    }
+
+    /// Whether to look for a server that was not there because the window is used.
     pub(crate) fn is_worth_a_look(&self) -> bool {
         self.view.link == Link::Absent && self.tried.elapsed() >= AGAIN
     }
