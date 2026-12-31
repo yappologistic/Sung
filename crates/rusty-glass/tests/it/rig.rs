@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rune::compose::{CacheTrim, Compositor, Frame};
 use rune::render::{EffectPhase, Gpu};
 use rune::tooling::{HeadlessStepper, HeadlessStepperConfig};
-use rune::{App, AppSpec, Color, Cx, El, TextEdit};
+use rune::{App, AppSpec, Color, Cx, El, TextEdit, wgpu};
 use rusty_glass::{Env, Glass, GlassPass, Stage};
 
 /// Numbers that look random and are the same in every run.
@@ -172,6 +172,13 @@ pub(crate) fn device() -> Option<Arc<Gpu>> {
     })
 }
 
+/// Waits for the card, as a window does. A driver without a card is a part of this program, and must not
+/// be drawing any more when the test ends.
+fn finish() {
+    // Where the device is gone, the next frame says so.
+    let _ = device().map(|gpu| gpu.device.poll(wgpu::PollType::wait_indefinitely()));
+}
+
 impl Rig {
     /// `None` where there is no GPU.
     pub(crate) fn new(
@@ -209,6 +216,7 @@ impl Rig {
     pub(crate) fn frames(&mut self, count: usize) {
         for _ in 0..count {
             self.stepper.step_frame().unwrap();
+            finish();
         }
     }
 
