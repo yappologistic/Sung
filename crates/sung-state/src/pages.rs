@@ -640,7 +640,8 @@ impl Pages {
             let fetch_more = match answer {
                 Ok(found) => {
                     entry.append(&found);
-                    entry.next.is_some()
+                    matches!(&*entry.page, Loadable::Ready(PageBody::Playlist(_)))
+                        && entry.next.is_some()
                 }
                 Err(problem) => {
                     entry.stuck = Some(Instant::now());
@@ -650,7 +651,6 @@ impl Pages {
             };
             if fetch_more {
                 entry.asked = None;
-                drop(entry);
                 self.more(&request);
             }
             return None;
@@ -666,9 +666,10 @@ impl Pages {
             }) if shelves.is_empty() && matches!(*entry.page, Loadable::Ready(_)) => {}
             Ok(found) => {
                 entry.arrived = Some(Instant::now());
+                let is_playlist = matches!(&found.body, PageBody::Playlist(_));
                 entry.next = found.next;
                 entry.grows = !is_last;
-                fetch_more = entry.next.is_some();
+                fetch_more = is_playlist && entry.next.is_some();
                 entry.page = Arc::new(Loadable::Ready(found.body));
             }
             Err(problem) => {
@@ -678,7 +679,6 @@ impl Pages {
         }
         if fetch_more {
             entry.asked = None;
-            drop(entry);
             self.more(&request);
         }
         None

@@ -818,18 +818,23 @@ fn buttons(app: &App, group: &Collection, shown: &Shown) -> El {
                 },
                 _ => None,
             };
-            let more = request.as_ref().is_some_and(|request| {
+            let (incomplete, request_more) = request.as_ref().map_or((false, false), |request| {
                 match app.now.page(request) {
                     Some(Loadable::Ready(PageBody::Playlist(list))) => {
-                        matches!(&list.more, More::There)
+                        (
+                            matches!(&list.more, More::There | More::Coming),
+                            matches!(&list.more, More::There),
+                        )
                     }
-                    _ => false,
+                    _ => (false, false),
                 }
             });
             add.on_press(move |app: &mut App| {
-                if more {
+                if incomplete {
                     if let Some(request) = request.clone() {
-                        app.send(Command::More(request));
+                        if request_more {
+                            app.send(Command::More(request));
+                        }
                     }
                     return;
                 }
