@@ -471,6 +471,27 @@ impl Core {
                     self.opened(group);
                 }
             }
+            Command::PlayFrom {
+                tracks,
+                start,
+                origin,
+                collection,
+            } if !tracks.is_empty() => {
+                let group = collection
+                    .as_ref()
+                    .and_then(|id| self.pages.group_of_collection(id, &tracks));
+                let tracks = group
+                    .as_ref()
+                    .map_or(tracks, |(_, all)| all.to_vec());
+                let group = group.map(|(group, _)| group);
+                self.replace_queue(|queue| queue.replace(tracks, start, origin));
+                self.play_current(true);
+                if let Some(group) = group {
+                    let next = self.pages.rest_of(&group.id);
+                    self.play_rest(&group.id, next);
+                    self.opened(group);
+                }
+            }
             Command::PlayCollection { id, shuffle } => self.play_collection(&id, shuffle),
             Command::PlayRadio(track) => {
                 self.replace_queue(|queue| queue.replace(vec![track], 0, Origin::Manual));

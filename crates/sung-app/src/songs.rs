@@ -304,10 +304,15 @@ impl App {
             return;
         };
         self.guard(Again::Nothing, tx);
-        self.send(Command::Play {
+        let collection = match list {
+            List::Page(PageRequest::Collection(id)) if self.in_own_order(list) => Some(id.clone()),
+            _ => None,
+        };
+        self.send(Command::PlayFrom {
             tracks: shown.songs(),
             start,
             origin: Origin::Collection,
+            collection,
         });
     }
 

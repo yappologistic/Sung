@@ -63,7 +63,7 @@ fn a_press_on_an_episode_plays_it_and_those_after_it() {
     let mut rig = podcast(TALL);
     rig.click("episode 1 episode1");
     let asked = rig.asked();
-    let [Command::Play { tracks, start, .. }] = &asked[..] else {
+    let [Command::PlayFrom { tracks, start, .. }] = &asked[..] else {
         panic!("{asked:?}");
     };
     assert_eq!((tracks.len(), *start), (18, 1));

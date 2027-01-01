@@ -284,6 +284,17 @@ pub enum Command {
         /// How the songs came to be queued.
         origin: Origin,
     },
+    /// Play a displayed list, expanding an unfiltered collection if it grew before handling.
+    PlayFrom {
+        /// The songs currently displayed.
+        tracks: Vec<Arc<Track>>,
+        /// Where to begin, from 0.
+        start: usize,
+        /// How the songs came to be queued.
+        origin: Origin,
+        /// The unfiltered source collection, if this came from one.
+        collection: Option<CollectionId>,
+    },
     /// Fetch a group and play it, shuffled or in order.
     PlayCollection {
         /// Which.

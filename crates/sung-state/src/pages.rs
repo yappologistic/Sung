@@ -788,9 +788,25 @@ impl Pages {
         })
         .find(|(_, songs)| {
             let same = |(a, b): (&Arc<Track>, &Arc<Track>)| a.id == b.id;
-            songs.len() >= tracks.len() && songs.iter().zip(tracks).all(same)
+            songs.len() == tracks.len() && songs.iter().zip(tracks).all(same)
         })
         .map(|(summary, songs)| (summary.clone(), Arc::clone(songs)))
+    }
+
+    /// Finds the source collection when a displayed, unfiltered prefix was sent to play.
+    pub(crate) fn group_of_collection(
+        &self,
+        id: &CollectionId,
+        tracks: &[Arc<Track>],
+    ) -> Option<(Collection, Arc<[Arc<Track>]>)> {
+        let entry = self.entries.get(&PageRequest::Collection(id.clone()))?;
+        let Loadable::Ready(body) = &*entry.page else {
+            return None;
+        };
+        let (summary, songs) = songs(body)?;
+        let same = |(a, b): (&Arc<Track>, &Arc<Track>)| a.id == b.id;
+        (songs.len() >= tracks.len() && songs.iter().zip(tracks).all(same))
+            .then(|| (summary.clone(), Arc::clone(songs)))
     }
 
     /// Where a group goes on, if only its beginning is here.

@@ -99,7 +99,7 @@ fn a_row_means_its_song_however_it_is_arranged() {
     rig.click(&key);
     let asked = rig.asked();
     let [
-        Command::Play {
+        Command::PlayFrom {
             tracks,
             start,
             origin: Origin::Collection,
