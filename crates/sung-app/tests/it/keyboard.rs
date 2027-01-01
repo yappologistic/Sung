@@ -253,7 +253,7 @@ fn arrows_walk_a_list_and_enter_plays_from_there() {
     rig.key(Key::Enter);
     let asked = rig.asked();
     let [
-        Command::Play {
+        Command::PlayFrom {
             tracks, start: 2, ..
         },
     ] = &asked[..]

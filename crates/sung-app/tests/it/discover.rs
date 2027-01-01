@@ -91,7 +91,7 @@ fn a_song_of_the_chart_plays_the_chart_from_there() {
     rig.asked();
     rig.click("chart song youtube:song2");
     let asked = rig.asked();
-    let [Command::Play { tracks, start, .. }] = &asked[..] else {
+    let [Command::PlayFrom { tracks, start, .. }] = &asked[..] else {
         panic!("{asked:?}");
     };
     assert_eq!(
@@ -107,7 +107,7 @@ fn a_video_plays_and_the_others_follow() {
     rig.asked();
     rig.click("new video youtube:song1");
     let asked = rig.asked();
-    let [Command::Play { tracks, start, .. }] = &asked[..] else {
+    let [Command::PlayFrom { tracks, start, .. }] = &asked[..] else {
         panic!("{asked:?}");
     };
     assert_eq!((tracks.len(), *start), (12, 1));

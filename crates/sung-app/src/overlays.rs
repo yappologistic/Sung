@@ -559,7 +559,17 @@ fn group_lines(app: &App, found: &Collection, key: Option<&str>) -> Vec<(Item, A
     } else {
         tracks
     };
-    if !tracks.is_empty() && id.kind != CollectionKind::Artist {
+    let complete = if id.kind == CollectionKind::OnlinePlaylist {
+        let request = PageRequest::Collection(id.clone());
+        matches!(
+            app.now.page(&request),
+            Some(Loadable::Ready(PageBody::Playlist(playlist)))
+                if playlist.more == sung_model::More::End
+        )
+    } else {
+        true
+    };
+    if complete && !tracks.is_empty() && id.kind != CollectionKind::Artist {
         let all = tracks.to_vec();
         let queue = Act::Send(Command::Enqueue(all.clone()));
         lines.push(item("queue", &QUEUE, tr!("Add to queue"), queue));

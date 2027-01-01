@@ -604,14 +604,19 @@ impl Pages {
 
     /// Takes an answer. Returns why a list does not go on, which the page itself does not show.
     pub(crate) fn arrived(&mut self, number: u64, answer: Answer) -> Option<Problem> {
-        let waiting = |entry: &&mut Entry| {
+        let waiting = |entry: &Entry| {
             entry
                 .asked
                 .as_ref()
                 .is_some_and(|(asked, _)| *asked == number)
         };
         // Nobody waits for one that was withdrawn, which may say just that.
-        let entry = self.entries.values_mut().find(waiting)?;
+        let request = self
+            .entries
+            .iter()
+            .find(|(_, entry)| waiting(entry))
+            .map(|(request, _)| request.clone())?;
+        let entry = self.entries.get_mut(&request)?;
         let is_last = answer.as_ref().map_or(true, |found| found.is_last);
         if is_last {
             entry.asked = None;
@@ -632,16 +637,25 @@ impl Pages {
         }
         self.view = None;
         if std::mem::take(&mut entry.goes_on) {
-            match answer {
-                Ok(found) => entry.append(&found),
+            let fetch_more = match answer {
+                Ok(found) => {
+                    entry.append(&found);
+                    matches!(&*entry.page, Loadable::Ready(body) if eager_playlist(&request, body))
+                        && entry.next.is_some()
+                }
                 Err(problem) => {
                     entry.stuck = Some(Instant::now());
                     entry.set_more(More::There);
                     return Some(problem);
                 }
+            };
+            if fetch_more {
+                entry.asked = None;
+                self.more(&request);
             }
             return None;
         }
+        let mut fetch_more = false;
         match answer {
             // An older one is better than none. Whoever opens it next has it asked for again.
             Err(_) if matches!(*entry.page, Loadable::Ready(_)) && !entry.grows => {}
@@ -654,12 +668,17 @@ impl Pages {
                 entry.arrived = Some(Instant::now());
                 entry.next = found.next;
                 entry.grows = !is_last;
+                fetch_more = eager_playlist(&request, &found.body) && entry.next.is_some();
                 entry.page = Arc::new(Loadable::Ready(found.body));
             }
             Err(problem) => {
                 entry.grows = false;
                 entry.page = Arc::new(Loadable::Failed(problem));
             }
+        }
+        if fetch_more {
+            entry.asked = None;
+            self.more(&request);
         }
         None
     }
@@ -758,7 +777,10 @@ impl Pages {
     }
 
     /// The open group that these are the songs of.
-    pub(crate) fn group_of(&self, tracks: &[Arc<Track>]) -> Option<Collection> {
+    pub(crate) fn group_of(
+        &self,
+        tracks: &[Arc<Track>],
+    ) -> Option<(Collection, Arc<[Arc<Track>]>)> {
         let open = self.entries.values().filter(|entry| entry.open);
         open.filter_map(|entry| match &*entry.page {
             Loadable::Ready(body) => songs(body),
@@ -768,7 +790,23 @@ impl Pages {
             let same = |(a, b): (&Arc<Track>, &Arc<Track>)| a.id == b.id;
             songs.len() == tracks.len() && songs.iter().zip(tracks).all(same)
         })
-        .map(|(summary, _)| summary.clone())
+        .map(|(summary, songs)| (summary.clone(), Arc::clone(songs)))
+    }
+
+    /// Finds the source collection when a displayed, unfiltered prefix was sent to play.
+    pub(crate) fn group_of_collection(
+        &self,
+        id: &CollectionId,
+        tracks: &[Arc<Track>],
+    ) -> Option<(Collection, Arc<[Arc<Track>]>)> {
+        let entry = self.entries.get(&PageRequest::Collection(id.clone()))?;
+        let Loadable::Ready(body) = &*entry.page else {
+            return None;
+        };
+        let (summary, songs) = songs(body)?;
+        let same = |(a, b): (&Arc<Track>, &Arc<Track>)| a.id == b.id;
+        (songs.len() >= tracks.len() && songs.iter().zip(tracks).all(same))
+            .then(|| (summary.clone(), Arc::clone(songs)))
     }
 
     /// Where a group goes on, if only its beginning is here.
@@ -809,10 +847,17 @@ impl Entry {
                 more,
                 ..results.clone()
             }),
-            Loadable::Ready(PageBody::Playlist(playlist)) => PageBody::Playlist(Playlist {
-                more,
-                ..playlist.clone()
-            }),
+            Loadable::Ready(PageBody::Playlist(playlist)) => {
+                let detail = playlist_detail(&playlist.summary.detail, playlist.tracks.len(), more);
+                PageBody::Playlist(Playlist {
+                    summary: Collection {
+                        detail,
+                        ..playlist.summary.clone()
+                    },
+                    more,
+                    ..playlist.clone()
+                })
+            }
             _ => return,
         };
         self.page = Arc::new(Loadable::Ready(body));
@@ -858,10 +903,49 @@ impl Entry {
         };
         self.next = found.next.clone().filter(|_| rows < ROWS);
         self.page = Arc::new(Loadable::Ready(body));
-        if self.next.is_some() {
-            self.set_more(More::There);
-        }
+        self.set_more(if self.next.is_some() {
+            More::There
+        } else {
+            More::End
+        });
     }
+}
+
+/// Shows the number already loaded while a playlist is being continued. The total comes from
+/// YouTube Music's playlist header and is retained when continuation pages are appended.
+fn playlist_detail(detail: &str, loaded: usize, more: More) -> Arc<str> {
+    let (author, count) = detail.rsplit_once(" · ").unwrap_or(("", detail));
+    let count = count.strip_suffix(" songs").unwrap_or_default();
+    let total = count.split_whitespace().last().and_then(|word| {
+        let total = word.split_once('/').map_or(word, |(_, total)| total);
+        total.parse::<usize>().ok()
+    });
+    let Some(total) = total else {
+        return detail.into();
+    };
+    if more == More::End {
+        return if author.is_empty() {
+            format!("{total} songs").into()
+        } else {
+            format!("{author} · {total} songs").into()
+        };
+    }
+    if author.is_empty() {
+        format!("{loaded}/{total} songs").into()
+    } else {
+        format!("{author} · {loaded}/{total} songs").into()
+    }
+}
+
+/// Whether this page is an online playlist whose continuation should be loaded eagerly.
+fn eager_playlist(request: &PageRequest, body: &PageBody) -> bool {
+    matches!(
+        (request, body),
+        (
+            PageRequest::Collection(id),
+            PageBody::Playlist(_)
+        ) if id.kind == CollectionKind::OnlinePlaylist && !id.is_show() && !id.is_genre()
+    )
 }
 
 /// Two parts of a list as one. A source that moved a row in between sends it twice.

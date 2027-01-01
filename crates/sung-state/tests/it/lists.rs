@@ -41,9 +41,9 @@ fn a_long_playlist_plays_at_once_and_all_of_it() {
     rig.listener.set_speed(1);
     let request = PageRequest::Collection(long());
     rig.send(Command::Open(request.clone()));
-    let now = rig.until(|now| playlist(now, &long()).is_some());
+    let now = rig.until(|now| playlist(now, &long()).is_some_and(|list| list.more == More::End));
     let first = playlist(&now, &long()).unwrap();
-    assert_eq!((first.tracks.len(), first.more), (100, More::There));
+    assert_eq!((first.tracks.len(), first.more), (250, More::End));
     // A row of it, as it is on the screen.
     rig.send(Command::Play {
         tracks: first.tracks.to_vec(),
@@ -56,11 +56,7 @@ fn a_long_playlist_plays_at_once_and_all_of_it() {
     let now = rig.until(|now| now.queue.items.len() > 100);
     assert_eq!(queued(&now), wanted());
     assert_eq!(now.queue.current, Some(3));
-    // The page itself goes on when somebody gets to its end.
-    assert_eq!(playlist(&now, &long()).unwrap().tracks.len(), 100);
-    rig.send(Command::More(request));
-    rig.until(|now| playlist(now, &long()).unwrap().more == More::Coming);
-    let now = rig.until(|now| playlist(now, &long()).unwrap().more == More::End);
+    // Playlist continuation is loaded automatically without an explicit More command.
     let all = playlist(&now, &long()).unwrap().tracks.iter();
     let all: Vec<_> = all.map(|track| track.id.0.to_string()).collect();
     assert_eq!(all, wanted());
