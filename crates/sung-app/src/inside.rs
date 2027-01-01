@@ -19,7 +19,8 @@ use rune::{Cx, Edge, El, Key, KeyEvent, Mods, ScrollFade, Transition, Tx, WakeKe
 use sung_assets::{CLOSE, EXPAND, LOOK, PLAY, PLUS, SHUFFLE};
 use sung_language::{mark, tr};
 use sung_model::{
-    ArtistRef, Collection, CollectionKind, Loadable, PageBody, PageRequest, Problem, Track,
+    ArtistRef, Collection, CollectionKind, Command, Loadable, More, PageBody, PageRequest, Problem,
+    Track,
 };
 use sung_theme::{metrics, motion, shape, space, type_scale};
 use sung_ui::{
@@ -809,9 +810,32 @@ fn buttons(app: &App, group: &Collection, shown: &Shown) -> El {
         songs.is_some(),
     );
     let add = match songs {
-        Some(songs) => add.on_press(move |app: &mut App| {
-            app.overlay = Some(Overlay::Pick(songs.to_vec()));
-        }),
+        Some(songs) => {
+            let request = match shown {
+                Shown::Songs(known) => match &known.list {
+                    List::Page(request) => Some(request.clone()),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let more = request.as_ref().is_some_and(|request| {
+                match app.now.page(request) {
+                    Some(Loadable::Ready(PageBody::Playlist(list))) => {
+                        matches!(&list.more, More::There)
+                    }
+                    _ => false,
+                }
+            });
+            add.on_press(move |app: &mut App| {
+                if more {
+                    if let Some(request) = request.clone() {
+                        app.send(Command::More(request));
+                    }
+                    return;
+                }
+                app.overlay = Some(Overlay::Pick(songs.to_vec()));
+            })
+        }
         None => add,
     };
     let [play, shuffle] = if playable {

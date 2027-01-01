@@ -604,14 +604,19 @@ impl Pages {
 
     /// Takes an answer. Returns why a list does not go on, which the page itself does not show.
     pub(crate) fn arrived(&mut self, number: u64, answer: Answer) -> Option<Problem> {
-        let waiting = |entry: &&mut Entry| {
+        let waiting = |entry: &Entry| {
             entry
                 .asked
                 .as_ref()
                 .is_some_and(|(asked, _)| *asked == number)
         };
         // Nobody waits for one that was withdrawn, which may say just that.
-        let entry = self.entries.values_mut().find(waiting)?;
+        let request = self
+            .entries
+            .iter()
+            .find(|(_, entry)| waiting(entry))
+            .map(|(request, _)| request.clone())?;
+        let entry = self.entries.get_mut(&request)?;
         let is_last = answer.as_ref().map_or(true, |found| found.is_last);
         if is_last {
             entry.asked = None;
@@ -632,16 +637,25 @@ impl Pages {
         }
         self.view = None;
         if std::mem::take(&mut entry.goes_on) {
-            match answer {
-                Ok(found) => entry.append(&found),
+            let fetch_more = match answer {
+                Ok(found) => {
+                    entry.append(&found);
+                    entry.next.is_some()
+                }
                 Err(problem) => {
                     entry.stuck = Some(Instant::now());
                     entry.set_more(More::There);
                     return Some(problem);
                 }
+            };
+            if fetch_more {
+                entry.asked = None;
+                drop(entry);
+                self.more(&request);
             }
             return None;
         }
+        let mut fetch_more = false;
         match answer {
             // An older one is better than none. Whoever opens it next has it asked for again.
             Err(_) if matches!(*entry.page, Loadable::Ready(_)) && !entry.grows => {}
@@ -654,12 +668,18 @@ impl Pages {
                 entry.arrived = Some(Instant::now());
                 entry.next = found.next;
                 entry.grows = !is_last;
+                fetch_more = entry.next.is_some();
                 entry.page = Arc::new(Loadable::Ready(found.body));
             }
             Err(problem) => {
                 entry.grows = false;
                 entry.page = Arc::new(Loadable::Failed(problem));
             }
+        }
+        if fetch_more {
+            entry.asked = None;
+            drop(entry);
+            self.more(&request);
         }
         None
     }
