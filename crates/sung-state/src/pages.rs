@@ -829,10 +829,17 @@ impl Entry {
                 more,
                 ..results.clone()
             }),
-            Loadable::Ready(PageBody::Playlist(playlist)) => PageBody::Playlist(Playlist {
-                more,
-                ..playlist.clone()
-            }),
+            Loadable::Ready(PageBody::Playlist(playlist)) => {
+                let detail = playlist_detail(&playlist.summary.detail, playlist.tracks.len(), more);
+                PageBody::Playlist(Playlist {
+                    summary: Collection {
+                        detail,
+                        ..playlist.summary.clone()
+                    },
+                    more,
+                    ..playlist.clone()
+                })
+            }
             _ => return,
         };
         self.page = Arc::new(Loadable::Ready(body));
@@ -878,9 +885,37 @@ impl Entry {
         };
         self.next = found.next.clone().filter(|_| rows < ROWS);
         self.page = Arc::new(Loadable::Ready(body));
-        if self.next.is_some() {
-            self.set_more(More::There);
-        }
+        self.set_more(if self.next.is_some() {
+            More::There
+        } else {
+            More::End
+        });
+    }
+}
+
+/// Shows the number already loaded while a playlist is being continued. The total comes from
+/// YouTube Music's playlist header and is retained when continuation pages are appended.
+fn playlist_detail(detail: &str, loaded: usize, more: More) -> Arc<str> {
+    let (author, count) = detail.rsplit_once(" · ").unwrap_or(("", detail));
+    let total = count
+        .split_whitespace()
+        .find_map(|word| word.split_once('/').map(|(_, total)| total))
+        .or_else(|| count.split_whitespace().find(|word| word.chars().all(char::is_ascii_digit)))
+        .and_then(|total| total.parse::<usize>().ok());
+    let Some(total) = total else {
+        return detail.into();
+    };
+    if more == More::End {
+        return if author.is_empty() {
+            format!("{total} songs").into()
+        } else {
+            format!("{author} · {total} songs").into()
+        };
+    }
+    if author.is_empty() {
+        format!("{loaded}/{total} songs").into()
+    } else {
+        format!("{author} · {loaded}/{total} songs").into()
     }
 }
 
