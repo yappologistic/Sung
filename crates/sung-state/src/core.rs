@@ -459,6 +459,10 @@ impl Core {
                 origin,
             } if !tracks.is_empty() => {
                 let group = self.pages.group_of(&tracks);
+                let tracks = group
+                    .as_ref()
+                    .map_or(tracks, |(_, all)| all.to_vec());
+                let group = group.map(|(group, _)| group);
                 self.replace_queue(|queue| queue.replace(tracks, start, origin));
                 self.play_current(true);
                 if let Some(group) = group {

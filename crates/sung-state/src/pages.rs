@@ -640,7 +640,7 @@ impl Pages {
             let fetch_more = match answer {
                 Ok(found) => {
                     entry.append(&found);
-                    matches!(&*entry.page, Loadable::Ready(PageBody::Playlist(_)))
+                    matches!(&*entry.page, Loadable::Ready(body) if eager_playlist(&request, body))
                         && entry.next.is_some()
                 }
                 Err(problem) => {
@@ -666,10 +666,9 @@ impl Pages {
             }) if shelves.is_empty() && matches!(*entry.page, Loadable::Ready(_)) => {}
             Ok(found) => {
                 entry.arrived = Some(Instant::now());
-                let is_playlist = matches!(&found.body, PageBody::Playlist(_));
                 entry.next = found.next;
                 entry.grows = !is_last;
-                fetch_more = is_playlist && entry.next.is_some();
+                fetch_more = eager_playlist(&request, &found.body) && entry.next.is_some();
                 entry.page = Arc::new(Loadable::Ready(found.body));
             }
             Err(problem) => {
@@ -778,7 +777,10 @@ impl Pages {
     }
 
     /// The open group that these are the songs of.
-    pub(crate) fn group_of(&self, tracks: &[Arc<Track>]) -> Option<Collection> {
+    pub(crate) fn group_of(
+        &self,
+        tracks: &[Arc<Track>],
+    ) -> Option<(Collection, Arc<[Arc<Track>]>)> {
         let open = self.entries.values().filter(|entry| entry.open);
         open.filter_map(|entry| match &*entry.page {
             Loadable::Ready(body) => songs(body),
@@ -786,9 +788,9 @@ impl Pages {
         })
         .find(|(_, songs)| {
             let same = |(a, b): (&Arc<Track>, &Arc<Track>)| a.id == b.id;
-            songs.len() == tracks.len() && songs.iter().zip(tracks).all(same)
+            songs.len() >= tracks.len() && songs.iter().zip(tracks).all(same)
         })
-        .map(|(summary, _)| summary.clone())
+        .map(|(summary, songs)| (summary.clone(), Arc::clone(songs)))
     }
 
     /// Where a group goes on, if only its beginning is here.
@@ -897,11 +899,11 @@ impl Entry {
 /// YouTube Music's playlist header and is retained when continuation pages are appended.
 fn playlist_detail(detail: &str, loaded: usize, more: More) -> Arc<str> {
     let (author, count) = detail.rsplit_once(" · ").unwrap_or(("", detail));
-    let total = count
-        .split_whitespace()
-        .find_map(|word| word.split_once('/').map(|(_, total)| total))
-        .or_else(|| count.split_whitespace().find(|word| word.chars().all(char::is_ascii_digit)))
-        .and_then(|total| total.parse::<usize>().ok());
+    let count = count.strip_suffix(" songs").unwrap_or_default();
+    let total = count.split_whitespace().last().and_then(|word| {
+        let total = word.split_once('/').map_or(word, |(_, total)| total);
+        total.parse::<usize>().ok()
+    });
     let Some(total) = total else {
         return detail.into();
     };
@@ -917,6 +919,17 @@ fn playlist_detail(detail: &str, loaded: usize, more: More) -> Arc<str> {
     } else {
         format!("{author} · {loaded}/{total} songs").into()
     }
+}
+
+/// Whether this page is an online playlist whose continuation should be loaded eagerly.
+fn eager_playlist(request: &PageRequest, body: &PageBody) -> bool {
+    matches!(
+        (request, body),
+        (
+            PageRequest::Collection(id),
+            PageBody::Playlist(_)
+        ) if id.kind == CollectionKind::OnlinePlaylist && !id.is_show() && !id.is_genre()
+    )
 }
 
 /// Two parts of a list as one. A source that moved a row in between sends it twice.
